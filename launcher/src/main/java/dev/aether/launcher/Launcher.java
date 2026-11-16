@@ -74,7 +74,7 @@ public final class Launcher extends JFrame {
 	/** Versions the client is built for. A new port = a new line here and its jar in /client. */
 	static final List<Ver> VERSIONS = List.of(new Ver("1.21.11", "0.20.1"));
 	static final int W = 1100, H = 640, SIDE = 232, TOP = 64, PW = W - SIDE, PH = H - TOP, LIST_W = PW - 48 - 14;
-	private static final int PLAY = 0, MODS = 1, CATALOG = 2, PACKS = 3, CONSOLE = 4, SETTINGS = 5, SHADERS = 6, WORLDS = 7;
+	private static final int PLAY = 0, MODS = 1, CATALOG = 2, PACKS = 3, CONSOLE = 4, SETTINGS = 5, SHADERS = 6, WORLDS = 7, SHOTS = 8;
 
 	private final Ver ver = VERSIONS.get(0);
 	private final Installer installer = new Installer(ver.mc(), ver.loader());
@@ -150,7 +150,8 @@ public final class Launcher extends JFrame {
 	private final DetailPage detailPage = new DetailPage();
 	private final ShadersPage shadersPage = new ShadersPage();
 	private final WorldsPage worldsPage = new WorldsPage();
-	private final Btn[] tabs = new Btn[8];
+	private final ShotsPage shotsPage = new ShotsPage();
+	private final Btn[] tabs = new Btn[9];
 
 	private Launcher() {
 		super("Aether Launcher");
@@ -170,18 +171,19 @@ public final class Launcher extends JFrame {
 		Btn close = new Btn("✕", Kind.ICON, () -> System.exit(0)), min = new Btn("—", Kind.ICON, () -> setState(ICONIFIED));
 		close.setBounds(W - 44, 14, 30, 26);
 		min.setBounds(W - 78, 14, 30, 26);
-		String[] names = {"Играть", "Моды", "Каталог", "Ресурспаки", "Консоль", "Параметры", "Шейдеры", "Миры"};
-		int[] widths = {76, 66, 84, 108, 86, 104, 90, 62};
-		int x = SIDE + 24;
+		String[] names = {"Играть", "Моды", "Каталог", "Ресурспаки", "Консоль", "Параметры", "Шейдеры", "Миры", "Скриншоты"};
+		// as wide as the words need: nine tabs share the strip up to the window buttons
+		java.awt.FontMetrics tabFont = getFontMetrics(Ui.bold(13f));
+		int x = SIDE + 14;
 		for (int i = 0; i < tabs.length; i++) {
-			int tab = i;
+			int tab = i, w = tabFont.stringWidth(names[i]) + 17;
 			tabs[i] = new Btn(names[i], Kind.TAB, () -> go(new Nav(tab, null, null)));
-			tabs[i].setBounds(x, 18, widths[i], 30);
-			x += widths[i] + 4;
+			tabs[i].setBounds(x, 18, w, 30);
+			x += w + 2;
 			root.add(tabs[i]);
 		}
-		for (JComponent c : new JComponent[]{close, min, playPage, modsPage, catalogPage, packsPage, consolePage, setPage, detailPage, shadersPage, worldsPage}) root.add(c);
-		for (JComponent page : new JComponent[]{playPage, modsPage, catalogPage, packsPage, consolePage, setPage, detailPage, shadersPage, worldsPage}) page.setBounds(SIDE, TOP, PW, PH);
+		for (JComponent c : new JComponent[]{close, min, playPage, modsPage, catalogPage, packsPage, consolePage, setPage, detailPage, shadersPage, worldsPage, shotsPage}) root.add(c);
+		for (JComponent page : new JComponent[]{playPage, modsPage, catalogPage, packsPage, consolePage, setPage, detailPage, shadersPage, worldsPage, shotsPage}) page.setBounds(SIDE, TOP, PW, PH);
 		instance = this;
 
 		MouseAdapter drag = new MouseAdapter() {
@@ -349,6 +351,7 @@ public final class Launcher extends JFrame {
 		consolePage.setVisible(!detail && n.tab() == CONSOLE);
 		shadersPage.setVisible(!detail && n.tab() == SHADERS);
 		worldsPage.setVisible(!detail && n.tab() == WORLDS);
+		shotsPage.setVisible(!detail && n.tab() == SHOTS);
 		detailPage.setVisible(detail);
 		if (!detail && n.tab() == PLAY && ready()) updateSignInHint();
 		if (detail) detailPage.open(n.project());
@@ -358,6 +361,7 @@ public final class Launcher extends JFrame {
 		else if (n.tab() == PACKS) packsPage.reload();
 		else if (n.tab() == SHADERS) shadersPage.reload();
 		else if (n.tab() == WORLDS) worldsPage.reload();
+		else if (n.tab() == SHOTS) shotsPage.reload();
 		else if (n.tab() == SETTINGS) setPage.read();
 		refresh();
 	}
@@ -401,8 +405,74 @@ public final class Launcher extends JFrame {
 		Game g = new Game(ver.mc(), ver.loader(), Installer.home(), in.game());
 		Process p = g.start(ready, o, keepOutput);
 		runs.put(profile, p);
-		p.onExit().thenRun(() -> SwingUtilities.invokeLater(this::refresh));
+		stopping.remove(profile);
+		p.onExit().thenAccept(done -> {
+			SwingUtilities.invokeLater(this::refresh);
+			guard(profile, done.exitValue());
+		});
 		return p;
+	}
+
+	/** Games closed from here on purpose: the guard leaves those alone. */
+	private final Set<String> stopping = java.util.concurrent.ConcurrentHashMap.newKeySet();
+	/** When the guard last restarted each profile, to give up on one that keeps falling. */
+	private final Map<String, List<Long>> restarts = new java.util.concurrent.ConcurrentHashMap<>();
+
+	private boolean guarded(String profile) {
+		return "true".equals(prefs.getProperty(key("guard", profile), "false"));
+	}
+
+	/**
+	 * The guard: a game that ended by itself with an error is started again after a short pause. A game closed
+	 * normally (from the game's menu, or with "Close game") stays closed. Five restarts within 15 minutes and it
+	 * gives up, so a profile that breaks at start doesn't loop for ever.
+	 */
+	private void guard(String profile, int code) {
+		if (stopping.remove(profile) || code == 0 || !guarded(profile)) return;
+		long now = System.currentTimeMillis();
+		List<Long> times = restarts.computeIfAbsent(profile, k -> new java.util.concurrent.CopyOnWriteArrayList<>());
+		times.removeIf(t -> now - t > 15 * 60_000);
+		if (times.size() >= 5) {
+			say("Сторож: «" + profileName(profile) + "» вылетел 5 раз за 15 минут, больше не перезапускаю. Загляни в консоль", Ui.BAD);
+			return;
+		}
+		times.add(now);
+		say("Сторож: «" + profileName(profile) + "» вылетел (код " + code + "), перезапуск через 10 секунд", Ui.BAD);
+		Thread t = new Thread(() -> {
+			try {
+				Thread.sleep(10_000);
+				if (playing(profile)) return;
+				Process p = launch(profile, game.prepare(s -> {
+				}), null, profile.equals(installer.profile));
+				if (profile.equals(installer.profile)) SwingUtilities.invokeLater(() -> consolePage.attach(p));
+				say("Сторож перезапустил «" + profileName(profile) + "»", Ui.OK);
+			} catch (Exception e) {
+				fail("Сторож не смог перезапустить «" + profileName(profile) + "»", e);
+			}
+		}, "aether-guard");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/** Profiles marked to start with the launcher, one after another. */
+	private void autostart() {
+		List<String> all = new ArrayList<>();
+		all.add("");
+		all.addAll(Installer.profiles());
+		List<String> marked = all.stream().filter(p -> "true".equals(prefs.getProperty(key("autostart", p), "false"))).toList();
+		if (marked.isEmpty()) return;
+		run(() -> {
+			Game.Ready ready = game.prepare(s -> say(s, Ui.MUTED));
+			int started = 0;
+			for (String p : marked) {
+				if (playing(p)) continue;
+				if (started > 0) Thread.sleep(8000);
+				say("Автозапуск: " + profileName(p), Ui.MUTED);
+				launch(p, ready, null, false);
+				started++;
+			}
+			say("Автозапуск: запущено игр " + started, Ui.OK);
+		});
 	}
 
 	private void play(String world) {
@@ -467,6 +537,7 @@ public final class Launcher extends JFrame {
 			say("Игра этого профиля не запущена", Ui.MUTED);
 			return;
 		}
+		stopping.add(installer.profile);
 		p.destroy();
 		say("Закрываю игру: " + profileName(installer.profile), Ui.MUTED);
 	}
@@ -503,6 +574,78 @@ public final class Launcher extends JFrame {
 			prefs.setProperty(key("fullscreen", name), "false");
 			storePrefs();
 			say("Создан профиль «" + name + "»" + (light ? ": только клиент и моды на скорость, мало памяти, окно 854×480" : ": копия модов и настроек") + ". Выбери его и проверь ник", Ui.OK);
+		});
+	}
+
+	private void renameProfile(String to) {
+		String from = installer.profile;
+		to = to.trim();
+		if (from.isEmpty()) {
+			say("Основной профиль переименовать нельзя", Ui.MUTED);
+			return;
+		}
+		if (to.isEmpty() || to.matches(".*[\\\\/:*?\"<>|].*") || to.equals("Основной") || Installer.profiles().contains(to)) {
+			say("Имя пустое, занято или с символами, которых не бывает в именах папок", Ui.BAD);
+			return;
+		}
+		if (playing()) {
+			say("Сначала закрой игру этого профиля", Ui.BAD);
+			return;
+		}
+		try {
+			Installer.renameProfile(from, to);
+		} catch (Exception e) {
+			fail("Не удалось переименовать профиль", e);
+			return;
+		}
+		// its own settings follow it
+		for (String k : List.copyOf(prefs.stringPropertyNames())) {
+			if (k.endsWith("@" + from)) prefs.setProperty(k.substring(0, k.length() - from.length()) + to, prefs.getProperty(k));
+			if (k.endsWith("@" + from)) prefs.remove(k);
+		}
+		installer.profile = to;
+		game.dir(installer.game());
+		prefs.setProperty("profile", to);
+		storePrefs();
+		say("Профиль «" + from + "» теперь называется «" + to + "»", Ui.OK);
+		refresh();
+	}
+
+	/** The profile's own launcher settings that travel with it in a profile file. */
+	private static final String[] TRAVEL = {"memory", "winW", "winH", "fullscreen"};
+
+	private void exportProfile() {
+		String name = profileName(installer.profile);
+		FileDialog dialog = new FileDialog(this, "Сохранить профиль в файл", FileDialog.SAVE);
+		dialog.setFile(name + ProfileFile.SUFFIX);
+		dialog.setVisible(true);
+		if (dialog.getFile() == null) return;
+		String file = dialog.getFile().endsWith(".zip") ? dialog.getFile() : dialog.getFile() + ProfileFile.SUFFIX;
+		Path target = Path.of(dialog.getDirectory(), file);
+		Map<String, String> settings = new java.util.LinkedHashMap<>();
+		for (String k : TRAVEL) settings.put(k, pref(k, installer.profile, ""));
+		run(() -> {
+			ProfileFile.export(installer, name, settings, target, s -> say(s, Ui.MUTED));
+			say("Профиль «" + name + "» сохранён в " + target + " (" + (Files.size(target) >> 20) + " МБ). Миры в файл не входят", Ui.OK);
+		});
+	}
+
+	private void importProfile() {
+		FileDialog dialog = new FileDialog(this, "Файл профиля Aether", FileDialog.LOAD);
+		dialog.setFile("*.zip");
+		dialog.setVisible(true);
+		if (dialog.getFile() == null) return;
+		Path source = Path.of(dialog.getDirectory(), dialog.getFile());
+		String baseNick = playPage.nick.getText().trim();
+		run(() -> {
+			ProfileFile.Imported got = ProfileFile.importFrom(source, Installer.profiles(), s -> say(s, Ui.MUTED));
+			got.settings().forEach((k, v) -> {
+				if (List.of(TRAVEL).contains(k) && !v.isEmpty()) prefs.setProperty(key(k, got.name()), v);
+			});
+			String nick = baseNick.length() > 13 ? baseNick.substring(0, 13) : baseNick;
+			prefs.setProperty(key("nick", got.name()), nick + "_" + (Installer.profiles().size() + 1));
+			storePrefs();
+			say("Профиль «" + got.name() + "» добавлен из файла. Выбери его и проверь ник", Ui.OK);
 		});
 	}
 
@@ -758,11 +901,57 @@ public final class Launcher extends JFrame {
 		final Btn copy = locked(new Btn("Новый: копия", Kind.GLASS, () -> newProfile(false))), light = locked(new Btn("Новый: лёгкий", Kind.GLASS, () -> newProfile(true)));
 		final Btn remove = locked(new Btn("Убрать профиль", Kind.GLASS, Launcher.this::removeProfile));
 		final Btn all = locked(new Btn("Запустить все", Kind.GLASS, Launcher.this::playAll)), stop = new Btn("Закрыть игру", Kind.GLASS, Launcher.this::stopGame);
+		final Btn rename = locked(new Btn("Переименовать", Kind.GLASS, this::startRename));
+		final Btn export = locked(new Btn("В файл", Kind.GLASS, Launcher.this::exportProfile)), importBtn = locked(new Btn("Из файла", Kind.GLASS, Launcher.this::importProfile));
+		final Field newName = new Field("Новое имя профиля");
+		final Btn renameOk = new Btn("Сохранить", Kind.PRIMARY, this::finishRename), renameCancel = new Btn("Отмена", Kind.GLASS, () -> renaming(false));
+		final Ui.Toggle guard = new Ui.Toggle(false, () -> setFlag("guard")), auto = new Ui.Toggle(false, () -> setFlag("autostart"));
 		private String chipsShown = "";
+
+		private void setFlag(String name) {
+			boolean on = name.equals("guard") ? guard.on : auto.on;
+			prefs.setProperty(key(name, installer.profile), String.valueOf(on));
+			storePrefs();
+			say(name.equals("guard") ? (on ? "Сторож включён: «" + profileName(installer.profile) + "» будет перезапускаться после вылета" : "Сторож выключен")
+					: (on ? "«" + profileName(installer.profile) + "» будет запускаться вместе с лаунчером" : "Автозапуск выключен"), Ui.OK);
+		}
+
+		private void startRename() {
+			if (installer.profile.isEmpty()) {
+				say("Основной профиль переименовать нельзя", Ui.MUTED);
+				return;
+			}
+			newName.setText(installer.profile);
+			renaming(true);
+			newName.requestFocusInWindow();
+			newName.selectAll();
+		}
+
+		private void finishRename() {
+			renaming(false);
+			renameProfile(newName.getText());
+		}
+
+		private void renaming(boolean on) {
+			newName.setVisible(on);
+			renameOk.setVisible(on);
+			renameCancel.setVisible(on);
+			guard.setVisible(!on && ready());
+			auto.setVisible(!on && ready());
+			export.setVisible(!on && ready());
+			importBtn.setVisible(!on && ready());
+			repaint();
+		}
 
 		/** The row of profiles: the chosen one is lit, a running one has a dot. */
 		void profiles(boolean installed) {
-			for (JComponent c : new JComponent[]{chips, copy, light, remove, all, stop}) c.setVisible(installed);
+			for (JComponent c : new JComponent[]{chips, copy, light, rename, remove, all, stop}) c.setVisible(installed);
+			if (!newName.isVisible()) renaming(false);
+			guard.on = guarded(installer.profile);
+			auto.on = "true".equals(prefs.getProperty(key("autostart", installer.profile), "false"));
+			guard.repaint();
+			auto.repaint();
+			rename.setEnabled(!installer.profile.isEmpty());
 			List<String> names = new ArrayList<>();
 			names.add("");
 			names.addAll(Installer.profiles());
@@ -785,12 +974,24 @@ public final class Launcher extends JFrame {
 		PlayPage() {
 			chips.setOpaque(false);
 			chips.setBounds(24, 30, PW - 48, 32);
-			copy.setBounds(28, 70, 132, 32);
-			light.setBounds(166, 70, 138, 32);
-			remove.setBounds(310, 70, 146, 32);
-			all.setBounds(462, 70, 138, 32);
-			stop.setBounds(606, 70, 130, 32);
-			for (JComponent c : new JComponent[]{chips, copy, light, remove, all, stop}) add(c);
+			copy.setBounds(28, 70, 128, 32);
+			light.setBounds(162, 70, 134, 32);
+			rename.setBounds(302, 70, 138, 32);
+			remove.setBounds(446, 70, 136, 32);
+			all.setBounds(588, 70, 132, 32);
+			stop.setBounds(726, 70, 120, 32);
+			guard.setBounds(28, 120, 34, 20);
+			auto.setBounds(330, 120, 34, 20);
+			export.setBounds(626, 114, 106, 32);
+			importBtn.setBounds(738, 114, 108, 32);
+			newName.setBounds(28, 112, 300, 36);
+			renameOk.setBounds(336, 114, 116, 32);
+			renameCancel.setBounds(458, 114, 100, 32);
+			newName.addActionListener(e -> finishRename());
+			for (JComponent c : new JComponent[]{chips, copy, light, rename, remove, all, stop, guard, auto, export, importBtn, newName, renameOk, renameCancel}) add(c);
+			newName.setVisible(false);
+			renameOk.setVisible(false);
+			renameCancel.setVisible(false);
 			main.setBounds(28, PH - 104, 196, 48);
 			nick.setBounds(236, PH - 98, 176, 36);
 			boost.setBounds(420, PH - 98, 124, 36);
@@ -808,6 +1009,12 @@ public final class Launcher extends JFrame {
 				g.setFont(Ui.bold(11.5f));
 				g.setColor(Ui.MUTED);
 				g.drawString("ПРОФИЛИ: У КАЖДОГО СВОИ МОДЫ, НАСТРОЙКИ, НИК И ПАМЯТЬ. ЗАПУСКАТЬ МОЖНО НЕСКОЛЬКО СРАЗУ", 30, 20);
+				if (guard.isVisible()) {
+					g.setFont(Ui.body(12.5f));
+					g.setColor(Ui.TEXT);
+					g.drawString("Сторож: перезапуск после вылета", 72, 135);
+					g.drawString("Запускать вместе с лаунчером", 374, 135);
+				}
 			}
 			int base = getHeight() - (sourceBtn.isVisible() ? 244 : 194);
 			g.setFont(Ui.title(50f));
@@ -1199,6 +1406,129 @@ public final class Launcher extends JFrame {
 					repaint();
 				});
 			});
+		}
+	}
+
+	/** Screenshots of every profile as pictures: click opens one, the buttons copy it or put it in the bin. */
+	private final class ShotsPage extends Page {
+		static final int TW = 190, TH = 107, GAP = 10, COLS = 4;
+		final JPanel grid = new JPanel(null);
+		final JScrollPane scroll = new JScrollPane(grid, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+		List<Path> shots = List.of();
+
+		ShotsPage() {
+			grid.setOpaque(false);
+			see(scroll);
+			scroll.setBounds(28, 76, PW - 48, PH - 76 - 44);
+			scroll.getVerticalScrollBar().setUnitIncrement(24);
+			add(scroll);
+			Btn folder = new Btn("Папка", Kind.GLASS, () -> open(installer.game().resolve("screenshots")));
+			Btn refresh = new Btn("Обновить", Kind.GLASS, this::reload);
+			folder.setBounds(28, 4, 90, 36);
+			refresh.setBounds(126, 4, 110, 36);
+			add(folder);
+			add(refresh);
+		}
+
+		void reload() {
+			shots = Installer.screenshots();
+			grid.removeAll();
+			for (int i = 0; i < shots.size(); i++) {
+				Path p = shots.get(i);
+				Shot s = new Shot(p);
+				s.setBounds(i % COLS * (TW + GAP), i / COLS * (TH + 34 + GAP), TW, TH + 34);
+				grid.add(s);
+			}
+			int rows = (shots.size() + COLS - 1) / COLS;
+			grid.setPreferredSize(new Dimension(COLS * (TW + GAP), rows * (TH + 34 + GAP)));
+			grid.revalidate();
+			grid.repaint();
+			title = shots.isEmpty() ? "Скриншотов пока нет. В игре их делает F2" : "Скриншотов: " + shots.size() + " со всех профилей. Нажми на картинку, чтобы открыть";
+			repaint();
+		}
+
+		private final class Shot extends JComponent {
+			final Path file;
+			boolean over;
+
+			Shot(Path file) {
+				this.file = file;
+				setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+				addMouseListener(new MouseAdapter() {
+					@Override
+					public void mouseEntered(MouseEvent e) {
+						over = true;
+						repaint();
+					}
+
+					@Override
+					public void mouseExited(MouseEvent e) {
+						over = e.getComponent().contains(e.getPoint());
+						repaint();
+					}
+
+					@Override
+					public void mouseReleased(MouseEvent e) {
+						if (e.getButton() != MouseEvent.BUTTON1) return;
+						if (e.getY() > TH + 8 && e.getX() > TW - 92) {
+							if (e.getX() > TW - 44) trash();
+							else copy();
+						} else {
+							try {
+								Desktop.getDesktop().open(file.toFile());
+							} catch (Exception ex) {
+								say("Не удалось открыть " + file.getFileName(), Ui.BAD);
+							}
+						}
+					}
+				});
+			}
+
+			private void copy() {
+				load(() -> {
+					java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(file.toFile());
+					Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.Transferable() {
+						public java.awt.datatransfer.DataFlavor[] getTransferDataFlavors() {
+							return new java.awt.datatransfer.DataFlavor[]{java.awt.datatransfer.DataFlavor.imageFlavor};
+						}
+
+						public boolean isDataFlavorSupported(java.awt.datatransfer.DataFlavor f) {
+							return java.awt.datatransfer.DataFlavor.imageFlavor.equals(f);
+						}
+
+						public Object getTransferData(java.awt.datatransfer.DataFlavor f) {
+							return img;
+						}
+					}, null);
+					say("Скриншот скопирован: вставляй в Discord или куда угодно", Ui.OK);
+				});
+			}
+
+			private void trash() {
+				boolean ok = Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.MOVE_TO_TRASH) && Desktop.getDesktop().moveToTrash(file.toFile());
+				say(ok ? file.getFileName() + " в корзине" : "Не удалось убрать " + file.getFileName(), ok ? Ui.OK : Ui.BAD);
+				reload();
+			}
+
+			@Override
+			protected void paintComponent(Graphics g0) {
+				Graphics2D g = Ui.aa(g0);
+				Images.Entry img = Images.get(file.toUri().toString(), TW, TH, this::repaint);
+				g.setColor(Ui.alpha(Color.WHITE, over ? 26 : 12));
+				g.fillRoundRect(0, 0, TW, TH + 34, 14, 14);
+				if (img != null && img.image() != null) Images.cover(g, img.image(), 0, 0, TW, TH, 14);
+				String when = java.time.format.DateTimeFormatter.ofPattern("d.MM, HH:mm").format(java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(file.toFile().lastModified()), java.time.ZoneId.systemDefault()));
+				String where = file.getParent().getParent().getFileName().toString();
+				g.setFont(Ui.body(11.5f));
+				g.setColor(Ui.MUTED);
+				// the buttons take the place of the caption while the mouse is on the picture
+				g.drawString(Ui.fit(when + "  ·  " + (where.equals("1.21.11") ? "Основной" : where), g.getFontMetrics(), over ? TW - 104 : TW - 16), 8, TH + 22);
+				if (over) {
+					g.setColor(Ui.TEXT);
+					g.drawString("Копия", TW - 88, TH + 22);
+					g.drawString("Удалить", TW - 46, TH + 22);
+				}
+			}
 		}
 	}
 
@@ -1892,6 +2222,43 @@ public final class Launcher extends JFrame {
 		private BufferedImage frame, shape;
 	}
 
+	/** A local port the running launcher listens on; a second copy knocks there and closes itself. */
+	private static final int PORT = 45781;
+
+	/**
+	 * Whether this is the only launcher. If one is already open, it is asked to show its window and this copy quits:
+	 * two launchers would fight over the same game folders and settings.
+	 */
+	private static boolean single() {
+		try {
+			java.net.ServerSocket server = new java.net.ServerSocket(PORT, 4, java.net.InetAddress.getLoopbackAddress());
+			Thread t = new Thread(() -> {
+				while (true) {
+					try (java.net.Socket ignored = server.accept()) {
+						SwingUtilities.invokeLater(() -> {
+							if (instance == null) return;
+							instance.setState(NORMAL);
+							instance.toFront();
+							instance.requestFocus();
+						});
+					} catch (java.io.IOException e) {
+						return;
+					}
+				}
+			}, "aether-single");
+			t.setDaemon(true);
+			t.start();
+			return true;
+		} catch (java.io.IOException busy) {
+			try (java.net.Socket knock = new java.net.Socket(java.net.InetAddress.getLoopbackAddress(), PORT)) {
+				return false;
+			} catch (java.io.IOException nobody) {
+				// the port is taken by something else: better two launchers than none
+				return true;
+			}
+		}
+	}
+
 	public static void main(String[] args) {
 		System.setProperty("awt.useSystemAAFontSettings", "on");
 		// nothing the launcher does wrong should vanish silently: it is written down and shown in the console tab
@@ -1906,6 +2273,22 @@ public final class Launcher extends JFrame {
 		if (args.length >= 2 && args[0].equals("--analyze")) {
 			try {
 				System.out.println(Profile.analyze(Path.of(args[1])));
+			} catch (Exception e) {
+				e.printStackTrace();
+				System.exit(1);
+			}
+			System.exit(0);
+		}
+		// dev: "--export <profile|-> <file>" and "--import <file>" check the profile files without the window
+		if (args.length >= 2 && (args[0].equals("--export") || args[0].equals("--import"))) {
+			try {
+				Installer in = new Installer(VERSIONS.get(0).mc(), VERSIONS.get(0).loader());
+				if (args[0].equals("--export")) {
+					in.profile = args[1].equals("-") ? "" : args[1];
+					ProfileFile.export(in, args[1], java.util.Map.of("memory", "2048"), Path.of(args[2]), System.out::println);
+				} else {
+					System.out.println("imported as " + ProfileFile.importFrom(Path.of(args[1]), Installer.profiles(), System.out::println).name());
+				}
 			} catch (Exception e) {
 				e.printStackTrace();
 				System.exit(1);
@@ -1958,13 +2341,15 @@ public final class Launcher extends JFrame {
 			}
 			System.exit(0);
 		}
+		if (args.length == 0 && !single()) return;
 		SwingUtilities.invokeLater(() -> {
 			Launcher l = new Launcher();
 			l.setVisible(true);
+			if (l.ready()) l.autostart();
 			// dev: "--shot file.png [mods|catalog|packs|settings|project id]" renders the window to a file and exits
 			if (args.length >= 2 && args[0].equals("--shot")) {
 				String view = args.length > 2 ? args[2] : "";
-				int tab = view.equals("crashtest") ? CONSOLE : List.of("", "mods", "catalog", "packs", "console", "settings", "shaders", "worlds").indexOf(view);
+				int tab = view.equals("crashtest") ? CONSOLE : List.of("", "mods", "catalog", "packs", "console", "settings", "shaders", "worlds", "shots").indexOf(view);
 				if (l.ready() && !view.isEmpty()) l.go(tab >= 0 ? new Nav(tab, null, null) : new Nav(CATALOG, view, null));
 				if (view.equals("crashtest")) {
 					try {

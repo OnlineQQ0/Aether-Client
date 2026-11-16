@@ -56,6 +56,8 @@ final class Modrinth {
 	}
 
 	static byte[] bytes(String url) throws IOException, InterruptedException {
+		// pictures on this computer (screenshots) come through the same cache as the ones from the site
+		if (url.startsWith("file:")) return Files.readAllBytes(Path.of(URI.create(url)));
 		HttpResponse<byte[]> r = HTTP.send(request(url).build(), HttpResponse.BodyHandlers.ofByteArray());
 		if (r.statusCode() != 200) throw new IOException("HTTP " + r.statusCode());
 		return r.body();
@@ -85,7 +87,28 @@ final class Modrinth {
 	}
 
 	static String sha1(Path file) throws Exception {
-		return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(Files.readAllBytes(file)));
+		return sha1(Files.readAllBytes(file));
+	}
+
+	static String sha1(byte[] data) throws Exception {
+		return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(data));
+	}
+
+	/** For each file Modrinth has, the link to that very file and its checksum. */
+	static Map<Path, String[]> links(List<Path> files) throws Exception {
+		Map<String, Path> byHash = new LinkedHashMap<>();
+		Map<Path, String[]> out = new LinkedHashMap<>();
+		if (files.isEmpty()) return out;
+		JsonElement e = post(API + "/version_files", hashBody(files, byHash));
+		if (e == null) return out;
+		for (var entry : e.getAsJsonObject().entrySet()) {
+			Path file = byHash.get(entry.getKey());
+			for (JsonElement f : entry.getValue().getAsJsonObject().getAsJsonArray("files")) {
+				JsonObject o = f.getAsJsonObject();
+				if (file != null && entry.getKey().equalsIgnoreCase(o.getAsJsonObject("hashes").get("sha1").getAsString())) out.put(file, new String[]{o.get("url").getAsString(), entry.getKey()});
+			}
+		}
+		return out;
 	}
 
 	private static Version version(JsonObject v) {

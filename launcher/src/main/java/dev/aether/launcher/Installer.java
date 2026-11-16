@@ -148,6 +148,34 @@ final class Installer {
 		Files.move(home().resolve("instances").resolve(name), dir.resolve(name + "-" + java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))));
 	}
 
+	/** Gives a profile another name: its folder is renamed. */
+	static void renameProfile(String from, String to) throws IOException {
+		Files.move(home().resolve("instances").resolve(from), home().resolve("instances").resolve(to));
+	}
+
+	static void deleteTree(Path dir) throws IOException {
+		if (!Files.exists(dir)) return;
+		try (Stream<Path> s = Files.walk(dir)) {
+			for (Path p : s.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(p);
+		}
+	}
+
+	/** Every screenshot of every profile, newest first. */
+	static List<Path> screenshots() {
+		List<Path> dirs = new ArrayList<>();
+		dirs.add(home().resolve("versions").resolve("1.21.11").resolve("screenshots"));
+		for (String p : profiles()) dirs.add(home().resolve("instances").resolve(p).resolve("screenshots"));
+		List<Path> out = new ArrayList<>();
+		for (Path d : dirs) {
+			try (Stream<Path> s = Files.list(d)) {
+				s.filter(p -> p.getFileName().toString().toLowerCase().endsWith(".png")).forEach(out::add);
+			} catch (IOException ignored) {
+			}
+		}
+		out.sort((a, b) -> Long.compare(b.toFile().lastModified(), a.toFile().lastModified()));
+		return out;
+	}
+
 	/** Sets lines of the game's options.txt, adding the ones that aren't there. */
 	static void setOptions(Path options, Map<String, String> values) throws IOException {
 		List<String> lines = Files.isRegularFile(options) ? new ArrayList<>(Files.readAllLines(options)) : new ArrayList<>();
