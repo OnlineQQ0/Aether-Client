@@ -750,7 +750,7 @@
 	"aether.setting.custom_sky.sunset": "Свечение заката",
 	"aether.setting.custom_sky.horizon": "Горизонт и туман под цвет неба",
 	"aether.setting.custom_sky.stars": "Яркость звёзд",
-	"aether.setting.custom_sky.star_count": "Количество звёзд (после F3+T или перезапуска)",
+	"aether.setting.custom_sky.star_count": "Количество звёзд",
 	"aether.mode.many": "Много",
 	"aether.mode.lots": "Очень много",
 	"aether.module.item_editor": "Редактор предметов",

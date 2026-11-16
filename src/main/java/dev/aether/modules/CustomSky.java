@@ -30,7 +30,7 @@ public class CustomSky extends Module {
 	private final ColorSetting sunset = color("sunset", "Sunset glow", 0xFFFF6FB5).visibleWhen(() -> look.is("Custom"));
 	private final BoolSetting horizon = bool("horizon", "Horizon and fog follow the sky", true);
 	private final NumberSetting stars = number("stars", "Star brightness", 160, 100, 300, 10, "%");
-	private final ModeSetting starCount = mode("star_count", "Number of stars (after F3+T or a restart)", "Many", "Vanilla", "Many", "Lots");
+	private final ModeSetting starCount = mode("star_count", "Number of stars", "Many", "Vanilla", "Many", "Lots");
 	private final BoolSetting galaxy = bool("galaxy", "Milky Way and nebulae", true);
 	private final NumberSetting galaxyStrength = number("galaxy_strength", "Milky Way brightness", 100, 20, 200, 10, "%").visibleWhen(galaxy::get);
 	private final BoolSetting aurora = bool("aurora", "Aurora at night", true);
