@@ -279,6 +279,16 @@ public final class Launcher extends JFrame {
 		SwingUtilities.invokeLater(() -> consolePage.trace(e));
 	}
 
+	/** One line in launcher.log. */
+	private static void note(String text) {
+		try {
+			Files.createDirectories(Installer.home());
+			Files.writeString(Installer.home().resolve("launcher.log"), java.time.LocalDateTime.now().withNano(0) + " " + text + System.lineSeparator(),
+					java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+		} catch (Exception ignored) {
+		}
+	}
+
 	private static void record(Throwable e) {
 		try {
 			Files.createDirectories(Installer.home());
@@ -454,7 +464,7 @@ public final class Launcher extends JFrame {
 		t.start();
 	}
 
-	private final DiscordIpc discord = new DiscordIpc();
+	private final DiscordIpc discord = new DiscordIpc().log(s -> note("Discord: " + s));
 	private final long openedAt = System.currentTimeMillis() / 1000;
 
 	/**

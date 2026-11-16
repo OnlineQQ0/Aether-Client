@@ -19,7 +19,7 @@ public class DiscordStatus extends Module {
 	private final BoolSetting server = bool("server", "Show the server", true);
 	private final BoolSetting time = bool("time", "Show time in game", true);
 
-	private final DiscordIpc ipc = new DiscordIpc();
+	private final DiscordIpc ipc = new DiscordIpc().log(s -> AetherClient.LOG.info("Discord status: {}", s));
 	private ScheduledExecutorService worker;
 	private volatile DiscordIpc.Activity wanted;
 	private String place = "";
@@ -28,6 +28,10 @@ public class DiscordStatus extends Module {
 	public DiscordStatus() {
 		super("discord_status", "Discord Status", "Shows in Discord that you play Aether Client", Category.CHAT, "message-square");
 		enabledByDefault = true;
+		// modules tick only in a world; the status has to follow the main menu too
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			if (isEnabled()) update();
+		});
 	}
 
 	@Override
@@ -60,8 +64,7 @@ public class DiscordStatus extends Module {
 		w.shutdown();
 	}
 
-	@Override
-	public void onTick() {
+	private void update() {
 		String now;
 		if (mc.level == null) now = L.tr("aether.discord.menu", "In the main menu");
 		else if (mc.hasSingleplayerServer()) now = L.tr("aether.discord.single", "In single player");

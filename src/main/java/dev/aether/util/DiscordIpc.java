@@ -23,7 +23,22 @@ public final class DiscordIpc {
 	public record Activity(String details, String state, long startSeconds, String largeText) {
 	}
 
+	/** What happened last, for the log: connected, refused, sent, or the error Discord gave. */
+	public volatile String lastEvent = "";
+	private java.util.function.Consumer<String> log = s -> {
+	};
 	private RandomAccessFile pipe;
+
+	public DiscordIpc log(java.util.function.Consumer<String> log) {
+		this.log = log;
+		return this;
+	}
+
+	private void event(String e) {
+		if (e.equals(lastEvent)) return;
+		lastEvent = e;
+		log.accept(e);
+	}
 	private long nextTry;
 	private Activity shown;
 	private boolean shownSent;
@@ -42,8 +57,10 @@ public final class DiscordIpc {
 				read(p);
 				pipe = p;
 				shownSent = false;
+				event("connected to Discord (discord-ipc-" + i + ")");
 				return true;
-			} catch (IOException ignored) {
+			} catch (IOException e) {
+				if (i == 0) event("Discord isn't reachable: " + e.getMessage());
 			}
 		}
 		return false;
@@ -93,10 +110,18 @@ public final class DiscordIpc {
 		cmd.addProperty("nonce", UUID.randomUUID().toString());
 		try {
 			write(pipe, FRAME, cmd);
-			read(pipe);
+			JsonObject answer = read(pipe);
+			// Discord answers a wrong request with an ERROR event instead of the activity
+			if (answer.has("evt") && !answer.get("evt").isJsonNull() && "ERROR".equals(answer.get("evt").getAsString())) {
+				event("Discord refused the status: " + answer.get("data"));
+				nextTry = System.currentTimeMillis() + 30_000;
+				return;
+			}
 			shown = activity;
 			shownSent = true;
+			event(activity == null ? "status cleared" : "status sent: " + activity.state());
 		} catch (IOException e) {
+			event("lost the Discord connection: " + e.getMessage());
 			close();
 		}
 	}

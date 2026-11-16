@@ -220,7 +220,9 @@ final class Ui {
 					pos = target;
 					((Timer) e.getSource()).stop();
 				}
-				repaint();
+				// the whole switch in one go: a deferred repaint of a see-through window can be split into strips, and a
+				// strip drawn a frame late showed as a line across the middle
+				paintImmediately(0, 0, getWidth(), getHeight());
 			});
 			addMouseListener(new MouseAdapter() {
 				@Override
