@@ -24,12 +24,23 @@ public class Cosmetics extends Module {
 	private static final Identifier CUSTOM_ID = Identifier.fromNamespaceAndPath("aether", "cape/custom_file");
 
 	private final ModeSetting cape = mode("cape", "Cape", "Aether", "Aether", "Night", "Obsidian", "From file");
+	private final dev.aether.setting.BoolSetting flexible = bool("flexible", "Cape bends like cloth (every player's)", true);
+	private final dev.aether.setting.NumberSetting wave = number("wave", "Cape waves", 100, 0, 200, 10, "%");
 
 	private long customLoaded = -1;
 	private boolean customOk;
 
 	public Cosmetics() {
 		super("cosmetics", "Cosmetics", "A cape of the client's own, seen by you", Category.RENDER, "sparkles");
+	}
+
+	/** Capes drawn as cloth; it works without the client's own cape too, on every player's cape. */
+	public boolean flexible() {
+		return isEnabled() && flexible.get();
+	}
+
+	public float wave() {
+		return wave.get().floatValue() / 100f;
 	}
 
 	/** The skin with the chosen cape put in; the same skin when there is nothing to put in. */

@@ -760,6 +760,8 @@
 	"aether.module.cosmetics": "Косметика",
 	"aether.module.cosmetics.desc": "Плащ клиента, который видишь ты",
 	"aether.setting.cosmetics.cape": "Плащ",
+	"aether.setting.cosmetics.flexible": "Гибкий плащ (у всех игроков)",
+	"aether.setting.cosmetics.wave": "Колыхание плаща",
 	"aether.mode.obsidian": "Обсидиан",
 	"aether.mode.from_file": "Из файла (config/aether/cape.png)",
 	"aether.module.view_model": "Вид в руке",

@@ -19,6 +19,7 @@
 		"PotionContentsMixin",
 		"ItemInHandRendererMixin",
 		"AbstractClientPlayerMixin",
+		"CapeLayerMixin",
 		"SkyRendererMixin",
 		"SliderButtonMixin",
 		"ScreenBackdropMixin",
