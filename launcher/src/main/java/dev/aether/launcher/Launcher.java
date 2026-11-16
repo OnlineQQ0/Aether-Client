@@ -1894,7 +1894,7 @@ public final class Launcher extends JFrame {
 			g.drawString("Статус в Discord: «Aether Launcher», пока открыт лаунчер (игра показывает свой)", 72, 401);
 			g.setColor(Ui.DIM);
 			g.drawString("Поля пустые — размер окна как обычно", 30, 184);
-			g.drawString("Игра, моды и настройки лежат в " + installer.game(), 30, PH - 112);
+			g.drawString("Игра, моды и настройки лежат в " + installer.game(), 30, PH - 50);
 		}
 	}
 
@@ -2201,6 +2201,9 @@ public final class Launcher extends JFrame {
 				m.dispose();
 			}
 			Graphics2D g = Ui.aa(frame.createGraphics());
+			// only the part being repainted: a small switch animating shouldn't redraw the whole window every frame
+			java.awt.Rectangle dirty = g0.getClipBounds();
+			if (dirty != null) g.setClip(dirty);
 			g.setComposite(java.awt.AlphaComposite.Clear);
 			g.fillRect(0, 0, W, H);
 			g.setComposite(java.awt.AlphaComposite.SrcOver);
@@ -2255,7 +2258,8 @@ public final class Launcher extends JFrame {
 			g.setComposite(java.awt.AlphaComposite.DstIn);
 			g.drawImage(shape, 0, 0, null);
 			g.dispose();
-			g0.drawImage(frame, 0, 0, null);
+			if (dirty != null) g0.drawImage(frame, dirty.x, dirty.y, dirty.x + dirty.width, dirty.y + dirty.height, dirty.x, dirty.y, dirty.x + dirty.width, dirty.y + dirty.height, null);
+			else g0.drawImage(frame, 0, 0, null);
 		}
 
 		private BufferedImage frame, shape;
