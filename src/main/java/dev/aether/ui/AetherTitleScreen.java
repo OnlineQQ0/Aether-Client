@@ -79,15 +79,12 @@ public class AetherTitleScreen extends Screen {
 		if (pw < 100) return;
 		List<dev.aether.modules.ServerShortcuts.Shortcut> list = module.shortcuts;
 		int rows = Math.min(list.size(), 6);
+		if (rows == 0) return;
 		int h = 18 + (rows == 0 ? 34 : rows * rowH + 4);
 		int y1 = panelY + Math.max(0, (panelH - h) / 2);
 		Draw.round(g, x1, y1, x2, y1 + h, 11, glass(false));
 		Draw.outline(g, x1, y1, x2, y1 + h, 11, Draw.withAlpha(t().text(), 0x22));
 		text(g, L.ui("title.shortcuts", "Quick join").toUpperCase(), MEDIUM, x1 + 10, y1 + 10, 5.2f, t().textMuted());
-		if (rows == 0) {
-			Draw.wrapped(g, L.ui("title.shortcuts_empty", "Client menu > Chat & Server > Server Shortcuts: record the way to your server's place."), x1 + 10, y1 + 18, pw - 20, 0.62f, t().textDim());
-			return;
-		}
 		for (int i = 0; i < rows; i++) {
 			var s = list.get(i);
 			int ry = y1 + 18 + i * rowH, rx1 = x1 + 4, rx2 = x2 - 4;

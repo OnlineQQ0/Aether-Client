@@ -275,6 +275,7 @@ public class ItemEditorScreen extends Screen {
 	}
 
 	private void note(GuiGraphics g, String text) {
+		if (text.isEmpty()) return;
 		cy += Draw.wrapped(g, text, cx1, cy, cx2 - cx1, 0.74f, t().textDim()) * 8 + 4;
 	}
 
@@ -439,7 +440,7 @@ public class ItemEditorScreen extends Screen {
 		} else {
 			Draw.panel(g, x1, by, x2, by + 20, t().radius, t().card(), t().border());
 			Draw.textCenterScaled(g, L.ui("ed.apply", "Apply"), (x1 + x2) / 2f, by + 6.5f, 0.9f, t().textMuted());
-			Draw.wrapped(g, L.ui("ed.creative_only", "Changing the item needs creative mode. The /give command can still be copied in Data."), x1, by + 24, x2 - x1, 0.68f, t().textDim());
+			Draw.wrapped(g, L.ui("ed.creative_only", "Creative mode only"), x1, by + 24, x2 - x1, 0.68f, t().textDim());
 		}
 	}
 
@@ -685,7 +686,6 @@ public class ItemEditorScreen extends Screen {
 		w.button(g, cx1 + 2 * (third + 4), cy, cx2 - cx1 - 2 * (third + 4), 18, L.ui("ed.clear", "Remove all"), false, () -> edit(() -> work.set(enchantType(), ItemEnchantments.EMPTY)));
 		cy += 26;
 		if (current.isEmpty()) {
-			note(g, L.ui("ed.ench_none", "No enchantments yet. Any enchantment goes on any item, at any level up to 255."));
 			return;
 		}
 		Draw.label(g, L.ui("ed.col_enchant", "Enchantment"), cx1, cy, t().textMuted());
@@ -749,7 +749,6 @@ public class ItemEditorScreen extends Screen {
 		}));
 		cy += 26;
 		if (list.isEmpty()) {
-			note(g, L.ui("ed.attr_none", "This item changes no attributes."));
 			return;
 		}
 		int del = cx2 - 18, slotX = del - 2 - 72, modeX = slotX - 3 - 62, valueX = modeX - 3 - 46;
@@ -844,7 +843,6 @@ public class ItemEditorScreen extends Screen {
 		}));
 		cy += 26;
 		if (effects.isEmpty()) {
-			note(g, L.ui("ed.effects_none", "No effects of its own. They work on potions, tipped arrows and anything made edible below."));
 		} else {
 			int del = cx2 - 18, timeX = del - 4 - 56, levelX = timeX - 4 - 44;
 			Draw.label(g, L.ui("ed.col_effect", "Effect"), cx1, cy, t().textMuted());
@@ -878,7 +876,6 @@ public class ItemEditorScreen extends Screen {
 				}));
 				cy += 22;
 			}
-			note(g, L.ui("ed.forever_hint", "-1 seconds makes an effect last forever."));
 		}
 		boxRow(g, "potion_color", L.ui("ed.potion_color", "Potion colour"), 70, p.customColor().map(c -> String.format("#%06x", c & 0xFFFFFF)).orElse(""), "#rrggbb", HEX, 7, s -> {
 			PotionContents now = potion();
@@ -1071,7 +1068,6 @@ public class ItemEditorScreen extends Screen {
 			}));
 		}
 		cy += Math.max(1, (inside.size() + cols - 1) / cols) * 20 + 4;
-		note(g, L.ui("ed.contents_hint", "Click an item inside to take it out. Click one from your inventory below to put a copy in."));
 		var inv = minecraft.player.getInventory();
 		int shown = 0;
 		for (int i = 0; i < 36; i++) {
@@ -1257,7 +1253,7 @@ public class ItemEditorScreen extends Screen {
 			work.getOrDefault(DataComponents.BUNDLE_CONTENTS, BundleContents.EMPTY).itemsCopy().forEach(inside::add);
 			contents(g, inside, l -> work.set(DataComponents.BUNDLE_CONTENTS, new BundleContents(l)), 64);
 		}
-		if (!any) note(g, L.ui("ed.special_none", "This kind of item has nothing special. Here are armour trims, fireworks, banner and shield patterns, books, and what shulker boxes and bundles hold."));
+		if (!any) note(g, L.ui("ed.special_none", "Nothing special about this item"));
 	}
 
 	// ------------------------------------------------------------------ Behaviour
@@ -1325,7 +1321,6 @@ public class ItemEditorScreen extends Screen {
 		caption(g, L.ui("ed.adventure", "In adventure mode"));
 		blocksRow(g, "can_break", L.ui("ed.can_break", "Can break"), DataComponents.CAN_BREAK, "can_break");
 		blocksRow(g, "can_place", L.ui("ed.can_place", "Can be placed on"), DataComponents.CAN_PLACE_ON, "can_place_on");
-		note(g, L.ui("ed.adventure_hint", "Block names separated by commas: stone, oak_log. Empty means no such rule."));
 	}
 
 	// ------------------------------------------------------------------ Data
@@ -1449,7 +1444,6 @@ public class ItemEditorScreen extends Screen {
 		caption(g, L.ui("ed.saved_items", "Saved items"));
 		boxRow(g, "folder", L.ui("ed.folder", "Folder for new ones"), 150, folder, L.ui("ed.folder_none", "none"), ANY, 24, s -> folder = s);
 		if (saved.isEmpty()) {
-			note(g, L.ui("ed.saved_none", "Nothing saved yet. \"Save to collection\" under the item keeps it here."));
 			return;
 		}
 		box(g, "collection_search", cx1, cy, cx2 - cx1, collectionSearch, L.ui("ed.search", "Search..."), ANY, 40, s -> collectionSearch = s);
@@ -1487,7 +1481,6 @@ public class ItemEditorScreen extends Screen {
 			shown++;
 		}
 		cy += ((shown + cols - 1) / cols) * 20 + 6;
-		note(g, L.ui("ed.saved_hint", "Click takes an item into the editor, the wheel click puts its properties onto your item, right click removes it. They are kept in config/aether/items.json."));
 	}
 
 	// ------------------------------------------------------------------ input

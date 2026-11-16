@@ -5,6 +5,8 @@ import dev.aether.launcher.Ui.Kind;
 
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
+import javax.swing.JMenuItem;
+import javax.swing.JPopupMenu;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JComponent;
@@ -126,6 +128,11 @@ public final class Launcher extends JFrame {
 
 	private String pref(String name, String profile, String fallback) {
 		return prefs.getProperty(key(name, profile), profile.isEmpty() ? fallback : prefs.getProperty(name, fallback));
+	}
+
+	/** "Name", or "Name · Profile" for a profile other than the main one. */
+	private String titled(String name) {
+		return installer.profile.isEmpty() ? name : name + "  ·  " + installer.profile;
 	}
 
 	private static String profileName(String profile) {
@@ -918,7 +925,7 @@ public final class Launcher extends JFrame {
 
 	private void updateSignInHint() {
 		boolean ias = installer.list().stream().anyMatch(m -> m.enabled() && ("ias".equals(m.id()) || m.name().toLowerCase().contains("account switcher")));
-		signInHint = ias ? "Вход в аккаунт Microsoft — в игре: кнопка In-Game Account Switcher в главном меню"
+		signInHint = ias ? ""
 				: "Для входа в аккаунт Microsoft поставь мод In-Game Account Switcher: вкладка «Каталог», поиск «IAS»";
 	}
 
@@ -931,15 +938,36 @@ public final class Launcher extends JFrame {
 		final Btn folder = new Btn("Папка игры", Kind.GLASS, () -> open(installer.game()));
 		final Field nick = new Field("Ник");
 		final JPanel chips = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-		final Btn copy = locked(new Btn("Новый: копия", Kind.GLASS, () -> newProfile(false))), light = locked(new Btn("Новый: лёгкий", Kind.GLASS, () -> newProfile(true)));
-		final Btn remove = locked(new Btn("Убрать профиль", Kind.GLASS, Launcher.this::removeProfile));
+		final Btn menu = locked(new Btn("Профиль", Kind.GLASS, this::profileMenu));
 		final Btn all = locked(new Btn("Запустить все", Kind.GLASS, Launcher.this::playAll)), stop = new Btn("Закрыть игру", Kind.GLASS, Launcher.this::stopGame);
-		final Btn rename = locked(new Btn("Переименовать", Kind.GLASS, this::startRename));
-		final Btn export = locked(new Btn("В файл", Kind.GLASS, Launcher.this::exportProfile)), importBtn = locked(new Btn("Из файла", Kind.GLASS, Launcher.this::importProfile));
 		final Field newName = new Field("Новое имя профиля");
 		final Btn renameOk = new Btn("Сохранить", Kind.PRIMARY, this::finishRename), renameCancel = new Btn("Отмена", Kind.GLASS, () -> renaming(false));
 		final Ui.Toggle guard = new Ui.Toggle(false, () -> setFlag("guard")), auto = new Ui.Toggle(false, () -> setFlag("autostart"));
 		private String chipsShown = "";
+
+		/** The rarer things to do with a profile, out of sight until wanted. */
+		private void profileMenu() {
+			JPopupMenu m = new JPopupMenu();
+			m.setBorder(BorderFactory.createLineBorder(Ui.alpha(Color.WHITE, 40)));
+			m.setBackground(new Color(20, 17, 32));
+			java.util.function.BiConsumer<String, Runnable> item = (text, action) -> {
+				JMenuItem i = new JMenuItem(text);
+				i.setFont(Ui.body(13f));
+				i.setForeground(Ui.TEXT);
+				i.setBackground(new Color(20, 17, 32));
+				i.setBorder(BorderFactory.createEmptyBorder(7, 14, 7, 18));
+				i.addActionListener(e -> action.run());
+				m.add(i);
+			};
+			item.accept("Новый — копия этого", () -> newProfile(false));
+			item.accept("Новый — лёгкий", () -> newProfile(true));
+			if (!installer.profile.isEmpty()) item.accept("Переименовать", this::startRename);
+			item.accept("Сохранить в файл", Launcher.this::exportProfile);
+			item.accept("Добавить из файла", Launcher.this::importProfile);
+			if (!installer.profile.isEmpty()) item.accept("Убрать", Launcher.this::removeProfile);
+			if (busy) for (java.awt.Component c : m.getComponents()) c.setEnabled(false);
+			m.show(menu, 0, menu.getHeight() + 4);
+		}
 
 		private void setFlag(String name) {
 			boolean on = name.equals("guard") ? guard.on : auto.on;
@@ -971,20 +999,22 @@ public final class Launcher extends JFrame {
 			renameCancel.setVisible(on);
 			guard.setVisible(!on && ready());
 			auto.setVisible(!on && ready());
-			export.setVisible(!on && ready());
-			importBtn.setVisible(!on && ready());
 			repaint();
 		}
 
 		/** The row of profiles: the chosen one is lit, a running one has a dot. */
 		void profiles(boolean installed) {
-			for (JComponent c : new JComponent[]{chips, copy, light, rename, remove, all, stop}) c.setVisible(installed);
+			chips.setVisible(installed);
+			menu.setVisible(installed);
+			// shown only when there is something for them to do
+			all.setVisible(installed && !Installer.profiles().isEmpty());
+			stop.setVisible(installed && playing());
 			if (!newName.isVisible()) renaming(false);
 			guard.on = guarded(installer.profile);
 			auto.on = "true".equals(prefs.getProperty(key("autostart", installer.profile), "false"));
 			guard.repaint();
 			auto.repaint();
-			rename.setEnabled(!installer.profile.isEmpty());
+
 			List<String> names = new ArrayList<>();
 			names.add("");
 			names.addAll(Installer.profiles());
@@ -1007,21 +1037,18 @@ public final class Launcher extends JFrame {
 		PlayPage() {
 			chips.setOpaque(false);
 			chips.setBounds(24, 30, PW - 48, 32);
-			copy.setBounds(28, 70, 128, 32);
-			light.setBounds(162, 70, 134, 32);
-			rename.setBounds(302, 70, 138, 32);
-			remove.setBounds(446, 70, 136, 32);
-			all.setBounds(588, 70, 132, 32);
-			stop.setBounds(726, 70, 120, 32);
-			guard.setBounds(28, 120, 34, 20);
-			auto.setBounds(330, 120, 34, 20);
-			export.setBounds(626, 114, 106, 32);
-			importBtn.setBounds(738, 114, 108, 32);
+			menu.setBounds(28, 70, 120, 32);
+			all.setBounds(154, 70, 132, 32);
+			stop.setBounds(292, 70, 124, 32);
+			guard.setBounds(PW - 290, 76, 34, 20);
+			auto.setBounds(PW - 160, 76, 34, 20);
 			newName.setBounds(28, 112, 300, 36);
 			renameOk.setBounds(336, 114, 116, 32);
 			renameCancel.setBounds(458, 114, 100, 32);
 			newName.addActionListener(e -> finishRename());
-			for (JComponent c : new JComponent[]{chips, copy, light, rename, remove, all, stop, guard, auto, export, importBtn, newName, renameOk, renameCancel}) add(c);
+			guard.setToolTipText("Перезапускать игру этого профиля, если она вылетела");
+			auto.setToolTipText("Запускать этот профиль вместе с лаунчером");
+			for (JComponent c : new JComponent[]{chips, menu, all, stop, guard, auto, newName, renameOk, renameCancel}) add(c);
 			newName.setVisible(false);
 			renameOk.setVisible(false);
 			renameCancel.setVisible(false);
@@ -1038,16 +1065,11 @@ public final class Launcher extends JFrame {
 		@Override
 		protected void paintComponent(Graphics g0) {
 			Graphics2D g = Ui.aa(g0);
-			if (chips.isVisible()) {
-				g.setFont(Ui.bold(11.5f));
+			if (chips.isVisible() && guard.isVisible()) {
+				g.setFont(Ui.body(12.5f));
 				g.setColor(Ui.MUTED);
-				g.drawString("ПРОФИЛИ: У КАЖДОГО СВОИ МОДЫ, НАСТРОЙКИ, НИК И ПАМЯТЬ. ЗАПУСКАТЬ МОЖНО НЕСКОЛЬКО СРАЗУ", 30, 20);
-				if (guard.isVisible()) {
-					g.setFont(Ui.body(12.5f));
-					g.setColor(Ui.TEXT);
-					g.drawString("Сторож: перезапуск после вылета", 72, 135);
-					g.drawString("Запускать вместе с лаунчером", 374, 135);
-				}
+				g.drawString("Сторож", PW - 246, 91);
+				g.drawString("Автозапуск", PW - 116, 91);
 			}
 			int base = getHeight() - (sourceBtn.isVisible() ? 244 : 194);
 			g.setFont(Ui.title(50f));
@@ -1055,7 +1077,7 @@ public final class Launcher extends JFrame {
 			g.drawString("Aether Client", 26, base);
 			g.setFont(Ui.body(14f));
 			g.setColor(Ui.MUTED);
-			g.drawString("Minecraft " + ver.mc() + "  ·  Fabric " + ver.loader() + "  ·  свой запуск, без сторонних лаунчеров", 29, base + 28);
+			g.drawString("Minecraft " + ver.mc(), 29, base + 28);
 			g.setFont(Ui.body(12.5f));
 			g.setColor(Ui.DIM);
 			g.drawString(signInHint, 29, base + 50);
@@ -1113,7 +1135,7 @@ public final class Launcher extends JFrame {
 				}
 				out.add(new Row(m.name(), m.isAether() ? "Клиент. Обновляется лаунчером" : m.description(), null, control, m.enabled(), m.isAether() ? null : () -> about(m)));
 			}
-			title = "Установлено модов: " + mods.size() + ". Нажми на мод, чтобы открыть его страницу";
+			title = titled("Моды  ·  " + mods.size());
 			rows.set(out);
 			repaint();
 		}
@@ -1133,7 +1155,7 @@ public final class Launcher extends JFrame {
 
 		/** Lists the builds of one installed mod so a specific one can be put in. */
 		void showVersions(Installer.Mod mod) {
-			title = "Версии «" + mod.name() + "» для " + ver.mc();
+			title = "Версии «" + mod.name() + "»";
 			Btn back = new Btn("Назад", Kind.GLASS, Launcher.this::back);
 			back.setPreferredSize(new Dimension(104, 30));
 			List<Row> head = new ArrayList<>(List.of(new Row("К списку модов", "Или боковая кнопка мыши «назад»", null, back, true, null)));
@@ -1170,7 +1192,7 @@ public final class Launcher extends JFrame {
 
 	/** Everything on Modrinth for this game version, most downloaded first; a query narrows it down. */
 	private final class CatalogPage extends Page {
-		final Field search = new Field("Поиск. Пусто — всё подряд, от самых популярных");
+		final Field search = new Field("Поиск");
 		final Rows rows = new Rows(this, 76);
 		final Btn modsKind = new Btn("Моды", Kind.TAB, () -> kind("mod")), packsKind = new Btn("Ресурспаки", Kind.TAB, () -> kind("resourcepack"));
 		final Btn shadersKind = new Btn("Шейдеры", Kind.TAB, () -> kind("shader"));
@@ -1249,8 +1271,7 @@ public final class Launcher extends JFrame {
 					if (from == 0) rows.set(out);
 					else rows.add(out);
 					String kindName = what.equals("mod") ? "Моды" : what.equals("shader") ? "Шейдеры" : "Ресурспаки";
-					title = hits.isEmpty() && from == 0 ? "Ничего не найдено для " + ver.mc()
-							: kindName + " для " + ver.mc() + (query.isEmpty() ? ", от самых популярных" : " по запросу «" + query + "»") + ". Нажми на строку, чтобы открыть страницу";
+					title = hits.isEmpty() && from == 0 ? "Ничего не найдено" : query.isEmpty() ? "Популярное" : "";
 					repaint();
 				});
 			});
@@ -1328,9 +1349,9 @@ public final class Launcher extends JFrame {
 				}
 				both.add(toggle);
 				both.setPreferredSize(new Dimension(p.file() != null ? 134 : 54, 28));
-				out.add(new Row(p.name(), p.file() == null ? "Встроен в клиент: названия, низкий огонь, маленькие предметы, иконки" : p.file().getFileName().toString(), null, both, p.enabled(), null));
+				out.add(new Row(p.name(), p.file() == null ? "Встроен в клиент" : p.file().getFileName().toString(), null, both, p.enabled(), null));
 			}
-			title = "Ресурспаков: " + packs.size() + ". Включённые применятся при следующем запуске игры";
+			title = titled("Ресурспаки  ·  " + packs.size());
 			rows.set(out);
 			repaint();
 		}
@@ -1382,8 +1403,7 @@ public final class Launcher extends JFrame {
 				remove.setPreferredSize(new Dimension(80, 28));
 				out.add(new Row(name.replaceFirst("\\.zip$", ""), name, null, remove, true, null));
 			}
-			title = (hasIris ? "Шейдеров: " + packs.size() + ". Включаются в игре: Настройки → Графика → Шейдеры" : "Шейдерам нужен мод Iris: кнопка «Поставить Iris»")
-					+ "  ·  профиль: " + profileName(installer.profile);
+			title = titled(hasIris ? "Шейдеры  ·  " + packs.size() : "Нужен мод Iris");
 			rows.set(out);
 			repaint();
 		}
@@ -1434,7 +1454,7 @@ public final class Launcher extends JFrame {
 						String when = java.time.Instant.ofEpochMilli(world.changed()).atZone(java.time.ZoneId.systemDefault()).format(date);
 						out.add(new Row(world.folder(), "изменён " + when + "  ·  " + world.megabytes() + " МБ", null, both, true, null));
 					}
-					title = "Миров: " + worlds.size() + ". «Играть» запускает игру сразу в этом мире  ·  профиль: " + profileName(installer.profile);
+					title = titled("Миры  ·  " + worlds.size());
 					rows.set(out);
 					repaint();
 				});
@@ -1476,7 +1496,7 @@ public final class Launcher extends JFrame {
 			grid.setPreferredSize(new Dimension(COLS * (TW + GAP), rows * (TH + 34 + GAP)));
 			grid.revalidate();
 			grid.repaint();
-			title = shots.isEmpty() ? "Скриншотов пока нет. В игре их делает F2" : "Скриншотов: " + shots.size() + " со всех профилей. Нажми на картинку, чтобы открыть";
+			title = shots.isEmpty() ? "Пока пусто" : "Скриншоты  ·  " + shots.size();
 			repaint();
 		}
 
@@ -1876,8 +1896,8 @@ public final class Launcher extends JFrame {
 			Graphics2D g = Ui.aa(g0);
 			g.setFont(Ui.bold(12f));
 			g.setColor(Ui.MUTED);
-			g.drawString("Память для игры  ·  профиль: " + profileName(installer.profile), 30, 26);
-			g.drawString("Окно игры  ·  профиль: " + profileName(installer.profile), 30, 116);
+			g.drawString(titled("Память"), 30, 26);
+			g.drawString(titled("Окно игры"), 30, 116);
 			g.drawString("Аргументы Java", 30, 222);
 			g.setFont(Ui.bold(15f));
 			g.setColor(Ui.TEXT);
@@ -1885,16 +1905,15 @@ public final class Launcher extends JFrame {
 			g.drawString(mem, 129 - g.getFontMetrics().stringWidth(mem) / 2f, 61);
 			g.setFont(Ui.body(12.5f));
 			g.setColor(Ui.MUTED);
-			g.drawString("Всего в системе " + Installer.totalMemoryMb() + " МБ. Больше половины лучше не давать", 246, 61);
+			g.drawString("из " + Installer.totalMemoryMb() + " МБ", 246, 61);
 			g.drawString("×", 133, 151);
 			g.drawString("Полный экран", 318, 151);
-			g.drawString("Закрывать лаунчер после запуска игры (консоль и разбор вылетов тогда не работают)", 72, 311);
-			g.drawString("Повышенный приоритет игры: Windows отдаёт ей процессор раньше фоновых программ", 72, 341);
-			g.drawString("Записать профиль производительности при следующем запуске (один раз)", 72, 371);
-			g.drawString("Статус в Discord: «Aether Launcher», пока открыт лаунчер (игра показывает свой)", 72, 401);
+			g.drawString("Закрывать лаунчер после запуска", 72, 311);
+			g.drawString("Высокий приоритет игры", 72, 341);
+			g.drawString("Записать профиль производительности", 72, 371);
+			g.drawString("Статус в Discord", 72, 401);
 			g.setColor(Ui.DIM);
-			g.drawString("Поля пустые — размер окна как обычно", 30, 184);
-			g.drawString("Игра, моды и настройки лежат в " + installer.game(), 30, PH - 50);
+
 		}
 	}
 
@@ -2240,8 +2259,7 @@ public final class Launcher extends JFrame {
 			g.setColor(Ui.MUTED);
 			g.drawString(installed ? "установлена" : "не установлена", 41, 155);
 			g.setColor(Ui.DIM);
-			g.drawString("Другие версии появятся,", 24, 194);
-			g.drawString("когда клиент будет под них готов", 24, 210);
+
 			long games = playingCount();
 			boolean playing = games > 0;
 			g.setColor(playing ? Ui.OK : Ui.DIM);

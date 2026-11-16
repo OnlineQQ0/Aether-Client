@@ -912,7 +912,7 @@ public class AetherScreen extends Screen {
 			}
 		});
 		y += 27;
-		y += Draw.wrapped(g, L.ui("shortcuts.hint", "In the hub, press record, open the menu with its item and click your way to the place. The route is saved when the menu stays closed."), x1, y, x2 - x1, 0.78f, t().textMuted()) * 8 + 6;
+		y += 4;
 		for (var s : List.copyOf(module.shortcuts)) {
 			Draw.panel(g, x1, y, x2, y + 30, t().radius, t().card(), t().border());
 			g.renderItem(s.iconStack(), x1 + 6, y + 7);
@@ -1194,7 +1194,6 @@ public class AetherScreen extends Screen {
 			y += 24;
 		}
 		y = themeToggle(g, colX, colX + colW, y + 2, L.ui("earth.hide", "Hide IP addresses"), "hideips", ConfigManager.UI.hideIps, () -> ConfigManager.UI.hideIps = !ConfigManager.UI.hideIps);
-		if (lookup) Draw.wrapped(g, L.ui("earth.note", "City-level at best. A server behind DDoS protection shows the protection's site."), colX, y + 2, colW, 0.72f, t().textMuted());
 	}
 
 	/** Draws a card and returns the y below it. */
