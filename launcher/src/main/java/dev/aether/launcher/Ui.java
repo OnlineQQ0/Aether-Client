@@ -157,9 +157,12 @@ final class Ui {
 					g.setFont(bold(15f));
 				}
 				case GLASS -> {
-					g.setColor(alpha(Color.WHITE, (int) ((18 + hover * 18) * off)));
+					// a dark glass under the light one, so the button holds its own over the bright aurora
+					g.setColor(alpha(new Color(10, 8, 20), (int) (190 * off)));
 					g.fillRoundRect(0, 0, w, h, h, h);
-					g.setColor(alpha(Color.WHITE, (int) (34 * off)));
+					g.setColor(alpha(mix(Color.WHITE, ACCENT, hover * 0.35f), (int) ((14 + hover * 26) * off)));
+					g.fillRoundRect(0, 0, w, h, h, h);
+					g.setColor(alpha(Color.WHITE, (int) ((48 + hover * 30) * off)));
 					g.drawRoundRect(0, 0, w - 1, h - 1, h, h);
 					g.setFont(body(13f));
 				}

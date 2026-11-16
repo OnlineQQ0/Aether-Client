@@ -63,6 +63,7 @@ public class AetherClient implements ClientModInitializer {
 			}
 			dev.aether.util.Cooldowns.tick();
 			ConfigManager.tick();
+			if (client.player != null) dev.aether.util.ServerLag.tick();
 			if (dev.aether.util.QuickWorld.wanted()) dev.aether.util.QuickWorld.tick(client);
 			if (dev.aether.util.Bench.active()) {
 				try {
@@ -100,6 +101,7 @@ public class AetherClient implements ClientModInitializer {
 		});
 		// temporary friends last one session on one server
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+			dev.aether.util.ServerLag.reset();
 			Friends.clearTemp();
 			ModuleManager.TOTEM_POPS.reset();
 			ModuleManager.ENEMY_TIMERS.reset();

@@ -18,6 +18,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Stretched resolution (projection aspect), Clean Screen (hurt jolt, nausea and portal wobble) and Motion Blur. */
 @Mixin(GameRenderer.class)
 public abstract class GameRendererMixin {
+	/** View Model: the walking bob is left off the hands only; the camera still bobs if the game's setting says so. */
+	@com.llamalad7.mixinextras.injector.v2.WrapWithCondition(method = "renderItemInHand", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;bobView(Lcom/mojang/blaze3d/vertex/PoseStack;F)V"))
+	private boolean aether$handBob(GameRenderer renderer, PoseStack pose, float partial) {
+		return ModuleManager.VIEW_MODEL == null || !ModuleManager.VIEW_MODEL.handsStill();
+	}
+
 	@org.spongepowered.asm.mixin.Shadow
 	@org.spongepowered.asm.mixin.Final
 	private net.minecraft.client.Minecraft minecraft;

@@ -24,7 +24,7 @@ import java.util.function.Predicate;
  * HUD editor. A group's position is stored as a fraction of the free space, so it never leaves the screen.
  */
 public class ItemHud extends Module {
-	public static final String[] ELEMENTS = {"totems", "pearls", "gapples", "arrows", "xp", "helmet", "chest", "legs", "boots", "effects", "fps", "ping", "cps", "speed", "cooldowns", "events", "scoreboard", "bossbar", "title"};
+	public static final String[] ELEMENTS = {"totems", "pearls", "gapples", "arrows", "xp", "helmet", "chest", "legs", "boots", "effects", "fps", "ping", "tps", "cps", "speed", "cooldowns", "events", "scoreboard", "bossbar", "title"};
 
 	private final BoolSetting totems = bool("totems", "Totems", true);
 	private final BoolSetting pearls = bool("pearls", "Ender pearls", true);
@@ -36,6 +36,8 @@ public class ItemHud extends Module {
 	private final BoolSetting effects = bool("effects", "Potion effects", true);
 	private final BoolSetting fps = bool("fps", "FPS", true);
 	private final BoolSetting pingCounter = bool("ping", "Ping", true);
+	private final BoolSetting pingLine = bool("ping_line", "Ping trend line", true);
+	private final BoolSetting tpsCounter = bool("tps", "Server TPS", true);
 	private final BoolSetting cps = bool("cps", "Clicks per second", true);
 	private final BoolSetting speed = bool("speed", "Speed", false);
 	private final BoolSetting cooldowns = bool("cooldowns", "Item cooldowns", true);
@@ -119,7 +121,7 @@ public class ItemHud extends Module {
 		items.px = 1;
 		items.py = 1;
 		Group info = new Group();
-		info.items.addAll(List.of("fps", "ping", "cps", "speed"));
+		info.items.addAll(List.of("fps", "ping", "tps", "cps", "speed"));
 		info.px = 0;
 		info.py = 0;
 		groups.add(info);
@@ -302,7 +304,16 @@ public class ItemHud extends Module {
 			case "ping" -> {
 				if (!pingCounter.get()) yield null;
 				int ms = dev.aether.util.NetUtil.ping();
-				yield text(id, ms + " " + dev.aether.ui.L.ui("hud.ms", "ms"), ms < 80 ? 0xFF5FE0B8 : ms < 160 ? 0xFFFFB020 : 0xFFFF4D5E);
+				String line = pingLine.get() ? dev.aether.util.ServerLag.pingLine() : "";
+				yield text(id, (line.isEmpty() ? "" : line + " ") + ms + " " + dev.aether.ui.L.ui("hud.ms", "ms"), ms < 80 ? 0xFF5FE0B8 : ms < 160 ? 0xFFFFB020 : 0xFFFF4D5E);
+			}
+			case "tps" -> {
+				// in single player there is no lag worth showing
+				if (!tpsCounter.get() || mc.hasSingleplayerServer() || !dev.aether.util.ServerLag.known()) yield null;
+				int frozen = dev.aether.util.ServerLag.frozenSeconds();
+				if (frozen > 0) yield text(id, dev.aether.ui.L.tr("aether.hud.server_frozen", "Server silent %s s", String.valueOf(frozen)), 0xFFFF4D5E);
+				double tps = dev.aether.util.ServerLag.tps();
+				yield text(id, String.format(java.util.Locale.ROOT, "TPS %.1f", tps), tps > 18.5 ? 0xFF5FE0B8 : tps > 14 ? 0xFFFFB020 : 0xFFFF4D5E);
 			}
 			case "cps" -> cps.get() ? text(id, "CPS " + dev.aether.util.Cps.left() + " | " + dev.aether.util.Cps.right(), 0xFFFFFFFF) : null;
 			case "speed" -> speed.get() ? text(id, String.format("%.1f %s", speedValue, dev.aether.ui.L.ui("hud.bps", "b/s")), 0xFFFFFFFF) : null;
@@ -349,7 +360,7 @@ public class ItemHud extends Module {
 		if (id.equals("scoreboard")) return gameCell(id, scoreboardMode, editing);
 		if (id.equals("bossbar")) return gameCell(id, bossBarMode, editing);
 		if (id.equals("title")) return gameCell(id, titleMode, editing);
-		if (List.of("fps", "ping", "cps", "speed").contains(id)) {
+		if (List.of("fps", "ping", "tps", "cps", "speed").contains(id)) {
 			Cell c = counterCell(id);
 			return c == null ? List.of() : List.of(c);
 		}
@@ -465,7 +476,7 @@ public class ItemHud extends Module {
 		groups.removeIf(g -> g.items.isEmpty());
 		// counters missing from an older layout go together into one row at the top left
 		Group info = null;
-		for (String id : List.of("fps", "ping", "cps", "speed")) {
+		for (String id : List.of("fps", "ping", "tps", "cps", "speed")) {
 			if (groups.stream().anyMatch(g -> g.items.contains(id))) continue;
 			if (info == null) {
 				info = new Group();

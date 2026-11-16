@@ -22,6 +22,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(ClientPacketListener.class)
 public class ClientPacketListenerMixin {
+	/** The server's clock, for the server lag counter; at the end, where it already runs on the game thread. */
+	@Inject(method = "handleSetTime", at = @At("TAIL"))
+	private void aether$serverClock(net.minecraft.network.protocol.game.ClientboundSetTimePacket packet, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		dev.aether.util.ServerLag.onTime(packet.gameTime());
+	}
+
 	@WrapOperation(method = "handleDamageEvent", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;handleDamageEvent(Lnet/minecraft/world/damagesource/DamageSource;)V"))
 	private void aether$damage(Entity entity, DamageSource source, Operation<Void> original) {
 		Minecraft mc = Minecraft.getInstance();

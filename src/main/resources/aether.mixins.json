@@ -17,6 +17,8 @@
 		"ItemEntityRendererMixin",
 		"ItemEnchantmentsMixin",
 		"PotionContentsMixin",
+		"ItemInHandRendererMixin",
+		"AbstractClientPlayerMixin",
 		"SkyRendererMixin",
 		"SliderButtonMixin",
 		"ScreenBackdropMixin",
