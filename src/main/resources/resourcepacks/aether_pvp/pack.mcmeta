@@ -1,0 +1,11 @@
+{
+  "pack": {
+    "description": {
+      "text": "Aether PvP: low fire, short swords, own sounds and names",
+      "color": "gray"
+    },
+    "pack_format": 75,
+    "min_format": 75,
+    "max_format": 75
+  }
+}

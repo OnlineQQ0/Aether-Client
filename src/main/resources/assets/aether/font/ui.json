@@ -1,0 +1,7 @@
+{
+	"providers": [
+		{"type": "space", "advances": {" ": 2.6}},
+		{"type": "ttf", "file": "aether:inter_medium.ttf", "size": 8.6, "oversample": 4.0, "shift": [0, 0.6], "skip": " "},
+		{"type": "reference", "id": "minecraft:default"}
+	]
+}

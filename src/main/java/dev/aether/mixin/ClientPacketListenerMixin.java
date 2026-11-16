@@ -1,0 +1,104 @@
+package dev.aether.mixin;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.aether.module.ModuleManager;
+import dev.aether.util.InventoryUtil;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.protocol.game.*;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/**
+ * Packet handlers run twice: once on the network thread (which only re-schedules them) and once on the
+ * client thread. Everything here only acts on the client thread pass.
+ */
+@Mixin(ClientPacketListener.class)
+public class ClientPacketListenerMixin {
+	@WrapOperation(method = "handleDamageEvent", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;handleDamageEvent(Lnet/minecraft/world/damagesource/DamageSource;)V"))
+	private void aether$damage(Entity entity, DamageSource source, Operation<Void> original) {
+		Minecraft mc = Minecraft.getInstance();
+		if (source.is(DamageTypes.ARROW) && source.getEntity() == mc.player && entity != mc.player) ModuleManager.ARROW_FIX.onArrowHit();
+		if (source.getEntity() == mc.player) {
+			ModuleManager.AUTO_GG.onHit(entity);
+			ModuleManager.DAMAGE_NUMBERS.onHit(entity);
+			ModuleManager.HIT_EFFECTS.onHit(entity);
+			ModuleManager.KILL_EFFECT.onHit(entity);
+		}
+		if (ModuleManager.HIT_REG.onServerDamage(entity, source.getEntity())) return;
+		original.call(entity, source);
+	}
+
+	@Inject(method = "handleAnimate", at = @At("HEAD"), cancellable = true)
+	private void aether$animate(ClientboundAnimatePacket packet, CallbackInfo ci) {
+		Minecraft mc = Minecraft.getInstance();
+		if (!mc.isSameThread() || mc.level == null || packet.getAction() != ClientboundAnimatePacket.CRITICAL_HIT) return;
+		if (ModuleManager.HIT_REG.isCritParticleFor(mc.level.getEntity(packet.getId()))) ci.cancel();
+	}
+
+	@Inject(method = "handleSoundEvent", at = @At("HEAD"), cancellable = true)
+	private void aether$sound(ClientboundSoundPacket packet, CallbackInfo ci) {
+		if (!Minecraft.getInstance().isSameThread()) return;
+		if (ModuleManager.HIT_REG.isOwnAttackSound(packet.getSound().value())
+			&& ModuleManager.HIT_REG.shouldDropServerFeedback(new Vec3(packet.getX(), packet.getY(), packet.getZ()))) {
+			ci.cancel();
+		}
+	}
+
+	@Inject(method = "handleGameEvent", at = @At("HEAD"))
+	private void aether$gameEvent(ClientboundGameEventPacket packet, CallbackInfo ci) {
+		if (Minecraft.getInstance().isSameThread() && packet.getEvent() == ClientboundGameEventPacket.PLAY_ARROW_HIT_SOUND) {
+			ModuleManager.ARROW_FIX.onArrowHitPlayer();
+		}
+	}
+
+	@Inject(method = "handleEntityEvent", at = @At("HEAD"))
+	private void aether$entityEvent(ClientboundEntityEventPacket packet, CallbackInfo ci) {
+		Minecraft mc = Minecraft.getInstance();
+		if (!mc.isSameThread() || mc.level == null) return;
+		if (!(packet.getEntity(mc.level) instanceof net.minecraft.world.entity.player.Player player)) return;
+		if (packet.getEventId() == 35) ModuleManager.TOTEM_POPS.onPop(player);
+		else if (packet.getEventId() == 3) ModuleManager.TOTEM_POPS.onDeath(player);
+		else if (packet.getEventId() == 30) ModuleManager.SHIELD_INDICATOR.onShieldDisabled(player);
+	}
+
+	@Inject(method = "handlePlayerInfoUpdate", at = @At("TAIL"))
+	private void aether$playerJoined(ClientboundPlayerInfoUpdatePacket packet, CallbackInfo ci) {
+		if (!Minecraft.getInstance().isSameThread() || !packet.actions().contains(ClientboundPlayerInfoUpdatePacket.Action.ADD_PLAYER)) return;
+		for (ClientboundPlayerInfoUpdatePacket.Entry e : packet.newEntries()) {
+			if (e.profile() != null) ModuleManager.FRIEND_ALERTS.onJoin(e.profile().name());
+		}
+	}
+
+	@Inject(method = "handlePlayerInfoRemove", at = @At("HEAD"))
+	private void aether$playerLeft(ClientboundPlayerInfoRemovePacket packet, CallbackInfo ci) {
+		if (!Minecraft.getInstance().isSameThread()) return;
+		ClientPacketListener self = (ClientPacketListener) (Object) this;
+		for (java.util.UUID id : packet.profileIds()) {
+			var info = self.getPlayerInfo(id);
+			if (info != null) ModuleManager.FRIEND_ALERTS.onLeave(info.getProfile().name());
+		}
+	}
+
+	@Inject(method = "handleContainerSetSlot", at = @At("TAIL"))
+	private void aether$setSlot(ClientboundContainerSetSlotPacket packet, CallbackInfo ci) {
+		if (packet.getContainerId() == 0 && packet.getSlot() == InventoryUtil.OFFHAND_MENU_SLOT) ModuleManager.TOTEM_FIX.onServerOffhand();
+	}
+
+	@Inject(method = "handleSetPlayerInventory", at = @At("TAIL"))
+	private void aether$setPlayerInventory(ClientboundSetPlayerInventoryPacket packet, CallbackInfo ci) {
+		if (packet.slot() == 40) ModuleManager.TOTEM_FIX.onServerOffhand();
+	}
+
+	@Inject(method = "handleContainerContent", at = @At("TAIL"))
+	private void aether$content(ClientboundContainerSetContentPacket packet, CallbackInfo ci) {
+		if (packet.containerId() == 0) ModuleManager.TOTEM_FIX.onServerOffhand();
+	}
+}

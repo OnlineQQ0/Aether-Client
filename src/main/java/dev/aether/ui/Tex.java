@@ -1,0 +1,274 @@
+package dev.aether.ui;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.FilterMode;
+import dev.aether.AetherClient;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Runtime generated, smoothly filtered textures: anti-aliased circles/rings for rounded corners and
+ * icons rasterized from SVG. Everything is generated at the real on-screen pixel size, so nothing
+ * gets scaled by the GPU and edges stay clean at any GUI scale.
+ */
+public final class Tex {
+	private static final Map<String, Identifier> CACHE = new HashMap<>();
+	private static final Map<String, SvgIcon> ICONS = new HashMap<>();
+	private static int counter;
+
+	private Tex() {
+	}
+
+	private static final class SmoothTexture extends DynamicTexture {
+		SmoothTexture(String name, NativeImage image, FilterMode filter) {
+			super(() -> name, image);
+			this.sampler = RenderSystem.getSamplerCache().getClampToEdge(filter);
+		}
+	}
+
+	private static Identifier upload(String key, int w, int h, int[] argb) {
+		return upload(key, w, h, argb, FilterMode.LINEAR);
+	}
+
+	private static Identifier upload(String key, int w, int h, int[] argb, FilterMode filter) {
+		NativeImage image = new NativeImage(w, h, true);
+		for (int y = 0; y < h; y++) {
+			for (int x = 0; x < w; x++) image.setPixel(x, y, argb[y * w + x]);
+		}
+		Identifier id = Identifier.fromNamespaceAndPath(AetherClient.MOD_ID, "generated/" + (counter++));
+		SmoothTexture texture = new SmoothTexture(id.toString(), image, filter);
+		Minecraft.getInstance().getTextureManager().register(id, texture);
+		CACHE.put(key, id);
+		return id;
+	}
+
+	/** A filled anti-aliased circle of the given diameter in real pixels, white. */
+	public static Identifier circle(int diameter) {
+		String key = "c" + diameter;
+		Identifier id = CACHE.get(key);
+		if (id != null) return id;
+		return upload(key, diameter, diameter, ringPixels(diameter, diameter / 2.0));
+	}
+
+	/** An anti-aliased ring: outer diameter in pixels, line thickness in pixels. */
+	public static Identifier ring(int diameter, float thickness) {
+		String key = "r" + diameter + "_" + thickness;
+		Identifier id = CACHE.get(key);
+		if (id != null) return id;
+		return upload(key, diameter, diameter, ringPixels(diameter, thickness));
+	}
+
+	private static int[] ringPixels(int d, double thickness) {
+		int[] px = new int[d * d];
+		double r = d / 2.0, inner = r - thickness;
+		int sub = 4;
+		for (int y = 0; y < d; y++) {
+			for (int x = 0; x < d; x++) {
+				// 4x4 supersampling for the coverage
+				int hits = 0;
+				for (int sy = 0; sy < sub; sy++) {
+					for (int sx = 0; sx < sub; sx++) {
+						double fx = x + (sx + 0.5) / sub - r, fy = y + (sy + 0.5) / sub - r;
+						double dist = Math.sqrt(fx * fx + fy * fy);
+						if (dist <= r && dist >= inner) hits++;
+					}
+				}
+				int a = hits * 255 / (sub * sub);
+				px[y * d + x] = (a << 24) | 0xFFFFFF;
+			}
+		}
+		return px;
+	}
+
+	/** Soft round light: white, alpha falling off smoothly from the centre to nothing at the edge. */
+	public static Identifier glow() {
+		Identifier id = CACHE.get("glow");
+		if (id != null) return id;
+		int d = 128;
+		int[] px = new int[d * d];
+		for (int y = 0; y < d; y++) {
+			for (int x = 0; x < d; x++) {
+				double fx = (x + 0.5) / d * 2 - 1, fy = (y + 0.5) / d * 2 - 1;
+				double t = Math.max(0, 1 - Math.sqrt(fx * fx + fy * fy));
+				int a = (int) Math.round(255 * t * t * (3 - 2 * t));
+				px[y * d + x] = (a << 24) | 0xFFFFFF;
+			}
+		}
+		return upload("glow", d, d, px);
+	}
+
+	/**
+	 * Soft white particle shapes, 64x64 with smooth edges: "star" (four points), "diamond", "heart", "ring",
+	 * "spark" (a glow squashed to a streak when drawn stretched).
+	 */
+	public static Identifier shape(String name) {
+		String key = "shape_" + name;
+		Identifier id = CACHE.get(key);
+		if (id != null) return id;
+		int d = 64, sub = 3;
+		int[] px = new int[d * d];
+		for (int y = 0; y < d; y++) {
+			for (int x = 0; x < d; x++) {
+				double cover = 0;
+				for (int sy = 0; sy < sub; sy++) {
+					for (int sx = 0; sx < sub; sx++) {
+						double fx = (x + (sx + 0.5) / sub) / d * 2 - 1, fy = (y + (sy + 0.5) / sub) / d * 2 - 1;
+						cover += shapeAlpha(name, fx, fy);
+					}
+				}
+				int a = (int) Math.round(255 * Math.min(1, cover / (sub * sub)));
+				px[y * d + x] = (a << 24) | 0xFFFFFF;
+			}
+		}
+		return upload(key, d, d, px);
+	}
+
+	private static double shapeAlpha(String name, double x, double y) {
+		double ax = Math.abs(x), ay = Math.abs(y), r = Math.sqrt(x * x + y * y);
+		return switch (name) {
+			case "star" -> {
+				// astroid with a soft rim, plus a bright round core
+				double v = Math.pow(ax, 0.55) + Math.pow(ay, 0.55);
+				double edge = Math.max(0, Math.min(1, (1 - v) / 0.25));
+				double core = Math.max(0, 1 - r / 0.35);
+				yield Math.min(1, edge + core * core);
+			}
+			case "diamond" -> Math.max(0, Math.min(1, (1 - (ax + ay)) / 0.08));
+			case "heart" -> {
+				double hx = x * 1.15, hy = -y * 1.15 + 0.15;
+				double f = Math.pow(hx * hx + hy * hy - 1, 3) - hx * hx * hy * hy * hy;
+				yield f <= 0 ? 1 : 0;
+			}
+			case "ring" -> r <= 1 && r >= 0.86 ? 1 : 0;
+			default -> {
+				double t = Math.max(0, 1 - r);
+				yield t * t * (3 - 2 * t);
+			}
+		};
+	}
+
+	/** A picture redrawn on the CPU: write to {@code image}, then {@code upload}. */
+	public record Canvas(Identifier id, DynamicTexture texture, NativeImage image) {
+		public void upload() {
+			texture.upload();
+		}
+	}
+
+	/** A blank canvas; the previous one under this key is released. */
+	public static Canvas canvas(String key, int w, int h) {
+		Identifier old = CACHE.remove(key);
+		if (old != null) Minecraft.getInstance().getTextureManager().release(old);
+		NativeImage image = new NativeImage(w, h, true);
+		Identifier id = Identifier.fromNamespaceAndPath(AetherClient.MOD_ID, "generated/" + (counter++));
+		SmoothTexture texture = new SmoothTexture(id.toString(), image, FilterMode.LINEAR);
+		Minecraft.getInstance().getTextureManager().register(id, texture);
+		CACHE.put(key, id);
+		return new Canvas(id, texture, image);
+	}
+
+	/** Uploads a whole picture (ARGB pixels); the previous one under this key is released. */
+	public static Identifier picture(String key, int w, int h, int[] argb) {
+		Identifier old = CACHE.remove(key);
+		if (old != null) Minecraft.getInstance().getTextureManager().release(old);
+		return upload(key, w, h, argb);
+	}
+
+	/** Text rasterized from one of the client's fonts at its real pixel size, so it stays sharp at any scale. */
+	public record Text(Identifier id, int width, int height) {
+	}
+
+	private static final Map<String, java.awt.Font> FONTS = new HashMap<>();
+	private static final Map<String, Text> TEXTS = new HashMap<>();
+
+	public static Text text(String s, String fontFile, int pixels) {
+		String key = "t" + fontFile + "_" + pixels + "_" + s;
+		Text cached = TEXTS.get(key);
+		if (cached != null) return cached;
+		java.awt.Font base = FONTS.computeIfAbsent(fontFile, f -> {
+			try (InputStream in = Tex.class.getResourceAsStream("/assets/aether/font/" + f)) {
+				return java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, in);
+			} catch (Exception e) {
+				AetherClient.LOG.error("Could not load font {}", f, e);
+				return new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.BOLD, 12);
+			}
+		});
+		java.awt.Font font = base.deriveFont((float) pixels);
+		java.awt.image.BufferedImage probe = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+		java.awt.Graphics2D pg = probe.createGraphics();
+		pg.setRenderingHint(java.awt.RenderingHints.KEY_FRACTIONALMETRICS, java.awt.RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+		java.awt.FontMetrics fm = pg.getFontMetrics(font);
+		int w = Math.max(1, (int) Math.ceil(fm.getStringBounds(s, pg).getWidth()) + 2), h = Math.max(1, fm.getAscent() + fm.getDescent());
+		pg.dispose();
+		java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+		java.awt.Graphics2D g = img.createGraphics();
+		g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+		g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+		g.setRenderingHint(java.awt.RenderingHints.KEY_FRACTIONALMETRICS, java.awt.RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+		g.setFont(font);
+		g.setColor(java.awt.Color.WHITE);
+		g.drawString(s, 1, fm.getAscent());
+		g.dispose();
+		int[] px = img.getRGB(0, 0, w, h, null, 0, w);
+		Text t = new Text(upload(key, w, h, px), w, h);
+		TEXTS.put(key, t);
+		return t;
+	}
+
+	public static final int NOISE = 128;
+
+	/** White noise, alpha 0-3: drawn 1:1 over the menu as dithering (see Draw.grain). */
+	public static Identifier noise() {
+		Identifier id = CACHE.get("noise");
+		if (id != null) return id;
+		java.util.Random random = new java.util.Random(0xAE7E4L);
+		int[] px = new int[NOISE * NOISE];
+		for (int i = 0; i < px.length; i++) px[i] = (random.nextInt(4) << 24) | 0xFFFFFF;
+		return upload("noise", NOISE, NOISE, px, FilterMode.NEAREST);
+	}
+
+	/** Icon by Lucide name, rasterized at size x size real pixels. */
+	public static Identifier icon(String name, int size) {
+		String key = "i" + name + "_" + size;
+		Identifier id = CACHE.get(key);
+		if (id != null) return id;
+		SvgIcon svg = ICONS.computeIfAbsent(name, Tex::loadSvg);
+		// keep strokes at least ~1.4 real pixels so small icons stay visible
+		float stroke = (float) Math.max(2.0, 1.4 * 24.0 / size);
+		return upload(key, size, size, svg.render(size, Math.min(stroke, 3.2f)));
+	}
+
+	/** Icon colored with a left-to-right gradient baked into the texture. */
+	public static Identifier iconGradient(String name, int size, int left, int right) {
+		String key = "g" + name + "_" + size + "_" + left + "_" + right;
+		Identifier id = CACHE.get(key);
+		if (id != null) return id;
+		SvgIcon svg = ICONS.computeIfAbsent(name, Tex::loadSvg);
+		int[] px = svg.render(size, (float) Math.max(2.0, 1.4 * 24.0 / size));
+		for (int y = 0; y < size; y++) {
+			for (int x = 0; x < size; x++) {
+				int i = y * size + x;
+				int rgb = Draw.mix(left, right, (x + 0.5f) / size) & 0xFFFFFF;
+				px[i] = (px[i] & 0xFF000000) | rgb;
+			}
+		}
+		return upload(key, size, size, px);
+	}
+
+	private static SvgIcon loadSvg(String name) {
+		try (InputStream in = Tex.class.getResourceAsStream("/assets/aether/icons/" + name + ".svg")) {
+			if (in == null) throw new IOException("missing icon " + name);
+			return new SvgIcon(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+		} catch (IOException | RuntimeException e) {
+			AetherClient.LOG.error("Could not load icon {}", name, e);
+			return new SvgIcon("");
+		}
+	}
+}

@@ -1,0 +1,128 @@
+package dev.aether.module;
+
+import dev.aether.modules.*;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+public final class ModuleManager {
+	private static final List<Module> MODULES = new ArrayList<>();
+
+	public static HitRegFix HIT_REG;
+	public static ArrowFix ARROW_FIX;
+	public static TotemFix TOTEM_FIX;
+	public static SlotFix SLOT_FIX;
+	public static ClickPearl CLICK_PEARL;
+	public static FastUse FAST_USE;
+	public static Trajectories TRAJECTORIES;
+	public static AutoInput AUTO_INPUT;
+	public static MenuNavigator MENU_NAVIGATOR;
+	public static FriendlyFire FRIENDLY_FIRE;
+	public static TotemPops TOTEM_POPS;
+	public static PearlTimer PEARL_TIMER;
+	public static FriendHighlight FRIEND_HIGHLIGHT;
+	public static ItemHud ITEM_HUD;
+	public static FriendAlerts FRIEND_ALERTS;
+	public static AutoGG AUTO_GG;
+	public static Fullbright FULLBRIGHT;
+	public static EnemyTimers ENEMY_TIMERS;
+	public static ShieldIndicator SHIELD_INDICATOR;
+	public static DamageNumbers DAMAGE_NUMBERS;
+	public static Nametags NAMETAGS;
+	public static Freelook FREELOOK;
+	public static AutoSprint AUTO_SPRINT;
+	public static ClientWorld CLIENT_WORLD;
+	public static CleanScreen CLEAN_SCREEN;
+	public static StretchedRes STRETCHED_RES;
+	public static TrainingBot TRAINING_BOT;
+	public static LeaveConfirm LEAVE_CONFIRM;
+	public static HitEffects HIT_EFFECTS;
+	public static JuicyHits JUICY_HITS;
+	public static MotionBlur MOTION_BLUR;
+	public static CustomFog CUSTOM_FOG;
+	public static LootHighlight LOOT_HIGHLIGHT;
+	public static CustomSky CUSTOM_SKY;
+	public static ItemPhysics ITEM_PHYSICS;
+	public static EnchantIcons ENCHANT_ICONS;
+	public static ItemEditor ITEM_EDITOR;
+	public static ItemTips ITEM_TIPS;
+	public static TabList TAB_LIST;
+	public static ServerShortcuts SERVER_SHORTCUTS;
+	public static EventTimers EVENT_TIMERS;
+	public static ChatPlus CHAT_PLUS;
+	public static AutoReconnect AUTO_RECONNECT;
+	public static KillEffect KILL_EFFECT;
+	public static TitleMenu TITLE_MENU;
+	public static Screenshots SCREENSHOTS;
+
+	private ModuleManager() {
+	}
+
+	public static void init() {
+		HIT_REG = add(new HitRegFix());
+		ARROW_FIX = add(new ArrowFix());
+		TOTEM_FIX = add(new TotemFix());
+		SLOT_FIX = add(new SlotFix());
+		CLICK_PEARL = add(new ClickPearl());
+		FAST_USE = add(new FastUse());
+		TRAJECTORIES = add(new Trajectories());
+		AUTO_INPUT = add(new AutoInput());
+		MENU_NAVIGATOR = add(new MenuNavigator());
+		FRIENDLY_FIRE = add(new FriendlyFire());
+		TOTEM_POPS = add(new TotemPops());
+		PEARL_TIMER = add(new PearlTimer());
+		FRIEND_HIGHLIGHT = add(new FriendHighlight());
+		ITEM_HUD = add(new ItemHud());
+		FRIEND_ALERTS = add(new FriendAlerts());
+		AUTO_GG = add(new AutoGG());
+		FULLBRIGHT = add(new Fullbright());
+		ENEMY_TIMERS = add(new EnemyTimers());
+		SHIELD_INDICATOR = add(new ShieldIndicator());
+		DAMAGE_NUMBERS = add(new DamageNumbers());
+		NAMETAGS = add(new Nametags());
+		FREELOOK = add(new Freelook());
+		AUTO_SPRINT = add(new AutoSprint());
+		CLIENT_WORLD = add(new ClientWorld());
+		CLEAN_SCREEN = add(new CleanScreen());
+		STRETCHED_RES = add(new StretchedRes());
+		TRAINING_BOT = add(new TrainingBot());
+		LEAVE_CONFIRM = add(new LeaveConfirm());
+		HIT_EFFECTS = add(new HitEffects());
+		JUICY_HITS = add(new JuicyHits());
+		MOTION_BLUR = add(new MotionBlur());
+		CUSTOM_FOG = add(new CustomFog());
+		LOOT_HIGHLIGHT = add(new LootHighlight());
+		CUSTOM_SKY = add(new CustomSky());
+		ITEM_PHYSICS = add(new ItemPhysics());
+		ENCHANT_ICONS = add(new EnchantIcons());
+		ITEM_EDITOR = add(new ItemEditor());
+		CHAT_PLUS = add(new ChatPlus());
+		AUTO_RECONNECT = add(new AutoReconnect());
+		KILL_EFFECT = add(new KillEffect());
+		TITLE_MENU = add(new TitleMenu());
+		SCREENSHOTS = add(new Screenshots());
+		ITEM_TIPS = add(new ItemTips());
+		TAB_LIST = add(new TabList());
+		SERVER_SHORTCUTS = add(new ServerShortcuts());
+		EVENT_TIMERS = add(new EventTimers());
+	}
+
+	private static <M extends Module> M add(M module) {
+		MODULES.add(module);
+		return module;
+	}
+
+	public static List<Module> all() {
+		return Collections.unmodifiableList(MODULES);
+	}
+
+	public static List<Module> in(Category category) {
+		return MODULES.stream().filter(m -> m.category == category).toList();
+	}
+
+	public static Module byId(String id) {
+		for (Module m : MODULES) if (m.id.equals(id)) return m;
+		return null;
+	}
+}

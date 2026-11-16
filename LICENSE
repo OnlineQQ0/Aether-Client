@@ -1,0 +1,36 @@
+Aether Client
+Copyright (c) 2026 OnlineQQ0. All rights reserved.
+
+This repository is published so that people can read it. Reading it does not
+give you any rights to it.
+
+Unless you have written permission from the copyright holder, you may not:
+
+  1. copy, reproduce or redistribute this software or any part of it, in source
+     or compiled form, including the client mod, the launcher, the installer,
+     the artwork and the resource pack;
+  2. modify it, translate it, or make derivative works based on it, including
+     ports, forks published outside GitHub, and "clean room" rewrites made by
+     working from this code;
+  3. use it, or any part of it, in another product, mod, client or launcher,
+     free or commercial;
+  4. use it, or any part of it, to train, fine-tune, evaluate or otherwise
+     develop machine learning or artificial intelligence models or systems, or
+     include it in any dataset for such a purpose. This applies to automated
+     collection ("scraping") of this repository as well;
+  5. remove or change this notice.
+
+Running the released builds on your own computer for personal play is
+permitted. Forking this repository on GitHub is permitted only to the extent
+GitHub's Terms of Service require; a fork gives no rights beyond reading it.
+
+Third-party parts keep their own licenses and are not covered by this notice:
+the Inter and Space Grotesk fonts (SIL Open Font License 1.1) and the Lucide
+icons (ISC License), whose license texts are in src/main/resources/licenses/,
+and any library fetched at build or run time under its own terms.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+
+For permission requests, open an issue in this repository.

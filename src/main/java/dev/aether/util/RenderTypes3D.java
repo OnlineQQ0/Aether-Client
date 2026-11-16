@@ -1,0 +1,60 @@
+package dev.aether.util;
+
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.platform.DepthTestFunction;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.rendertype.LayeringTransform;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
+
+/** Line and fill render types, each in a depth tested and a see-through variant. */
+public final class RenderTypes3D {
+	private static final RenderPipeline LINES_PIPELINE = RenderPipeline.builder(RenderPipelines.LINES_SNIPPET)
+		.withLocation(Identifier.fromNamespaceAndPath("aether", "pipeline/lines"))
+		.withDepthWrite(false)
+		.build();
+	private static final RenderPipeline LINES_XRAY_PIPELINE = RenderPipeline.builder(RenderPipelines.LINES_SNIPPET)
+		.withLocation(Identifier.fromNamespaceAndPath("aether", "pipeline/lines_xray"))
+		.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
+		.withDepthWrite(false)
+		.build();
+	private static final RenderPipeline FILL_PIPELINE = RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
+		.withLocation(Identifier.fromNamespaceAndPath("aether", "pipeline/fill"))
+		.withVertexFormat(DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS)
+		.withCull(false)
+		.withDepthWrite(false)
+		.build();
+	private static final RenderPipeline FILL_XRAY_PIPELINE = RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
+		.withLocation(Identifier.fromNamespaceAndPath("aether", "pipeline/fill_xray"))
+		.withVertexFormat(DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS)
+		.withCull(false)
+		.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
+		.withDepthWrite(false)
+		.build();
+
+	// lines must not be depth sorted: sorting assumes quads and scrambles line segments depending on the camera angle
+	public static final RenderType LINES = create("aether_lines", LINES_PIPELINE, false);
+	public static final RenderType LINES_XRAY = create("aether_lines_xray", LINES_XRAY_PIPELINE, false);
+	public static final RenderType FILL = create("aether_fill", FILL_PIPELINE, true);
+	public static final RenderType FILL_XRAY = create("aether_fill_xray", FILL_XRAY_PIPELINE, true);
+
+	private RenderTypes3D() {
+	}
+
+	private static RenderType create(String name, RenderPipeline pipeline, boolean sort) {
+		RenderSetup.RenderSetupBuilder builder = RenderSetup.builder(pipeline).setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING);
+		if (sort) builder.sortOnUpload();
+		return RenderType.create(name, builder.createRenderSetup());
+	}
+
+	public static RenderType lines(boolean xray) {
+		return xray ? LINES_XRAY : LINES;
+	}
+
+	public static RenderType fill(boolean xray) {
+		return xray ? FILL_XRAY : FILL;
+	}
+}

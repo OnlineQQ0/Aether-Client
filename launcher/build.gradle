@@ -1,0 +1,42 @@
+plugins {
+	id 'java'
+}
+
+group = 'dev.aether'
+version = '1.0.0'
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	implementation 'com.google.code.gson:gson:2.11.0'
+	implementation 'org.commonmark:commonmark:0.24.0'          // mod descriptions are Markdown
+	implementation 'com.twelvemonkeys.imageio:imageio-webp:3.12.0' // Modrinth serves icons and screenshots as WebP
+}
+
+// fonts, the night backdrop and the client jar itself come from the mod project next door
+processResources {
+	from('../src/main/resources/assets/aether/font') { into 'font' }
+	from('../src/main/resources/assets/aether/textures/menu') { into 'bg' }
+	from('../build/libs') {
+		include 'aether-client-*.jar'
+		exclude '*-sources.jar'
+		into 'client'
+		rename { 'aether-client-1.21.11.jar' }
+	}
+}
+
+jar {
+	archiveFileName = 'aether-launcher.jar'
+	manifest { attributes 'Main-Class': 'dev.aether.launcher.Launcher' }
+	from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+	exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'module-info.class'
+}

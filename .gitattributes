@@ -1,0 +1,10 @@
+# text is kept with LF in the repository; Windows checkouts get CRLF where git is set up that way
+* text=auto
+gradlew text eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+*.png binary
+*.ico binary
+*.ttf binary
+*.jar binary

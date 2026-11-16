@@ -1,0 +1,27 @@
+{
+	"schemaVersion": 1,
+	"id": "aether",
+	"version": "${version}",
+	"name": "Aether Client",
+	"description": "Fixes for vanilla desyncs (hit registration, phantom totems, phantom slots, arrows) plus PvP utilities: ClickPearl, FastUse and trajectory prediction.",
+	"authors": [
+		"nova.exe"
+	],
+	"license": "All-Rights-Reserved",
+	"icon": "assets/aether/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.aether.AetherClient"
+		]
+	},
+	"mixins": [
+		"aether.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.17.0",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
