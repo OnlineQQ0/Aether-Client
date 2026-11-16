@@ -24,8 +24,9 @@ public final class FlexCape {
 		// how much the player moves: nothing standing, about 1 when running
 		float motion = Math.min(1, Math.max(0, s.capeLean / 60f));
 		float[] a = new float[STRIPS + 1];
-		float top = swing * 0.35f;
-		float rest = swing * 0.65f + motion * 18;
+		// the top leans at least as much as the game's own cape does, so the cloth hangs clear of the back and legs
+		float top = Math.max(6, swing * 0.35f);
+		float rest = Math.max(0, swing - top) + motion * 18;
 		float time = s.ageInTicks;
 		a[0] = top;
 		for (int k = 1; k <= STRIPS; k++) {

@@ -454,6 +454,29 @@ public final class Launcher extends JFrame {
 		t.start();
 	}
 
+	private final DiscordIpc discord = new DiscordIpc();
+	private final long openedAt = System.currentTimeMillis() / 1000;
+
+	/**
+	 * The launcher's Discord status, every few seconds from a background thread. While a game runs the launcher steps
+	 * aside: the client shows where the player is.
+	 */
+	private void discordLoop() {
+		var worker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+			Thread t = new Thread(r, "aether-discord");
+			t.setDaemon(true);
+			return t;
+		});
+		worker.scheduleWithFixedDelay(() -> {
+			try {
+				boolean on = !"false".equals(prefs.getProperty("discord", "true"));
+				if (!on || playingCount() > 0) discord.show(null);
+				else discord.show(new DiscordIpc.Activity("Aether Launcher", "Профиль: " + profileName(installer.profile), openedAt, "Aether Client"));
+			} catch (Exception ignored) {
+			}
+		}, 2, 5, java.util.concurrent.TimeUnit.SECONDS);
+	}
+
 	/** Profiles marked to start with the launcher, one after another. */
 	private void autostart() {
 		List<String> all = new ArrayList<>();
@@ -1766,6 +1789,7 @@ public final class Launcher extends JFrame {
 		}), closeAfter = new Ui.Toggle(false, () -> {
 		}), priority = new Ui.Toggle(true, () -> {
 		}), profile = new Ui.Toggle(false, () -> {
+		}), discord = new Ui.Toggle(true, () -> {
 		});
 
 		SettingsPage() {
@@ -1791,8 +1815,10 @@ public final class Launcher extends JFrame {
 			add(priority);
 			profile.setBounds(28, 356, 34, 20);
 			add(profile);
-			save.setBounds(28, 400, 150, 40);
-			defaults.setBounds(188, 402, 140, 36);
+			discord.setBounds(28, 386, 34, 20);
+			add(discord);
+			save.setBounds(28, 426, 150, 40);
+			defaults.setBounds(188, 428, 140, 36);
 			home.setBounds(28, PH - 100, 210, 36);
 			for (JComponent c : new JComponent[]{less, more, winW, winH, max, jvm, closeAfter, save, defaults, home}) add(c);
 		}
@@ -1812,6 +1838,7 @@ public final class Launcher extends JFrame {
 			closeAfter.on = "true".equals(prefs.getProperty("closeAfterLaunch", "false"));
 			priority.on = "true".equals(prefs.getProperty("priority", "true"));
 			profile.on = "true".equals(prefs.getProperty("profileNext", "false"));
+			discord.on = !"false".equals(prefs.getProperty("discord", "true"));
 			repaint();
 		}
 
@@ -1829,6 +1856,7 @@ public final class Launcher extends JFrame {
 			prefs.setProperty("closeAfterLaunch", String.valueOf(closeAfter.on));
 			prefs.setProperty("priority", String.valueOf(priority.on));
 			prefs.setProperty("profileNext", String.valueOf(profile.on));
+			prefs.setProperty("discord", String.valueOf(discord.on));
 			storePrefs();
 			say("Параметры сохранены для профиля «" + profileName(installer.profile) + "». Применятся при следующем запуске игры", Ui.OK);
 		}
@@ -1853,6 +1881,7 @@ public final class Launcher extends JFrame {
 			g.drawString("Закрывать лаунчер после запуска игры (консоль и разбор вылетов тогда не работают)", 72, 311);
 			g.drawString("Повышенный приоритет игры: Windows отдаёт ей процессор раньше фоновых программ", 72, 341);
 			g.drawString("Записать профиль производительности при следующем запуске (один раз)", 72, 371);
+			g.drawString("Статус в Discord: «Aether Launcher», пока открыт лаунчер (игра показывает свой)", 72, 401);
 			g.setColor(Ui.DIM);
 			g.drawString("Поля пустые — размер окна как обычно", 30, 184);
 			g.drawString("Игра, моды и настройки лежат в " + installer.game(), 30, PH - 112);
@@ -2346,6 +2375,7 @@ public final class Launcher extends JFrame {
 			Launcher l = new Launcher();
 			l.setVisible(true);
 			if (l.ready()) l.autostart();
+			l.discordLoop();
 			// dev: "--shot file.png [mods|catalog|packs|settings|project id]" renders the window to a file and exits
 			if (args.length >= 2 && args[0].equals("--shot")) {
 				String view = args.length > 2 ? args[2] : "";

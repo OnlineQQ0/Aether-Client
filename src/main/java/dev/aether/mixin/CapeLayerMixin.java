@@ -39,6 +39,8 @@ public abstract class CapeLayerMixin {
 		PlayerModel model = ((RenderLayer<AvatarRenderState, PlayerModel>) (Object) this).getParentModel();
 		model.body.translateAndRotate(pose);
 		pose.translate(0, 0, 2 / 16f);
+		// armour on the legs sticks out further than the body: the cloth hangs over it, not through it
+		if (!s.legsEquipment.isEmpty()) pose.translate(0, 0, 1.2f / 16f);
 		pose.mulPose(Axis.ZP.rotationDegrees(s.capeLean2 / 2f));
 		pose.mulPose(Axis.YP.rotationDegrees(180f - s.capeLean2 / 2f));
 		pose.mulPose(Axis.YP.rotationDegrees(180f));

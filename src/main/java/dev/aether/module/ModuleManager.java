@@ -48,6 +48,7 @@ public final class ModuleManager {
 	public static ItemEditor ITEM_EDITOR;
 	public static ViewModel VIEW_MODEL;
 	public static Cosmetics COSMETICS;
+	public static DiscordStatus DISCORD_STATUS;
 	public static ItemTips ITEM_TIPS;
 	public static TabList TAB_LIST;
 	public static ServerShortcuts SERVER_SHORTCUTS;
@@ -101,6 +102,7 @@ public final class ModuleManager {
 		ITEM_EDITOR = add(new ItemEditor());
 		VIEW_MODEL = add(new ViewModel());
 		COSMETICS = add(new Cosmetics());
+		DISCORD_STATUS = add(new DiscordStatus());
 		CHAT_PLUS = add(new ChatPlus());
 		AUTO_RECONNECT = add(new AutoReconnect());
 		KILL_EFFECT = add(new KillEffect());
