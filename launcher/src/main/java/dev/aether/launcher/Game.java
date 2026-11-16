@@ -267,6 +267,7 @@ final class Game {
 		cmd.add("-Dstderr.encoding=UTF-8");
 		// Java's built-in profiler: samples what every thread is doing, costs about a percent of speed
 		if (o.profile() != null) cmd.add("-XX:StartFlightRecording=filename=" + o.profile() + ",settings=profile,dumponexit=true,disk=true,maxsize=600M");
+		if (o.world() != null) cmd.add("-Daether.world=" + o.world());
 		for (String a : o.jvmArgs().trim().split("\\s+")) {
 			if (!a.isEmpty()) cmd.add(a);
 		}
@@ -276,11 +277,8 @@ final class Game {
 		arguments(r.vanilla(), "game", features, values, cmd);
 		arguments(r.fabric(), "game", features, values, cmd);
 		if (o.fullscreen()) cmd.add("--fullscreen");
-		if (o.world() != null) {
-			// straight into a single-player world
-			cmd.add("--quickPlaySingleplayer");
-			cmd.add(o.world());
-		}
+		// a world to enter is passed to the client, which opens it once the main menu is up (see QuickWorld in the mod);
+		// the game's own --quickPlaySingleplayer starts the world too early and Xaero's minimap crashes it
 		return cmd;
 	}
 

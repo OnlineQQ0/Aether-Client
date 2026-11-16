@@ -1932,7 +1932,9 @@ public final class Launcher extends JFrame {
 				in.profile = System.getProperty("aether.profile", "");
 				Game g = new Game(v.mc(), v.loader(), Installer.home(), in.game());
 				Game.Ready ready = g.prepare(System.out::println);
-				Game.Options o = new Game.Options(args.length > 1 ? args[1] : "Player", Installer.defaultMemoryMb(), Installer.DEFAULT_JVM, "", "", false, true, args.length > 2 ? Path.of(args[2]) : null, null);
+				// dev: -Daether.world=<folder> goes straight into a world, -Daether.bench=<seconds> measures the frame rate there
+				String jvm = Installer.DEFAULT_JVM + (System.getProperty("aether.bench") == null ? "" : " -Daether.bench=" + System.getProperty("aether.bench"));
+				Game.Options o = new Game.Options(args.length > 1 ? args[1] : "Player", Installer.defaultMemoryMb(), jvm, "1280", "720", false, true, args.length > 2 ? Path.of(args[2]) : null, System.getProperty("aether.world"));
 				List<String> cmd = g.command(ready, o);
 				System.out.println("classpath entries: " + ready.classpath().size() + ", command length: " + String.join(" ", cmd).length());
 				if (args[0].equals("--run")) {
@@ -1943,9 +1945,11 @@ public final class Launcher extends JFrame {
 						String line;
 						while ((line = r.readLine()) != null) {
 							if (line.startsWith("[")) System.out.println(line);
-							if (line.contains("Sound engine started")) break;
+							// a measurement runs to the end: its result is the last thing the game says
+							if (line.contains("Sound engine started") && System.getProperty("aether.bench") == null) break;
 						}
 					}
+					if (System.getProperty("aether.bench") != null) p.waitFor();
 					System.out.println(p.isAlive() ? "GAME IS UP" : "GAME EXITED " + p.exitValue());
 				}
 			} catch (Exception e) {

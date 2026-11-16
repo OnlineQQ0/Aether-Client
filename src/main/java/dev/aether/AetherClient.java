@@ -63,6 +63,15 @@ public class AetherClient implements ClientModInitializer {
 			}
 			dev.aether.util.Cooldowns.tick();
 			ConfigManager.tick();
+			if (dev.aether.util.QuickWorld.wanted()) dev.aether.util.QuickWorld.tick(client);
+			if (dev.aether.util.Bench.active()) {
+				try {
+					dev.aether.util.Bench.tick(client);
+				} catch (ReflectiveOperationException e) {
+					LOG.error("Benchmark failed", e);
+					client.stop();
+				}
+			}
 		});
 		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
 			dev.aether.util.Cooldowns.message(message.getString());
