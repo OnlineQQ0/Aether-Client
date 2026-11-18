@@ -12,7 +12,7 @@ public final class ServerLag {
 	private static long lastGameTime = -1, lastAt;
 	private static double tps = 20;
 	private static final int[] pings = new int[HISTORY];
-	private static int pingCount, ticks;
+	private static int pingCount, ticks, clocks;
 
 	private ServerLag() {
 	}
@@ -30,17 +30,19 @@ public final class ServerLag {
 		}
 		lastGameTime = gameTime;
 		lastAt = now;
+		clocks++;
 	}
 
 	public static void reset() {
 		lastGameTime = -1;
+		clocks = 0;
 		tps = 20;
 		pingCount = 0;
 	}
 
 	/** Seconds since the server last sent its clock, when that is long enough to mean it has stalled; 0 otherwise. */
 	public static int frozenSeconds() {
-		if (lastGameTime < 0) return 0;
+		if (!known()) return 0;
 		long ms = (System.nanoTime() - lastAt) / 1_000_000;
 		return ms > 2500 ? (int) (ms / 1000) : 0;
 	}
@@ -50,7 +52,9 @@ public final class ServerLag {
 	}
 
 	public static boolean known() {
-		return lastGameTime >= 0;
+		// a server proves it sends its clock by doing so a few times; some (lobbies, queues, limbo servers behind a
+		// proxy) never do, and a silence of more than 30 s is not a freeze either: a real one ends in a timeout by then
+		return clocks >= 3 && (System.nanoTime() - lastAt) < 30_000_000_000L;
 	}
 
 	/** Once a client tick: a ping sample every second. */

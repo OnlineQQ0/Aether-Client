@@ -28,6 +28,12 @@ public class ClientPacketListenerMixin {
 		dev.aether.util.ServerLag.onTime(packet.gameTime());
 	}
 
+	/** A proxy moving the player to another server only sends a respawn: start counting that server afresh. */
+	@Inject(method = "handleRespawn", at = @At("TAIL"))
+	private void aether$serverChange(net.minecraft.network.protocol.game.ClientboundRespawnPacket packet, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+		dev.aether.util.ServerLag.reset();
+	}
+
 	@WrapOperation(method = "handleDamageEvent", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;handleDamageEvent(Lnet/minecraft/world/damagesource/DamageSource;)V"))
 	private void aether$damage(Entity entity, DamageSource source, Operation<Void> original) {
 		Minecraft mc = Minecraft.getInstance();
