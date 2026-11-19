@@ -68,8 +68,10 @@ public final class ServerLag {
 	/** The last few pings as a small bar line, higher is slower; empty until there are a few samples. */
 	public static String pingLine() {
 		if (pingCount < 3) return "";
-		int max = 1;
+		int max = 0;
 		for (int i = HISTORY - pingCount; i < HISTORY; i++) max = Math.max(max, pings[i]);
+		// no ping measured (single player, or a server that doesn't report it): a flat line says nothing
+		if (max == 0) return "";
 		// a quiet line stays low: the scale never goes below 150 ms
 		max = Math.max(max, 150);
 		StringBuilder sb = new StringBuilder();

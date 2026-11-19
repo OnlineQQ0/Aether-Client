@@ -302,7 +302,8 @@ public class ItemHud extends Module {
 		return switch (id) {
 			case "fps" -> fps.get() ? text(id, mc.getFps() + " FPS", 0xFFFFFFFF) : null;
 			case "ping" -> {
-				if (!pingCounter.get()) yield null;
+				// in single player there is no network, so no ping worth showing
+				if (!pingCounter.get() || mc.hasSingleplayerServer()) yield null;
 				int ms = dev.aether.util.NetUtil.ping();
 				String line = pingLine.get() ? dev.aether.util.ServerLag.pingLine() : "";
 				yield text(id, (line.isEmpty() ? "" : line + " ") + ms + " " + dev.aether.ui.L.ui("hud.ms", "ms"), ms < 80 ? 0xFF5FE0B8 : ms < 160 ? 0xFFFFB020 : 0xFFFF4D5E);
