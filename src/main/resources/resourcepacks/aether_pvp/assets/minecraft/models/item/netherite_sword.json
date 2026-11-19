@@ -7,11 +7,11 @@
     "firstperson_righthand": {
       "rotation": [
         0,
-        -90,
-        25
+        -60,
+        45
       ],
       "translation": [
-        1.13,
+        0,
         3.2,
         1.13
       ],
@@ -24,11 +24,11 @@
     "firstperson_lefthand": {
       "rotation": [
         0,
-        90,
-        -25
+        60,
+        -45
       ],
       "translation": [
-        1.13,
+        0,
         3.2,
         1.13
       ],

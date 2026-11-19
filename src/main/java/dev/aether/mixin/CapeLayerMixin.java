@@ -33,14 +33,16 @@ public abstract class CapeLayerMixin {
 		ci.cancel();
 		if (s.isInvisible || !s.showCape || s.skin.cape() == null || hasLayer(s.chestEquipment, EquipmentClientInfo.LayerType.WINGS)) return;
 		pose.pushPose();
-		if (hasLayer(s.chestEquipment, EquipmentClientInfo.LayerType.HUMANOID)) pose.translate(0.0F, -0.053125F, 0.06875F);
+		boolean chest = hasLayer(s.chestEquipment, EquipmentClientInfo.LayerType.HUMANOID);
+		if (chest) pose.translate(0.0F, -0.053125F, 0.06875F);
 		// where the game hangs its cape: on the body, two pixels behind it, with the same side lean
 		@SuppressWarnings("unchecked")
 		PlayerModel model = ((RenderLayer<AvatarRenderState, PlayerModel>) (Object) this).getParentModel();
 		model.body.translateAndRotate(pose);
 		pose.translate(0, 0, 2 / 16f);
-		// armour on the legs sticks out further than the body: the cloth hangs over it, not through it
-		if (!s.legsEquipment.isEmpty()) pose.translate(0, 0, 1.2f / 16f);
+		// leggings stick out half a pixel past the body: without a chestplate the cloth is moved just that far, so it
+		// hangs over them; a chestplate already moves it further, and more would open a gap at the back
+		if (!chest && !s.legsEquipment.isEmpty()) pose.translate(0, 0, 0.6f / 16f);
 		pose.mulPose(Axis.ZP.rotationDegrees(s.capeLean2 / 2f));
 		pose.mulPose(Axis.YP.rotationDegrees(180f - s.capeLean2 / 2f));
 		pose.mulPose(Axis.YP.rotationDegrees(180f));
