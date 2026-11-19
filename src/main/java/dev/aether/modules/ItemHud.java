@@ -294,6 +294,41 @@ public class ItemHud extends Module {
 		}
 	}
 
+	/**
+	 * The ping counter with its recent history as thin bars in front: drawn, not typed, since the HUD font has no
+	 * block characters and the game's pixel font filled in for them.
+	 */
+	private record PingLine(float[] heights, String label, int color) implements Custom {
+		private static final int BAR = 2, GAP = 1, TALL = 8;
+
+		private int barsWidth() {
+			return heights.length * (BAR + GAP) - GAP;
+		}
+
+		@Override
+		public int width() {
+			return barsWidth() + 4 + Draw.width(label) + 1;
+		}
+
+		@Override
+		public int height() {
+			return 16;
+		}
+
+		@Override
+		public void draw(GuiGraphics g, int x, int y, boolean background) {
+			int base = y + 13;
+			for (int i = 0; i < heights.length; i++) {
+				int h = Math.max(1, Math.round(heights[i] * TALL));
+				// older samples fade back, the newest is as bright as the number
+				int alpha = 0x50 + (0xC0 - 0x50) * i / Math.max(1, heights.length - 1);
+				int bx = x + i * (BAR + GAP);
+				g.fill(bx, base - h, bx + BAR, base, (alpha << 24) | (color & 0xFFFFFF));
+			}
+			Draw.textShadow(g, label, x + barsWidth() + 4, y + 5, color);
+		}
+	}
+
 	private static Cell text(String id, String text, int color) {
 		return new Cell(id, ItemStack.EMPTY, null, text, color);
 	}
@@ -305,8 +340,11 @@ public class ItemHud extends Module {
 				// in single player there is no network, so no ping worth showing
 				if (!pingCounter.get() || mc.hasSingleplayerServer()) yield null;
 				int ms = dev.aether.util.NetUtil.ping();
-				String line = pingLine.get() ? dev.aether.util.ServerLag.pingLine() : "";
-				yield text(id, (line.isEmpty() ? "" : line + " ") + ms + " " + dev.aether.ui.L.ui("hud.ms", "ms"), ms < 80 ? 0xFF5FE0B8 : ms < 160 ? 0xFFFFB020 : 0xFFFF4D5E);
+				String label = ms + " " + dev.aether.ui.L.ui("hud.ms", "ms");
+				int color = ms < 80 ? 0xFF5FE0B8 : ms < 160 ? 0xFFFFB020 : 0xFFFF4D5E;
+				float[] line = pingLine.get() ? dev.aether.util.ServerLag.pingHeights() : null;
+				if (line == null) yield text(id, label, color);
+				yield new Cell(id, ItemStack.EMPTY, null, label, color, new PingLine(line, label, color));
 			}
 			case "tps" -> {
 				// in single player there is no lag worth showing

@@ -6,7 +6,6 @@ package dev.aether.util;
  * has frozen, and for how long is shown too. Ping is sampled once a second for a short trend line.
  */
 public final class ServerLag {
-	private static final char[] BARS = {'▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'};
 	private static final int HISTORY = 12;
 
 	private static long lastGameTime = -1, lastAt;
@@ -65,17 +64,15 @@ public final class ServerLag {
 		pingCount = Math.min(HISTORY, pingCount + 1);
 	}
 
-	/** The last few pings as a small bar line, higher is slower; empty until there are a few samples. */
-	public static String pingLine() {
-		if (pingCount < 3) return "";
+	/** The last few pings, oldest first, as heights 0..1 against the slowest (at least 150 ms); null until there are a few. */
+	public static float[] pingHeights() {
+		if (pingCount < 3) return null;
 		int max = 0;
 		for (int i = HISTORY - pingCount; i < HISTORY; i++) max = Math.max(max, pings[i]);
-		// no ping measured (single player, or a server that doesn't report it): a flat line says nothing
-		if (max == 0) return "";
-		// a quiet line stays low: the scale never goes below 150 ms
+		if (max == 0) return null;
 		max = Math.max(max, 150);
-		StringBuilder sb = new StringBuilder();
-		for (int i = HISTORY - pingCount; i < HISTORY; i++) sb.append(BARS[Math.min(BARS.length - 1, pings[i] * BARS.length / (max + 1))]);
-		return sb.toString();
+		float[] h = new float[pingCount];
+		for (int i = 0; i < pingCount; i++) h[i] = pings[HISTORY - pingCount + i] / (float) max;
+		return h;
 	}
 }
