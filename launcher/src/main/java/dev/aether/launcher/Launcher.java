@@ -412,12 +412,13 @@ public final class Launcher extends JFrame {
 	 * are pictures of the pages, so the live new page waits underneath, hidden, for the few frames it takes.
 	 */
 	private final class Fade extends JComponent {
-		private static final int MS = 220, DRIFT = 22;
+		private static final int MS = 300;
+		private static final float DRIFT = 14;
 		private BufferedImage from, to;
 		private JComponent target;
 		private int dir;
 		private long start;
-		private final Timer timer = new Timer(12, e -> step());
+		private final Timer timer = new Timer(8, e -> step());
 
 		void play(JComponent old, JComponent now, int dir) {
 			timer.stop();
@@ -428,13 +429,14 @@ public final class Launcher extends JFrame {
 			now.setVisible(false);
 			target = now;
 			this.dir = dir;
-			start = System.nanoTime();
+			// the clock starts on the first frame shown: the time spent taking the pictures must not eat the start
+			start = 0;
 			setVisible(true);
 			timer.start();
 		}
 
 		private void step() {
-			if (progress() >= 1) {
+			if (start != 0 && progress() >= 1) {
 				timer.stop();
 				setVisible(false);
 				target.setVisible(true);
@@ -447,11 +449,12 @@ public final class Launcher extends JFrame {
 		}
 
 		private float progress() {
-			return Math.min(1, (System.nanoTime() - start) / 1e6f / MS);
+			return start == 0 ? 0 : Math.min(1, (System.nanoTime() - start) / 1e6f / MS);
 		}
 
 		private static BufferedImage snap(JComponent c) {
-			BufferedImage img = new BufferedImage(PW, PH, BufferedImage.TYPE_INT_ARGB);
+			// premultiplied: blending it every frame is cheaper
+			BufferedImage img = new BufferedImage(PW, PH, BufferedImage.TYPE_INT_ARGB_PRE);
 			Graphics2D g = img.createGraphics();
 			c.paint(g);
 			g.dispose();
@@ -461,39 +464,66 @@ public final class Launcher extends JFrame {
 		@Override
 		protected void paintComponent(Graphics g0) {
 			if (from == null) return;
-			float p = progress(), e = 1 - (1 - p) * (1 - p) * (1 - p);
+			if (start == 0) start = System.nanoTime();
+			float p = progress();
 			Graphics2D g = (Graphics2D) g0.create();
-			g.setComposite(java.awt.AlphaComposite.SrcOver.derive(Math.max(0, 1 - e * 1.6f)));
-			g.drawImage(from, Math.round(-dir * DRIFT * e * 0.5f), 0, null);
-			g.setComposite(java.awt.AlphaComposite.SrcOver.derive(e));
-			g.drawImage(to, Math.round(dir * DRIFT * (1 - e)), 0, null);
+			float out = Ease.smooth(Math.min(1, p * 1.25f)), in = Ease.smooth(Math.max(0, p * 1.25f - 0.25f)), move = Ease.out(p);
+			// whole pixels: a fractional move is smoothed in software and costs more than the frame has; over 14 pixels
+			// in 300 ms the steps don't show
+			if (out < 1) {
+				g.setComposite(java.awt.AlphaComposite.SrcOver.derive(1 - out));
+				g.drawImage(from, Math.round(-dir * DRIFT * 0.5f * move), 0, null);
+			}
+			if (in > 0) {
+				g.setComposite(java.awt.AlphaComposite.SrcOver.derive(in));
+				g.drawImage(to, Math.round(dir * DRIFT * (1 - move)), 0, null);
+			}
 			g.dispose();
+		}
+	}
+
+	/** Easing curves shared by the window's animations. */
+	static final class Ease {
+		/** Slow in, slow out. */
+		static float smooth(float t) {
+			return t * t * t * (t * (t * 6 - 15) + 10);
+		}
+
+		/** Fast start, soft landing. */
+		static float out(float t) {
+			float u = 1 - t;
+			return 1 - u * u * u * u;
 		}
 	}
 
 	/** The light behind the chosen tab: it slides to the next one instead of jumping. */
 	private final class Pill {
-		private float x = -1, w, tx, tw;
-		private final Timer timer = new Timer(12, e -> step());
+		private static final int MS = 280;
+		private float x = -1, w, fx, fw, tx, tw;
+		private long start;
+		private final Timer timer = new Timer(8, e -> step());
 
 		void moveTo(Btn tab) {
+			if (x < 0 || !isShowing()) {
+				x = tx = tab.getX();
+				w = tw = tab.getWidth();
+				root.repaint(SIDE, 10, PW, 46);
+				return;
+			}
+			// from wherever it is now, even mid-slide
+			fx = x;
+			fw = w;
 			tx = tab.getX();
 			tw = tab.getWidth();
-			if (x < 0 || !isShowing()) {
-				x = tx;
-				w = tw;
-				root.repaint(SIDE, 10, PW, 46);
-			} else timer.start();
+			start = System.nanoTime();
+			timer.start();
 		}
 
 		private void step() {
-			x += (tx - x) * 0.28f;
-			w += (tw - w) * 0.28f;
-			if (Math.abs(tx - x) < 0.5f && Math.abs(tw - w) < 0.5f) {
-				x = tx;
-				w = tw;
-				timer.stop();
-			}
+			float p = Math.min(1, (System.nanoTime() - start) / 1e6f / MS), e = Ease.smooth(p);
+			x = fx + (tx - fx) * e;
+			w = fw + (tw - fw) * e;
+			if (p >= 1) timer.stop();
 			root.repaint(SIDE, 10, PW, 46);
 		}
 
@@ -2539,8 +2569,8 @@ public final class Launcher extends JFrame {
 				long born = System.nanoTime();
 				Timer in = new Timer(12, null);
 				in.addActionListener(e -> {
-					float p = Math.min(1, (System.nanoTime() - born) / 1e6f / 260);
-					l.setOpacity(1 - (1 - p) * (1 - p));
+					float p = Math.min(1, (System.nanoTime() - born) / 1e6f / 320);
+					l.setOpacity(Ease.smooth(p));
 					if (p >= 1) in.stop();
 				});
 				in.start();
