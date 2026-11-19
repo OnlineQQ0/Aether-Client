@@ -101,7 +101,7 @@ final class Ui {
 		final Kind kind;
 		boolean selected;
 		private float hover;
-		private boolean over;
+		private boolean over, pressed;
 		private final Timer anim;
 		private Runnable action;
 
@@ -133,7 +133,15 @@ final class Ui {
 				}
 
 				@Override
+				public void mousePressed(MouseEvent e) {
+					pressed = true;
+					repaint();
+				}
+
+				@Override
 				public void mouseReleased(MouseEvent e) {
+					pressed = false;
+					repaint();
 					if (isEnabled() && contains(e.getPoint()) && Btn.this.action != null) Btn.this.action.run();
 				}
 			});
@@ -167,8 +175,9 @@ final class Ui {
 					g.setFont(body(13f));
 				}
 				case TAB -> {
-					if (selected || hover > 0) {
-						g.setColor(alpha(Color.WHITE, selected ? 30 : (int) (hover * 16)));
+					// the chosen tab's light is drawn by the window, so it can slide between tabs
+					if (!selected && hover > 0) {
+						g.setColor(alpha(Color.WHITE, (int) (hover * 16)));
 						g.fillRoundRect(0, 0, w, h, h, h);
 					}
 					g.setFont(bold(13f));
@@ -180,6 +189,11 @@ final class Ui {
 					}
 					g.setFont(body(13f));
 				}
+			}
+			// a pressed button sinks a little
+			if (pressed && isEnabled() && (kind == Kind.PRIMARY || kind == Kind.GLASS)) {
+				g.setColor(alpha(Color.BLACK, 46));
+				g.fillRoundRect(0, 0, w, h, h, h);
 			}
 			if (kind == Kind.ICON) {
 				// drawn, not typed: the fonts have no glyphs for window buttons

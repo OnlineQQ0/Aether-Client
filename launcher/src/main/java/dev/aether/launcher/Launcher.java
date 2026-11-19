@@ -190,6 +190,9 @@ public final class Launcher extends JFrame {
 			root.add(tabs[i]);
 		}
 		for (JComponent c : new JComponent[]{close, min, playPage, modsPage, catalogPage, packsPage, consolePage, setPage, detailPage, shadersPage, worldsPage, shotsPage}) root.add(c);
+		fade.setBounds(SIDE, TOP, PW, PH);
+		fade.setVisible(false);
+		root.add(fade, 0);
 		for (JComponent page : new JComponent[]{playPage, modsPage, catalogPage, packsPage, consolePage, setPage, detailPage, shadersPage, worldsPage, shotsPage}) page.setBounds(SIDE, TOP, PW, PH);
 		instance = this;
 
@@ -357,8 +360,22 @@ public final class Launcher extends JFrame {
 		if (at < history.size() - 1) show(history.get(++at));
 	}
 
+	private JComponent[] pages() {
+		return new JComponent[]{playPage, modsPage, catalogPage, packsPage, consolePage, setPage, detailPage, shadersPage, worldsPage, shotsPage};
+	}
+
+	private JComponent shownPage() {
+		for (JComponent p : pages()) if (p.isVisible()) return p;
+		return null;
+	}
+
 	private void show(Nav n) {
+		JComponent before = fade.isVisible() ? fade.target : shownPage();
+		int fromTab = shownTab;
 		boolean detail = n.project() != null;
+		shownTab = n.tab();
+		playBackdrop = !detail && n.tab() == PLAY;
+		pill.moveTo(tabs[n.tab()]);
 		for (int i = 0; i < tabs.length; i++) tabs[i].selected = i == n.tab();
 		playPage.setVisible(!detail && n.tab() == PLAY);
 		modsPage.setVisible(!detail && n.tab() == MODS);
@@ -381,6 +398,110 @@ public final class Launcher extends JFrame {
 		else if (n.tab() == SHOTS) shotsPage.reload();
 		else if (n.tab() == SETTINGS) setPage.read();
 		refresh();
+		JComponent after = shownPage();
+		if (before != null && after != null && before != after && isShowing()) fade.play(before, after, n.tab() == fromTab ? (detail ? 1 : -1) : n.tab() > fromTab ? 1 : -1);
+	}
+
+	private int shownTab = PLAY;
+	private boolean playBackdrop = true;
+	private final Fade fade = new Fade();
+	private final Pill pill = new Pill();
+
+	/**
+	 * The change of page: the old one fades out drifting aside while the new one fades in from the other side. Both
+	 * are pictures of the pages, so the live new page waits underneath, hidden, for the few frames it takes.
+	 */
+	private final class Fade extends JComponent {
+		private static final int MS = 220, DRIFT = 22;
+		private BufferedImage from, to;
+		private JComponent target;
+		private int dir;
+		private long start;
+		private final Timer timer = new Timer(12, e -> step());
+
+		void play(JComponent old, JComponent now, int dir) {
+			timer.stop();
+			if (target != null) target.setVisible(true);
+			from = snap(old);
+			now.validate();
+			to = snap(now);
+			now.setVisible(false);
+			target = now;
+			this.dir = dir;
+			start = System.nanoTime();
+			setVisible(true);
+			timer.start();
+		}
+
+		private void step() {
+			if (progress() >= 1) {
+				timer.stop();
+				setVisible(false);
+				target.setVisible(true);
+				target = null;
+				from = to = null;
+				root.repaint(SIDE, 0, PW, H);
+				return;
+			}
+			root.repaint(SIDE, 0, PW, H);
+		}
+
+		private float progress() {
+			return Math.min(1, (System.nanoTime() - start) / 1e6f / MS);
+		}
+
+		private static BufferedImage snap(JComponent c) {
+			BufferedImage img = new BufferedImage(PW, PH, BufferedImage.TYPE_INT_ARGB);
+			Graphics2D g = img.createGraphics();
+			c.paint(g);
+			g.dispose();
+			return img;
+		}
+
+		@Override
+		protected void paintComponent(Graphics g0) {
+			if (from == null) return;
+			float p = progress(), e = 1 - (1 - p) * (1 - p) * (1 - p);
+			Graphics2D g = (Graphics2D) g0.create();
+			g.setComposite(java.awt.AlphaComposite.SrcOver.derive(Math.max(0, 1 - e * 1.6f)));
+			g.drawImage(from, Math.round(-dir * DRIFT * e * 0.5f), 0, null);
+			g.setComposite(java.awt.AlphaComposite.SrcOver.derive(e));
+			g.drawImage(to, Math.round(dir * DRIFT * (1 - e)), 0, null);
+			g.dispose();
+		}
+	}
+
+	/** The light behind the chosen tab: it slides to the next one instead of jumping. */
+	private final class Pill {
+		private float x = -1, w, tx, tw;
+		private final Timer timer = new Timer(12, e -> step());
+
+		void moveTo(Btn tab) {
+			tx = tab.getX();
+			tw = tab.getWidth();
+			if (x < 0 || !isShowing()) {
+				x = tx;
+				w = tw;
+				root.repaint(SIDE, 10, PW, 46);
+			} else timer.start();
+		}
+
+		private void step() {
+			x += (tx - x) * 0.28f;
+			w += (tw - w) * 0.28f;
+			if (Math.abs(tx - x) < 0.5f && Math.abs(tw - w) < 0.5f) {
+				x = tx;
+				w = tw;
+				timer.stop();
+			}
+			root.repaint(SIDE, 10, PW, 46);
+		}
+
+		void paint(Graphics2D g) {
+			if (x < 0) return;
+			g.setColor(Ui.alpha(Color.WHITE, 30));
+			g.fill(new RoundRectangle2D.Float(x, 18, w, 30, 30, 30));
+		}
 	}
 
 	// ---- actions
@@ -2228,12 +2349,13 @@ public final class Launcher extends JFrame {
 			g.setComposite(java.awt.AlphaComposite.SrcOver);
 			g.drawImage(backdrop, 0, 0, null);
 			// reading pages get a darker backdrop than the play page
-			if (!playPage.isVisible()) {
+			if (!playBackdrop) {
 				g.setColor(Ui.alpha(new Color(8, 9, 14), 150));
 				g.fillRect(SIDE, 0, PW, H);
 			}
 			g.setColor(Ui.alpha(Ui.BG, 218));
 			g.fillRect(0, 0, SIDE, H);
+			pill.paint(g);
 			g.setColor(Ui.alpha(Color.WHITE, 16));
 			g.fillRect(SIDE, 0, 1, H);
 			Ui.logo(g, 24, 22, 22, Ui.ACCENT);
@@ -2405,7 +2527,24 @@ public final class Launcher extends JFrame {
 		if (args.length == 0 && !single()) return;
 		SwingUtilities.invokeLater(() -> {
 			Launcher l = new Launcher();
+			// the window comes up softly instead of popping in
+			boolean soft = args.length == 0;
+			if (soft) try {
+				l.setOpacity(0f);
+			} catch (Exception e) {
+				soft = false;
+			}
 			l.setVisible(true);
+			if (soft) {
+				long born = System.nanoTime();
+				Timer in = new Timer(12, null);
+				in.addActionListener(e -> {
+					float p = Math.min(1, (System.nanoTime() - born) / 1e6f / 260);
+					l.setOpacity(1 - (1 - p) * (1 - p));
+					if (p >= 1) in.stop();
+				});
+				in.start();
+			}
 			if (l.ready()) l.autostart();
 			l.discordLoop();
 			// dev: "--shot file.png [mods|catalog|packs|settings|project id]" renders the window to a file and exits
