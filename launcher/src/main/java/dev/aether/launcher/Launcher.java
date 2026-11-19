@@ -467,7 +467,9 @@ public final class Launcher extends JFrame {
 			if (start == 0) start = System.nanoTime();
 			float p = progress();
 			Graphics2D g = (Graphics2D) g0.create();
-			float out = Ease.smooth(Math.min(1, p * 1.25f)), in = Ease.smooth(Math.max(0, p * 1.25f - 0.25f)), move = Ease.out(p);
+			// both start on the first frame so the click answers at once; the old page is gone within the first third,
+			// before the new one is bright enough for the two to show through each other
+			float out = Ease.out(Math.min(1, p * 3)), in = Ease.out(p), move = in;
 			// whole pixels: a fractional move is smoothed in software and costs more than the frame has; over 14 pixels
 			// in 300 ms the steps don't show
 			if (out < 1) {
