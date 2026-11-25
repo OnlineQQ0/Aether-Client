@@ -192,6 +192,7 @@ Not tested:
 - Server shortcuts: walking through a server menu hasn't been tested; if a route doesn't work, look at `modules/ServerShortcuts.onTick` and the `Shortcut ...: step` lines in `logs/latest.log`.
 - The item editor on a real server, and colored names through the anvil.
 - The server connection screen was only checked by loading the class (the mixin applies).
+- The Packets page was checked with a self-test in a single-player world (the log shows `chat_command`, `chat`, and the `system_chat` reply, and the "Chat" filter keeps only those); not checked on a real server.
 
 ## Known rough edges
 
