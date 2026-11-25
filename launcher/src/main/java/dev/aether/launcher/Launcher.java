@@ -484,17 +484,22 @@ public final class Launcher extends JFrame {
 		}
 	}
 
-	/** Easing curves shared by the window's animations. */
+	/** Easing curves shared by the window's animations; always within 0..1, since window opacity rejects anything outside. */
 	static final class Ease {
 		/** Slow in, slow out. */
 		static float smooth(float t) {
-			return t * t * t * (t * (t * 6 - 15) + 10);
+			return clamp(t * t * t * (t * (t * 6 - 15) + 10));
 		}
 
 		/** Fast start, soft landing. */
 		static float out(float t) {
 			float u = 1 - t;
-			return 1 - u * u * u * u;
+			return clamp(1 - u * u * u * u);
+		}
+
+		// float rounding near the ends lands a hair outside, e.g. 1.0000001
+		private static float clamp(float v) {
+			return Math.max(0f, Math.min(1f, v));
 		}
 	}
 
