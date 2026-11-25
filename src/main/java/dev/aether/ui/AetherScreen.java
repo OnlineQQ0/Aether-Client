@@ -33,6 +33,7 @@ public class AetherScreen extends Screen {
 	private static final String PAGE_THEMES = "THEMES";
 	private static final String PAGE_FRIENDS = "FRIENDS";
 	private static final String PAGE_EARTH = "EARTH";
+	private static final String PAGE_PACKETS = "PACKETS";
 	private static final EarthGlobe GLOBE = new EarthGlobe();
 	private boolean earthGlided;
 	private static final String[] FILTERS = {"ALL", "ENABLED", "DISABLED", "FAVORITES"};
@@ -51,7 +52,18 @@ public class AetherScreen extends Screen {
 	private final TextField friendName = new TextField(16, c -> c < 128 && (Character.isLetterOrDigit(c) || c == '_'), s -> {
 	});
 	private final TextField friendSearch = new TextField(16, c -> c >= 32 && c != 127, s -> state.gridScroll = 0);
-	private final List<TextField> fields = new ArrayList<>(List.of(search, configName, hexField, friendName, friendSearch));
+	private final TextField packetSearch = new TextField(40, c -> c >= 32 && c != 127, s -> packetScroll = 0);
+	private final TextField packetInput = new TextField(256, c -> c >= 32 && c != 127 && c != '\u00a7', s -> {
+	});
+	private final List<TextField> fields = new ArrayList<>(List.of(search, configName, hexField, friendName, friendSearch, packetSearch, packetInput));
+	private static final List<String> PACKET_FILTERS = List.of("All", "Incoming", "Outgoing", "Chat");
+	private String packetFilter = "All";
+	private boolean showFrequent;
+	private double packetScroll;
+	private dev.aether.util.PacketLog.Entry packetTop;
+	/** What was sent from the packet page this session, oldest first; up and down in the field walk it. */
+	private static final List<String> SENT = new ArrayList<>();
+	private int sentAt;
 	private final java.util.Map<String, TextField> stringFields = new java.util.HashMap<>();
 
 	/** Id of the expanded color picker, if any. */
@@ -79,7 +91,9 @@ public class AetherScreen extends Screen {
 		hexField.onSubmit(w::submitHex);
 		configName.onSubmit(this::createConfig);
 		friendName.onSubmit(n -> addFriend(n, false));
-		if (pageCategory() == null && !PAGE_CONFIGS.equals(state.page) && !PAGE_THEMES.equals(state.page) && !PAGE_FRIENDS.equals(state.page) && !PAGE_EARTH.equals(state.page)) state.page = Category.COMBAT.name();
+		packetInput.onSubmit(this::sendFromPacketPage);
+		sentAt = SENT.size();
+		if (pageCategory() == null && !List.of(PAGE_CONFIGS, PAGE_THEMES, PAGE_FRIENDS, PAGE_EARTH, PAGE_PACKETS).contains(state.page)) state.page = Category.COMBAT.name();
 	}
 
 	private static Theme t() {
@@ -213,6 +227,7 @@ public class AetherScreen extends Screen {
 			if (PAGE_CONFIGS.equals(state.page)) drawConfigs(g, px + sidebarW, py, px + pw, py + ph - BAR_H);
 			else if (PAGE_FRIENDS.equals(state.page)) drawFriends(g, px + sidebarW, py, px + pw, py + ph - BAR_H);
 			else if (PAGE_EARTH.equals(state.page)) drawEarth(g, px + sidebarW, py, px + pw, py + ph - BAR_H);
+			else if (PAGE_PACKETS.equals(state.page)) drawPackets(g, px + sidebarW, py, px + pw, py + ph - BAR_H);
 			else drawThemes(g, px + sidebarW, py, px + pw, py + ph - BAR_H);
 			endFade(g);
 		}
@@ -244,7 +259,7 @@ public class AetherScreen extends Screen {
 		int y = y1 + 31;
 		List<String> pages = new ArrayList<>();
 		for (Category c : Category.values()) pages.add(c.name());
-		pages.addAll(List.of(PAGE_FRIENDS, PAGE_EARTH, PAGE_CONFIGS, PAGE_THEMES));
+		pages.addAll(List.of(PAGE_FRIENDS, PAGE_EARTH, PAGE_PACKETS, PAGE_CONFIGS, PAGE_THEMES));
 		int activeIndex = pages.indexOf(state.page);
 		int bx1 = x1 + (sidebarW - NAV_H) / 2;
 		if (activeIndex >= 0) {
@@ -260,6 +275,7 @@ public class AetherScreen extends Screen {
 		y += NAV_DIVIDER;
 		y = sidebarItem(g, PAGE_FRIENDS, "users", L.ui("friends", "Friends"), y);
 		y = sidebarItem(g, PAGE_EARTH, "globe", L.ui("earth", "Earth"), y);
+		y = sidebarItem(g, PAGE_PACKETS, "arrow-left-right", L.ui("packets", "Packets"), y);
 		y = sidebarItem(g, PAGE_CONFIGS, "folder", L.ui("configs", "Configs"), y);
 		y = sidebarItem(g, PAGE_THEMES, "palette", L.ui("themes", "Themes"), y);
 
@@ -1120,6 +1136,169 @@ public class AetherScreen extends Screen {
 		toast(L.tr("aether.ui.configs.created", "Created %s", name.trim()));
 	}
 
+	// ------------------------------------------------------------------ packets page
+
+	private void drawPackets(GuiGraphics g, int x1, int y1, int x2, int y2) {
+		int pad = 19;
+		int[] rate = dev.aether.util.PacketLog.rates();
+		boolean paused = dev.aether.util.PacketLog.paused();
+		String subtitle = paused ? L.ui("packets.paused", "Recording paused") : L.tr("aether.ui.packets.rate", "%d/s in  ·  %d/s out", rate[0], rate[1]);
+		header(g, x1 + pad, y1 + 20, L.ui("packets", "Packets"), subtitle);
+
+		int bx = x2 - pad - 20, by = y1 + 24;
+		iconButton(g, bx, by, "trash-2", L.ui("packets.clear", "Clear"), () -> {
+			dev.aether.util.PacketLog.clear();
+			packetScroll = 0;
+		});
+		bx -= 24;
+		iconButton(g, bx, by, "download", L.ui("packets.save", "Save to a file"), this::savePacketLog);
+		bx -= 24;
+		iconButton(g, bx, by, paused ? "play" : "pause", paused ? L.ui("packets.resume", "Resume") : L.ui("packets.pause", "Pause"), () -> dev.aether.util.PacketLog.setPaused(!paused));
+
+		// filters
+		int fy = y1 + 56, fh = 20;
+		int segW = Math.min(240, (x2 - x1) / 2 - pad);
+		w.segmented(g, x1 + pad, fy, segW, fh, PACKET_FILTERS, packetFilter, f -> {
+			packetFilter = f;
+			packetScroll = 0;
+		});
+		boolean chatOnly = "Chat".equals(packetFilter);
+		int sw = Math.min(140, (x2 - x1) / 4), sx = x2 - pad - sw;
+		Draw.panel(g, sx, fy, sx + sw, fy + fh, t().radius + 1, Draw.withAlpha(t().inset(), 0x90), packetSearch.focused ? t().accent() : Draw.alpha(t().border(), 0.8f));
+		Draw.icon(g, "search", sx + 7, fy + 5, 10, t().textDim());
+		packetSearch.render(g, sx + 21, fy + 7, sw - 36, L.ui("packets.search", "Search..."), t().text(), t().textMuted(), t().accent(), 0.8f);
+		if (!packetSearch.value.isEmpty()) {
+			Draw.icon(g, "x", sx + sw - 15, fy + 5, 10, t().textDim());
+			hits.add(sx + sw - 17, fy, sx + sw, fy + fh, (mx, my, b) -> packetSearch.set(""));
+		}
+		hits.add(sx, fy, sx + sw - 17, fy + fh, (mx, my, b) -> focus(packetSearch));
+		if (!chatOnly) {
+			String label = L.ui("packets.frequent", "Frequent");
+			int tx = sx - 12 - 22;
+			w.toggle(g, tx, fy + 4, "packets:frequent", showFrequent, () -> showFrequent = !showFrequent);
+			float lx = tx - 7 - Draw.width(label) * 0.8f;
+			Draw.scaled(g, label, lx, fy + 7, 0.8f, t().textDim(), false);
+			if (hits.hovered((int) lx, fy, tx + 22, fy + fh)) tooltip(g, L.ui("packets.frequent_hint", "Movement, chunks, sounds, particles and other packets that come dozens a second"));
+		}
+
+		// the log, newest on top
+		String query = packetSearch.value.trim().toLowerCase(Locale.ROOT);
+		String filter = packetFilter;
+		boolean frequent = showFrequent || chatOnly;
+		List<dev.aether.util.PacketLog.Entry> rows = dev.aether.util.PacketLog.newestFirst(chatOnly, e ->
+				(!"Incoming".equals(filter) || !e.outgoing()) && (!"Outgoing".equals(filter) || e.outgoing())
+						&& (frequent || !dev.aether.util.PacketLog.FREQUENT.contains(e.type()))
+						&& (query.isEmpty() || e.type().contains(query) || e.detail().toLowerCase(Locale.ROOT).contains(query)));
+		int rowH = 13, iy = y2 - 32, ih = 22;
+		int lx1 = x1 + pad, lx2 = x2 - pad, ly1 = fy + fh + 8, ly2 = iy - 8;
+		// while scrolled down, new packets on top would push the rows away: keep the ones in view still
+		if (packetScroll > 0 && packetTop != null && !rows.isEmpty() && rows.get(0) != packetTop) {
+			int shifted = 0;
+			for (var e : rows) {
+				if (e == packetTop) break;
+				shifted++;
+			}
+			if (shifted < rows.size()) packetScroll += shifted * rowH;
+		}
+		packetTop = rows.isEmpty() ? null : rows.get(0);
+		Draw.panel(g, lx1, ly1, lx2, ly2, t().radius + 1, Draw.withAlpha(t().inset(), 0x90), Draw.alpha(t().border(), 0.8f));
+		int view = ly2 - ly1 - 6, max = Math.max(0, rows.size() * rowH - view);
+		packetScroll = Mth.clamp(packetScroll, 0, max);
+		g.enableScissor(lx1 + 1, ly1 + 3, lx2 - 1, ly2 - 3);
+		hits.clip(lx1 + 1, ly1 + 3, lx2 - 1, ly2 - 3);
+		int first = (int) (packetScroll / rowH);
+		int timeX = lx1 + 8, arrowX = lx1 + 58, typeX = lx1 + 72, detailX = lx1 + 186, detailW = lx2 - 10 - detailX;
+		for (int i = first; i < rows.size(); i++) {
+			int y = ly1 + 3 + i * rowH - (int) packetScroll;
+			if (y > ly2) break;
+			var e = rows.get(i);
+			boolean hover = hits.hovered(lx1 + 2, y, lx2 - 2, y + rowH);
+			if (hover) Draw.round(g, lx1 + 3, y, lx2 - 3, y + rowH, t().radius, t().hover(1));
+			String time = java.time.Instant.ofEpochMilli(e.at()).atZone(java.time.ZoneId.systemDefault()).format(PACKET_TIME);
+			Draw.scaled(g, time, timeX, y + 3.5f, 0.72f, t().textMuted(), false);
+			Draw.icon(g, e.outgoing() ? "arrow-up-right" : "arrow-down-left", arrowX, y + 2, 9, e.outgoing() ? t().accent() : t().accent2());
+			Draw.scaled(g, Draw.ellipsize(e.type(), detailX - typeX - 8, 0.78f), typeX, y + 3, 0.78f, e.chat() ? t().text() : t().textDim(), false);
+			String detail = Draw.ellipsize(e.detail(), detailW, 0.78f);
+			Draw.scaled(g, detail, detailX, y + 3, 0.78f, e.chat() ? t().text() : t().textDim(), false);
+			if (hover) tooltip(g, detail.equals(e.detail()) ? L.ui("packets.row_hint", "Click: copy  •  Right-click: into the field") : e.detail());
+			hits.add(lx1 + 2, y, lx2 - 2, y + rowH, (mx, my, b) -> {
+				if (b == 1) {
+					if (e.outgoing() && e.chat()) {
+						packetInput.set(e.detail());
+						focus(packetInput);
+					}
+					return;
+				}
+				minecraft.keyboardHandler.setClipboard(e.line());
+				toast(L.ui("packets.copied", "Copied"));
+			});
+		}
+		hits.unclip();
+		g.disableScissor();
+		if (rows.isEmpty()) Draw.textCenterScaled(g, paused ? L.ui("packets.paused", "Recording paused") : L.ui("packets.empty", "Nothing here"), (lx1 + lx2) / 2f, (ly1 + ly2) / 2f - 4, 0.85f, t().textMuted());
+		hits.scroll(lx1, ly1, lx2, ly2, a -> packetScroll = Mth.clamp(packetScroll - a * rowH * 3, 0, max));
+		scrollbar(g, lx2 + 4, ly1 + 3, ly2 - 3, packetScroll, max, view);
+
+		// sending: a command with a slash, a chat message without
+		int ix2 = lx2 - 26;
+		Draw.panel(g, lx1, iy, ix2, iy + ih, t().radius + 1, Draw.withAlpha(t().inset(), 0x90), packetInput.focused ? t().accent() : Draw.alpha(t().border(), 0.8f));
+		packetInput.render(g, lx1 + 9, iy + 8, ix2 - lx1 - 14, L.ui("packets.input", "/command or message"), t().text(), t().textMuted(), t().accent(), 0.82f);
+		hits.add(lx1, iy, ix2, iy + ih, (mx, my, b) -> focus(packetInput));
+		boolean sendHover = hits.hovered(lx2 - 22, iy, lx2, iy + ih);
+		Draw.round(g, lx2 - 22, iy, lx2, iy + ih, t().radius + 1, sendHover ? t().accent(0x55) : t().accent(0x2A));
+		Draw.icon(g, "send", lx2 - 16, iy + 6, 10, sendHover ? t().text() : t().accent());
+		hits.add(lx2 - 22, iy, lx2, iy + ih, (mx, my, b) -> sendFromPacketPage(packetInput.value));
+	}
+
+	private static final java.time.format.DateTimeFormatter PACKET_TIME = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
+
+	private void iconButton(GuiGraphics g, int x, int y, String icon, String tip, Runnable onClick) {
+		boolean hover = hits.hovered(x, y, x + 20, y + 20);
+		if (hover) {
+			Draw.round(g, x, y, x + 20, y + 20, t().radius, t().hover(1));
+			tooltip(g, tip);
+		}
+		Draw.icon(g, icon, x + 5, y + 5, 10, hover ? t().text() : t().textDim());
+		hits.add(x, y, x + 20, y + 20, (mx, my, b) -> onClick.run());
+	}
+
+	private void tooltip(GuiGraphics g, String text) {
+		if (overlay == null) g.setTooltipForNextFrame(Draw.font(), Draw.c(text), (int) (hits.mouseX * scale), (int) (hits.mouseY * scale));
+	}
+
+	private void sendFromPacketPage(String typed) {
+		String line = typed.trim();
+		if (line.isEmpty()) return;
+		var connection = minecraft.getConnection();
+		if (connection == null || minecraft.player == null) {
+			toast(L.ui("packets.offline", "Join a world or a server"));
+			return;
+		}
+		if (line.startsWith("/")) connection.sendCommand(line.substring(1));
+		else connection.sendChat(line);
+		SENT.remove(line);
+		SENT.add(line);
+		sentAt = SENT.size();
+		packetInput.set("");
+	}
+
+	/** Up and down in the send field walk what was sent before, like the chat does. */
+	private void walkSent(int step) {
+		if (SENT.isEmpty()) return;
+		sentAt = Mth.clamp(sentAt + step, 0, SENT.size());
+		packetInput.set(sentAt == SENT.size() ? "" : SENT.get(sentAt));
+	}
+
+	private void savePacketLog() {
+		try {
+			var file = dev.aether.util.PacketLog.save(minecraft.gameDirectory.toPath());
+			toast(L.tr("aether.ui.packets.saved", "Saved: %s", "logs/" + file.getFileName()));
+		} catch (java.io.IOException e) {
+			AetherClient.LOG.warn("Could not save the packet log", e);
+			toast(L.ui("packets.save_failed", "Couldn't save"));
+		}
+	}
+
 	// ------------------------------------------------------------------ earth page
 
 	private void drawEarth(GuiGraphics g, int x1, int y1, int x2, int y2) {
@@ -1785,6 +1964,10 @@ public class AetherScreen extends Screen {
 			if (key == GLFW.GLFW_KEY_ESCAPE) w.cancelCapture();
 			else if (key == GLFW.GLFW_KEY_BACKSPACE || key == GLFW.GLFW_KEY_DELETE) w.finishCapture(Bind.NONE);
 			else w.finishCapture(key);
+			return true;
+		}
+		if (packetInput.focused && (event.key() == GLFW.GLFW_KEY_UP || event.key() == GLFW.GLFW_KEY_DOWN)) {
+			walkSent(event.key() == GLFW.GLFW_KEY_UP ? -1 : 1);
 			return true;
 		}
 		if (friendName.focused && event.key() == GLFW.GLFW_KEY_TAB) {
