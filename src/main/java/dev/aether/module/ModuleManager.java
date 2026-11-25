@@ -37,6 +37,7 @@ public final class ModuleManager {
 	public static StretchedRes STRETCHED_RES;
 	public static TrainingBot TRAINING_BOT;
 	public static LeaveConfirm LEAVE_CONFIRM;
+	public static Protection PROTECTION;
 	public static HitEffects HIT_EFFECTS;
 	public static JuicyHits JUICY_HITS;
 	public static MotionBlur MOTION_BLUR;
@@ -91,6 +92,7 @@ public final class ModuleManager {
 		STRETCHED_RES = add(new StretchedRes());
 		TRAINING_BOT = add(new TrainingBot());
 		LEAVE_CONFIRM = add(new LeaveConfirm());
+		PROTECTION = add(new Protection());
 		HIT_EFFECTS = add(new HitEffects());
 		JUICY_HITS = add(new JuicyHits());
 		MOTION_BLUR = add(new MotionBlur());

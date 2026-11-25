@@ -34,6 +34,24 @@ public class ClientPacketListenerMixin {
 		dev.aether.util.ServerLag.reset();
 	}
 
+	/** A particle packet with a huge count stalls the game for seconds spawning them one by one. */
+	@com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "handleParticleEvent", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundLevelParticlesPacket;getCount()I"))
+	private int aether$particleCap(int count) {
+		return ModuleManager.PROTECTION != null && ModuleManager.PROTECTION.limits() ? Math.min(count, 1000) : count;
+	}
+
+	/** Explosion knockback no real explosion gives flings the player out of the world. */
+	@com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "handleExplosion", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundExplodePacket;playerKnockback()Ljava/util/Optional;"))
+	private java.util.Optional<Vec3> aether$knockbackCap(java.util.Optional<Vec3> knockback) {
+		if (ModuleManager.PROTECTION == null || !ModuleManager.PROTECTION.limits()) return knockback;
+		return knockback.map(push -> push.lengthSqr() > 100 ? push.normalize().scale(10) : push);
+	}
+
+	@com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "handleExplosion", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundExplodePacket;blockCount()I"))
+	private int aether$explosionBlocksCap(int count) {
+		return ModuleManager.PROTECTION != null && ModuleManager.PROTECTION.limits() ? Math.min(count, 2000) : count;
+	}
+
 	@WrapOperation(method = "handleDamageEvent", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;handleDamageEvent(Lnet/minecraft/world/damagesource/DamageSource;)V"))
 	private void aether$damage(Entity entity, DamageSource source, Operation<Void> original) {
 		Minecraft mc = Minecraft.getInstance();
