@@ -1,0 +1,38 @@
+package dev.aether.mixin;
+
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.aether.ui.Draw;
+import dev.aether.ui.LoadingArt;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.progress.ChunkLoadStatusView;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+
+/** Entering a world: the client's own words and progress line in place of the chunk map and the green bar. */
+@Mixin(LevelLoadingScreen.class)
+public abstract class LevelLoadingScreenMixin extends Screen {
+	protected LevelLoadingScreenMixin(Component title) {
+		super(title);
+	}
+
+	@WrapWithCondition(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/LevelLoadingScreen;renderChunks(Lnet/minecraft/client/gui/GuiGraphics;IIIILnet/minecraft/server/level/progress/ChunkLoadStatusView;)V"))
+	private boolean aether$noChunkMap(GuiGraphics g, int x, int y, int size, int gap, ChunkLoadStatusView status) {
+		return false;
+	}
+
+	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;drawCenteredString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;III)V"))
+	private void aether$title(GuiGraphics g, Font font, Component text, int x, int y, int color, Operation<Void> original) {
+		Draw.textCenterScaled(g, text.getString(), width / 2f, height / 2f - 14, 1.1f, 0xFFFFFFFF);
+	}
+
+	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/LevelLoadingScreen;drawProgressBar(Lnet/minecraft/client/gui/GuiGraphics;IIIIF)V"))
+	private void aether$progress(LevelLoadingScreen screen, GuiGraphics g, int x, int y, int w, int h, float progress, Operation<Void> original) {
+		LoadingArt.progress(g, width / 2 - 70, height / 2 + 4, 140, progress, 1.0F);
+	}
+}
