@@ -838,7 +838,9 @@ public final class Launcher extends JFrame {
 			String nick = baseNick.length() > 13 ? baseNick.substring(0, 13) : baseNick;
 			prefs.setProperty(key("nick", got.name()), nick + "_" + (Installer.profiles().size() + 1));
 			storePrefs();
-			say("Профиль «" + got.name() + "» добавлен из файла. Выбери его и проверь ник", Ui.OK);
+			if (got.unknown() + got.refused() == 0) say("Профиль «" + got.name() + "» добавлен из файла. Выбери его и проверь ник", Ui.OK);
+			else say("Профиль «" + got.name() + "» добавлен. Не с Modrinth: " + (got.unknown() + got.refused())
+					+ (got.unknown() > 0 ? ", выключены на вкладке «Моды»" : ", не скачаны"), Ui.BAD);
 		});
 	}
 

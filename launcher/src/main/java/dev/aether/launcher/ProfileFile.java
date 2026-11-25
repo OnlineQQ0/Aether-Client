@@ -33,7 +33,8 @@ final class ProfileFile {
 	private static final String[] FILES = {"options.txt", "servers.dat", "optionsshaders.txt"};
 
 	/** What came out of a file: the new profile's name and the settings it carried. */
-	record Imported(String name, Map<String, String> settings) {
+	/** unknown: jars inside the file that Modrinth does not know, left switched off; refused: links that did not point to Modrinth. */
+	record Imported(String name, Map<String, String> settings, int unknown, int refused) {
 	}
 
 	private ProfileFile() {
@@ -117,14 +118,32 @@ final class ProfileFile {
 			}
 		}
 		if (manifest == null) throw new IOException("Это не файл профиля Aether: в нём нет manifest.json");
-		Files.createDirectories(stage.resolve("mods"));
+		Path modsDir = stage.resolve("mods");
+		Files.createDirectories(modsDir);
+		// jars that came inside the file: only those Modrinth knows by hash stay on, the rest wait for the player
+		List<Path> packed = new ArrayList<>();
+		try (var list = Files.list(modsDir)) {
+			list.filter(p -> p.getFileName().toString().endsWith(".jar")).forEach(packed::add);
+		}
+		Map<Path, String[]> known = packed.isEmpty() ? Map.of() : Modrinth.links(packed);
+		int unknown = 0;
+		for (Path jar : packed) {
+			if (known.containsKey(jar)) continue;
+			Files.move(jar, jar.resolveSibling(jar.getFileName() + ".disabled"));
+			unknown++;
+		}
 		var mods = manifest.getAsJsonArray("mods");
-		int i = 0;
+		int i = 0, refused = 0;
 		for (var el : mods) {
 			JsonObject m = el.getAsJsonObject();
 			i++;
 			if (!m.has("url")) continue;
 			String file = Path.of(m.get("file").getAsString()).getFileName().toString();
+			// the link and its hash both come from the file, so only Modrinth's own storage is trusted
+			if (!m.get("url").getAsString().startsWith("https://cdn.modrinth.com/") || !file.endsWith(".jar")) {
+				refused++;
+				continue;
+			}
 			progress.accept("Скачиваю моды: " + i + " из " + mods.size());
 			byte[] data = Modrinth.bytes(m.get("url").getAsString());
 			if (!Modrinth.sha1(data).equalsIgnoreCase(m.get("sha1").getAsString())) throw new IOException("Скачанный " + file + " не совпал с ожидаемым");
@@ -139,7 +158,7 @@ final class ProfileFile {
 		Files.move(stage, target);
 		Map<String, String> settings = new java.util.LinkedHashMap<>();
 		if (manifest.has("settings")) manifest.getAsJsonObject("settings").entrySet().forEach(e -> settings.put(e.getKey(), e.getValue().getAsString()));
-		return new Imported(name, settings);
+		return new Imported(name, settings, unknown, refused);
 	}
 
 	static boolean looksLikeOne(InputStream in) {
