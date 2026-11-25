@@ -36,6 +36,13 @@ final class Game {
 	}
 
 	private static final String MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
+	/**
+	 * FreeType 2.15.0 as Mojang built it for 26.3. Older FreeType lets a font in a server's resource pack write past its
+	 * buffer and run code (minecraft2shell). Mojang fixed only 26.3's metadata; older versions keep a vulnerable build,
+	 * so the native library is swapped here. Same layout inside the jar, so LWJGL 3.3.x loads it unchanged.
+	 */
+	private static final String SAFE_FREETYPE_PATH = "org/lwjgl/lwjgl-freetype/3.4.3-mojang-2.15.0/lwjgl-freetype-3.4.3-mojang-2.15.0-natives-windows.jar";
+	private static final String SAFE_FREETYPE_SHA1 = "f85d0f5acaa594f9e93d657f8feff85d6a427b6a";
 	private final String mc, loader;
 	private final Path home;
 	/** The profile being started: every profile has a game folder of its own. */
@@ -164,9 +171,15 @@ final class Game {
 			String name = str(lib, "name");
 			if (!allowed(lib, Set.of()) || name.endsWith("-arm64") || name.endsWith("-x86")) continue;
 			JsonObject artifact = lib.getAsJsonObject("downloads").getAsJsonObject("artifact");
-			Path file = libs.resolve(str(artifact, "path"));
+			String path = str(artifact, "path"), url = str(artifact, "url"), sha1 = str(artifact, "sha1");
+			if (name.startsWith("org.lwjgl:lwjgl-freetype:") && name.endsWith(":natives-windows") && !name.contains("-mojang-")) {
+				path = SAFE_FREETYPE_PATH;
+				url = "https://libraries.minecraft.net/" + SAFE_FREETYPE_PATH;
+				sha1 = SAFE_FREETYPE_SHA1;
+			}
+			Path file = libs.resolve(path);
 			if (!Files.isRegularFile(file)) progress.accept("Библиотека " + file.getFileName());
-			fetch(str(artifact, "url"), file, str(artifact, "sha1"), prism.resolve("libraries").resolve(str(artifact, "path")));
+			fetch(url, file, sha1, prism.resolve("libraries").resolve(path));
 			classpath.put(libKey(name), file);
 		}
 		for (JsonElement e : fabric.getAsJsonArray("libraries")) {
