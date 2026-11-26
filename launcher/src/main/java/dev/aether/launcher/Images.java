@@ -14,9 +14,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Pictures from the web (icons, screenshots): loaded in the background, scaled once, kept in memory. */
-final class Images {
+public final class Images {
 	/** image is null when the picture couldn't be loaded; width/height are the original's. */
-	record Entry(BufferedImage image, int width, int height) {
+	public record Entry(BufferedImage image, int width, int height) {
 	}
 
 	/** Least recently used first. Screenshots are megabytes each, so the cache is kept under a budget. */

@@ -1,0 +1,703 @@
+package dev.aether.launcher
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import java.awt.Desktop
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.PrintWriter
+import java.io.StringWriter
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Properties
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import javax.swing.SwingUtilities
+
+data class Ver(val mc: String, val loader: String)
+
+enum class Tab(val title: String) {
+	Play("Играть"), Mods("Моды"), Catalog("Каталог"), Packs("Ресурспаки"), Console("Консоль"),
+	Settings("Параметры"), Shaders("Шейдеры"), Worlds("Миры"), Shots("Скриншоты")
+}
+
+/** A place in the launcher, for back and forward: a tab, optionally a project page or one mod's version list on it. */
+data class Nav(val tab: Tab, val project: String? = null, val versionsOf: Installer.Mod? = null)
+
+/** What went wrong with the game, in plain words, and what can be done about it. */
+data class Problem(val title: String, val detail: String, val suspect: Installer.Mod?, val file: Path?)
+
+/**
+ * Everything the launcher knows and does, apart from drawing it: settings, the games it started, the guard that
+ * restarts a crashed one, profiles, the Discord status. The window reads its state; background work reports back
+ * through [say] and [refresh] on the UI thread.
+ */
+class LauncherState {
+	val ver = Ver("1.21.11", "0.20.1")
+	val installer = Installer(ver.mc, ver.loader)
+	private val io = Executors.newSingleThreadExecutor { Thread(it, "aether-io").apply { isDaemon = true } }
+	val prefs = Properties().apply {
+		runCatching { Files.newInputStream(Installer.home().resolve("launcher.properties")).use { load(it) } }
+	}
+	private val game = Game(ver.mc, ver.loader, Installer.home(), installer.game())
+	/** The games started from here, by profile ("" is the main one). Several can run at once. */
+	private val runs = ConcurrentHashMap<String, Process>()
+	/** Games closed from here on purpose: the guard leaves those alone. */
+	private val stopping: MutableSet<String> = ConcurrentHashMap.newKeySet()
+	private val restarts = ConcurrentHashMap<String, MutableList<Long>>()
+	private val discord = DiscordIpc().log { note("Discord: $it") }
+	private val openedAt = System.currentTimeMillis() / 1000
+	var window: Frame? = null
+
+	var status by mutableStateOf("")
+		private set
+	var statusColor by mutableStateOf(Aether.Muted)
+		private set
+	var busy by mutableStateOf(false)
+		private set
+	/** Bumped whenever something on disk or in the running games may have changed, so lists read it again. */
+	var revision by mutableIntStateOf(0)
+		private set
+	var profile by mutableStateOf("")
+		private set
+	var nick by mutableStateOf("")
+
+	private val history = mutableStateListOf<Nav>()
+	private var at by mutableIntStateOf(-1)
+	val nav: Nav get() = history.getOrElse(at) { Nav(Tab.Play) }
+	/** +1 when the last move went to a tab to the right (or deeper), -1 to the left (or back). */
+	var direction by mutableIntStateOf(1)
+		private set
+
+	val sources: List<String> = Prism.instances()
+	var source by mutableIntStateOf(sources.indexOf(ver.mc).let { if (it < 0 && sources.isNotEmpty()) 0 else it })
+		private set
+
+	val console = ConsoleState(this)
+	val catalog = CatalogState(this)
+	var signInHint by mutableStateOf("")
+		private set
+	private var lastProfile: Path? = null
+	/** The last list of mods read, shown while the page reads it again. */
+	var shownMods: List<Installer.Mod> = emptyList()
+
+	init {
+		val last = prefs.getProperty("profile", "")
+		if (last.isNotEmpty() && last in Installer.profiles()) select(last)
+		nick = pref("nick", profile, Prism.accounts().firstOrNull() ?: "Player")
+		history.add(Nav(Tab.Play))
+		at = 0
+		updateSignInHint()
+	}
+
+	private fun select(name: String) {
+		installer.profile = name
+		game.dir(installer.game())
+		profile = name
+	}
+
+	// ---- settings
+
+	private fun key(name: String, profile: String) = if (profile.isEmpty()) name else "$name@$profile"
+
+	fun pref(name: String, profile: String, fallback: String): String =
+		prefs.getProperty(key(name, profile), if (profile.isEmpty()) fallback else prefs.getProperty(name, fallback))
+
+	fun setPref(name: String, profile: String, value: String) {
+		prefs.setProperty(key(name, profile), value)
+	}
+
+	fun flag(name: String, default: Boolean = false) = prefs.getProperty(name, default.toString()) == "true"
+
+	fun storePrefs() {
+		try {
+			Files.createDirectories(Installer.home())
+			Files.newOutputStream(Installer.home().resolve("launcher.properties")).use { prefs.store(it, "Aether Launcher") }
+		} catch (e: Exception) {
+			fail("Не удалось сохранить настройки лаунчера", e)
+		}
+	}
+
+	fun profileName(name: String) = name.ifEmpty { "Основной" }
+
+	/** "Name", or "Name · Profile" for a profile other than the main one. */
+	fun titled(name: String) = if (profile.isEmpty()) name else "$name  ·  $profile"
+
+	val installed: Boolean get() = revision >= 0 && installer.installed()
+
+	fun profiles(): List<String> = listOf("") + Installer.profiles()
+
+	fun playing(name: String = profile) = runs[name]?.isAlive == true
+
+	val playingCount: Int get() = runs.values.count { it.isAlive }
+
+	fun guarded(name: String = profile) = pref("guard", name, "false") == "true"
+
+	fun autostarts(name: String = profile) = pref("autostart", name, "false") == "true"
+
+	fun setFlagFor(name: String, on: Boolean) {
+		setPref(name, profile, on.toString())
+		storePrefs()
+		say(
+			if (name == "guard") if (on) "Сторож включён: «${profileName(profile)}» будет перезапускаться после вылета" else "Сторож выключен"
+			else if (on) "«${profileName(profile)}» будет запускаться вместе с лаунчером" else "Автозапуск выключен",
+			Aether.Ok,
+		)
+		refresh()
+	}
+
+	// ---- status and background work
+
+	fun say(text: String, color: Color) = ui {
+		status = text
+		statusColor = color
+		if (text.isNotEmpty() && color != Aether.Muted) console.note(text)
+	}
+
+	fun refresh() = ui { revision++ }
+
+	private fun ui(block: () -> Unit) {
+		if (SwingUtilities.isEventDispatchThread()) block() else SwingUtilities.invokeLater(block)
+	}
+
+	/** A user action that changes things: one at a time, buttons locked meanwhile. */
+	fun run(task: () -> Unit) {
+		if (busy) return
+		busy = true
+		io.submit {
+			try {
+				task()
+			} catch (e: Exception) {
+				fail("Не получилось", e)
+			}
+			ui {
+				busy = false
+				revision++
+			}
+		}
+	}
+
+	/** Loading something to show: doesn't lock the buttons. */
+	fun load(task: () -> Unit) {
+		io.submit {
+			try {
+				task()
+			} catch (e: Exception) {
+				fail("Не удалось загрузить", e)
+			}
+		}
+	}
+
+	/** A short message in the status line; the full error goes to the console tab and to launcher.log. */
+	fun fail(what: String, e: Throwable) {
+		say("$what: ${e.message ?: e.toString()}. Подробности на вкладке «Консоль»", Aether.Bad)
+		record(e)
+		ui { console.trace(e) }
+	}
+
+	// ---- navigation
+
+	fun go(to: Nav) {
+		if (at >= 0 && history[at] == to) return
+		while (history.size > at + 1) history.removeAt(history.size - 1)
+		direction = direction(nav, to)
+		history.add(to)
+		at = history.size - 1
+		opened(to)
+	}
+
+	fun back() {
+		if (at <= 0) return
+		direction = -1
+		at--
+		opened(nav)
+	}
+
+	fun forward() {
+		if (at >= history.size - 1) return
+		direction = 1
+		at++
+		opened(nav)
+	}
+
+	private fun direction(from: Nav, to: Nav) = when {
+		to.tab != from.tab -> if (to.tab.ordinal > from.tab.ordinal) 1 else -1
+		to.project != null || to.versionsOf != null -> 1
+		else -> -1
+	}
+
+	private fun opened(to: Nav) {
+		if (to.tab == Tab.Play && to.project == null) updateSignInHint()
+		revision++
+	}
+
+	private fun updateSignInHint() {
+		if (!installer.installed()) return
+		val ias = installer.list().any { it.enabled() && (it.id() == "ias" || it.name().lowercase().contains("account switcher")) }
+		signInHint = if (ias) "" else "Для входа в аккаунт Microsoft поставь мод In-Game Account Switcher: вкладка «Каталог», поиск «IAS»"
+	}
+
+	// ---- installing and playing
+
+	fun nextSource() {
+		source = if (source + 1 >= sources.size) -1 else source + 1
+	}
+
+	fun install() {
+		val from = sources.getOrNull(source)
+		run {
+			installer.install(from) { say(it, Aether.Muted) }
+			game.prepare { say(it, Aether.Muted) }
+			say("Версия установлена в ${installer.game()}", Aether.Ok)
+		}
+	}
+
+	fun boost() = run {
+		val added = installer.installPerformance { say(it, Aether.Muted) }
+		say(if (added == 0) "Все моды на производительность уже стоят" else "Добавлено модов на производительность: $added", Aether.Ok)
+	}
+
+	/** What a profile starts with: its own nickname, memory and window, the rest shared. */
+	private fun options(name: String, world: String?) = Game.Options(
+		pref("nick", name, "Player"), pref("memory", name, Installer.defaultMemoryMb().toString()).toLong(),
+		prefs.getProperty("jvmArgs", Installer.DEFAULT_JVM), pref("winW", name, ""), pref("winH", name, ""),
+		pref("fullscreen", name, "false") == "true", flag("priority", true), profileFile(), world,
+	)
+
+	/** Starts one profile's game. Runs on a worker thread. */
+	private fun launch(name: String, ready: Game.Ready, world: String?, keepOutput: Boolean): Process {
+		val own = Installer(ver.mc, ver.loader).apply { profile = name }
+		own.syncClient()
+		val options = options(name, world)
+		var used = options.memoryMb()
+		runs.forEach { (other, process) -> if (process.isAlive) used += pref("memory", other, "2048").toLong() }
+		if (used > Installer.totalMemoryMb() - 2048) say("Играм вместе отдано $used МБ из ${Installer.totalMemoryMb()}: может не хватить памяти", Aether.Bad)
+		val process = Game(ver.mc, ver.loader, Installer.home(), own.game()).start(ready, options, keepOutput)
+		runs[name] = process
+		stopping.remove(name)
+		refresh()
+		process.onExit().thenAccept { done ->
+			refresh()
+			guard(name, done.exitValue())
+		}
+		return process
+	}
+
+	/**
+	 * The guard: a game that ended by itself with an error is started again after a short pause. A game closed
+	 * normally stays closed. Five restarts within 15 minutes and it gives up, so a profile that breaks at start doesn't
+	 * loop for ever.
+	 */
+	private fun guard(name: String, code: Int) {
+		if (stopping.remove(name) || code == 0 || !guarded(name)) return
+		val now = System.currentTimeMillis()
+		val times = restarts.getOrPut(name) { CopyOnWriteArrayList() }
+		times.removeIf { now - it > 15 * 60_000 }
+		if (times.size >= 5) {
+			say("Сторож: «${profileName(name)}» вылетел 5 раз за 15 минут, больше не перезапускаю. Загляни в консоль", Aether.Bad)
+			return
+		}
+		times.add(now)
+		say("Сторож: «${profileName(name)}» вылетел (код $code), перезапуск через 10 секунд", Aether.Bad)
+		Thread({
+			try {
+				Thread.sleep(10_000)
+				if (playing(name)) return@Thread
+				val process = launch(name, game.prepare {}, null, name == profile)
+				if (name == profile) ui { console.attach(process) }
+				say("Сторож перезапустил «${profileName(name)}»", Aether.Ok)
+			} catch (e: Exception) {
+				fail("Сторож не смог перезапустить «${profileName(name)}»", e)
+			}
+		}, "aether-guard").apply { isDaemon = true }.start()
+	}
+
+	/** The launcher's Discord status. While a game runs the launcher steps aside: the client shows where the player is. */
+	fun discordLoop() {
+		Executors.newSingleThreadScheduledExecutor { Thread(it, "aether-discord").apply { isDaemon = true } }.scheduleWithFixedDelay({
+			runCatching {
+				if (!flag("discord", true) || playingCount > 0) discord.show(null)
+				else discord.show(DiscordIpc.Activity("Aether Launcher", "Профиль: ${profileName(profile)}", openedAt, "Aether Client"))
+			}
+		}, 2, 5, TimeUnit.SECONDS)
+	}
+
+	/** Profiles marked to start with the launcher, one after another. */
+	fun autostart() {
+		val marked = profiles().filter { autostarts(it) }
+		if (marked.isEmpty()) return
+		run {
+			val ready = game.prepare { say(it, Aether.Muted) }
+			var started = 0
+			for (name in marked) {
+				if (playing(name)) continue
+				if (started > 0) Thread.sleep(8000)
+				say("Автозапуск: ${profileName(name)}", Aether.Muted)
+				launch(name, ready, null, false)
+				started++
+			}
+			say("Автозапуск: запущено игр $started", Aether.Ok)
+		}
+	}
+
+	fun play(world: String? = null) {
+		val name = profile
+		if (!nick.trim().matches(Regex("[A-Za-z0-9_]{3,16}"))) {
+			say("Ник: от 3 до 16 латинских букв, цифр или знаков _", Aether.Bad)
+			return
+		}
+		if (playing()) {
+			say("Игра этого профиля уже запущена", Aether.Muted)
+			return
+		}
+		setPref("nick", name, nick.trim())
+		storePrefs()
+		val close = flag("closeAfterLaunch")
+		run {
+			val ready = game.prepare { say(it, Aether.Muted) }
+			val process = launch(name, ready, world, !close)
+			say("Игра запускается: ${profileName(name)}", Aether.Ok)
+			if (close) {
+				Thread.sleep(1500)
+				System.exit(0)
+			}
+			ui { console.attach(process) }
+		}
+	}
+
+	/** Starts every profile that isn't running yet, one after another. */
+	fun playAll() {
+		setPref("nick", profile, nick.trim())
+		storePrefs()
+		val all = profiles()
+		val nicks = HashSet<String>()
+		for (name in all) {
+			val nick = pref("nick", name, "Player")
+			if (!nick.matches(Regex("[A-Za-z0-9_]{3,16}")) || !nicks.add(nick.lowercase())) {
+				say("У профиля «${profileName(name)}» ник «$nick» не подходит или повторяется. Выбери профиль и поправь ник", Aether.Bad)
+				return
+			}
+		}
+		run {
+			val ready = game.prepare { say(it, Aether.Muted) }
+			var started = 0
+			for (name in all) {
+				if (playing(name)) continue
+				// one at a time: several games loading together starve each other
+				if (started > 0) Thread.sleep(8000)
+				say("Запускаю: ${profileName(name)}", Aether.Muted)
+				val process = launch(name, ready, null, name == profile)
+				if (name == profile) ui { console.attach(process) }
+				started++
+			}
+			say(if (started == 0) "Все профили уже запущены" else "Запущено игр: $started", Aether.Ok)
+		}
+	}
+
+	fun stopGame() {
+		val process = runs[profile]
+		if (process == null || !process.isAlive) {
+			say("Игра этого профиля не запущена", Aether.Muted)
+			return
+		}
+		stopping.add(profile)
+		process.destroy()
+		say("Закрываю игру: ${profileName(profile)}", Aether.Muted)
+	}
+
+	// ---- profiles
+
+	fun switchProfile(name: String) {
+		if (busy || name == profile) return
+		setPref("nick", profile, nick.trim())
+		select(name)
+		prefs.setProperty("profile", name)
+		storePrefs()
+		nick = pref("nick", name, "Player")
+		catalog.forget()
+		say("Профиль: ${profileName(name)}. Моды, паки и параметры на вкладках теперь его", Aether.Muted)
+		refresh()
+	}
+
+	fun newProfile(light: Boolean) {
+		val have = Installer.profiles()
+		val base = if (light) "Твинк " else "Профиль "
+		var n = 1
+		while ("$base$n" in have) n++
+		val name = "$base$n"
+		val number = have.size + 2
+		val baseNick = nick.trim().take(13)
+		run {
+			installer.createProfile(name, light) { say(it, Aether.Muted) }
+			setPref("nick", name, "${baseNick}_$number")
+			if (light) {
+				setPref("memory", name, "1536")
+				setPref("winW", name, "854")
+				setPref("winH", name, "480")
+			}
+			setPref("fullscreen", name, "false")
+			storePrefs()
+			say("Создан профиль «$name»" + (if (light) ": только клиент и моды на скорость, мало памяти, окно 854×480" else ": копия модов и настроек") + ". Выбери его и проверь ник", Aether.Ok)
+		}
+	}
+
+	fun renameProfile(newName: String) {
+		val from = profile
+		val to = newName.trim()
+		if (from.isEmpty()) {
+			say("Основной профиль переименовать нельзя", Aether.Muted)
+			return
+		}
+		if (to.isEmpty() || to.contains(Regex("[\\\\/:*?\"<>|]")) || to == "Основной" || to in Installer.profiles()) {
+			say("Имя пустое, занято или с символами, которых не бывает в именах папок", Aether.Bad)
+			return
+		}
+		if (playing()) {
+			say("Сначала закрой игру этого профиля", Aether.Bad)
+			return
+		}
+		try {
+			Installer.renameProfile(from, to)
+		} catch (e: Exception) {
+			fail("Не удалось переименовать профиль", e)
+			return
+		}
+		// its own settings follow it
+		for (k in prefs.stringPropertyNames().toList()) {
+			if (!k.endsWith("@$from")) continue
+			prefs.setProperty(k.removeSuffix(from) + to, prefs.getProperty(k))
+			prefs.remove(k)
+		}
+		select(to)
+		prefs.setProperty("profile", to)
+		storePrefs()
+		say("Профиль «$from» теперь называется «$to»", Aether.Ok)
+		refresh()
+	}
+
+	/** The profile's own launcher settings that travel with it in a profile file. */
+	private val travel = listOf("memory", "winW", "winH", "fullscreen")
+
+	fun exportProfile() {
+		val name = profileName(profile)
+		val dialog = FileDialog(window, "Сохранить профиль в файл", FileDialog.SAVE)
+		dialog.file = name + ProfileFile.SUFFIX
+		dialog.isVisible = true
+		val file = dialog.file ?: return
+		val target = Path.of(dialog.directory, if (file.endsWith(".zip")) file else file + ProfileFile.SUFFIX)
+		val settings = travel.associateWith { pref(it, profile, "") }
+		run {
+			ProfileFile.export(installer, name, settings, target) { say(it, Aether.Muted) }
+			say("Профиль «$name» сохранён в $target (${Files.size(target) shr 20} МБ). Миры в файл не входят", Aether.Ok)
+		}
+	}
+
+	fun importProfile() {
+		val dialog = FileDialog(window, "Файл профиля Aether", FileDialog.LOAD)
+		dialog.file = "*.zip"
+		dialog.isVisible = true
+		val file = dialog.file ?: return
+		val from = Path.of(dialog.directory, file)
+		val baseNick = nick.trim().take(13)
+		run {
+			val got = ProfileFile.importFrom(from, Installer.profiles()) { say(it, Aether.Muted) }
+			got.settings().forEach { (k, v) -> if (k in travel && v.isNotEmpty()) setPref(k, got.name(), v) }
+			setPref("nick", got.name(), "${baseNick}_${Installer.profiles().size + 1}")
+			storePrefs()
+			val foreign = got.unknown() + got.refused()
+			if (foreign == 0) say("Профиль «${got.name()}» добавлен из файла. Выбери его и проверь ник", Aether.Ok)
+			else say("Профиль «${got.name()}» добавлен. Не с Modrinth: $foreign" + if (got.unknown() > 0) ", выключены на вкладке «Моды»" else ", не скачаны", Aether.Bad)
+		}
+	}
+
+	fun removeProfile() {
+		val name = profile
+		if (name.isEmpty()) {
+			say("Основной профиль убрать нельзя", Aether.Muted)
+			return
+		}
+		if (playing()) {
+			say("Сначала закрой игру этого профиля", Aether.Bad)
+			return
+		}
+		switchProfile("")
+		run {
+			Installer.removeProfile(name)
+			say("Профиль «$name» убран. Его папка лежит в AetherLauncher\\instances-removed", Aether.Ok)
+		}
+	}
+
+	/** One recording per request: the switch in the settings turns itself off once it has been used. */
+	private fun profileFile(): Path? {
+		if (!flag("profileNext")) return null
+		prefs.setProperty("profileNext", "false")
+		storePrefs()
+		return try {
+			val dir = Installer.home().resolve("profiles")
+			Files.createDirectories(dir)
+			val file = dir.resolve("profile-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm")) + ".jfr")
+			say("Идёт запись профиля. Поиграй 5–10 минут и закрой игру как обычно", Aether.Ok)
+			lastProfile = file
+			file
+		} catch (e: Exception) {
+			fail("Не удалось подготовить запись профиля", e)
+			null
+		}
+	}
+
+	/** Puts a shortcut to the launcher on the desktop. */
+	fun shortcut() {
+		try {
+			val exe = Path.of(LauncherState::class.java.protectionDomain.codeSource.location.toURI()).parent.parent.resolve("Aether Launcher.exe")
+			if (!Files.isRegularFile(exe)) {
+				say("Ярлык делается из установленного лаунчера (Aether Launcher.exe), а этот запущен иначе", Aether.Bad)
+				return
+			}
+			val script = "\$s = (New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop') + '\\Aether Launcher.lnk'); " +
+				"\$s.TargetPath = '${exe.toString().replace("'", "''")}'; \$s.WorkingDirectory = '${exe.parent.toString().replace("'", "''")}'; \$s.Save()"
+			val process = ProcessBuilder("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script).redirectErrorStream(true).start()
+			load {
+				val ok = process.waitFor() == 0
+				say(if (ok) "Ярлык «Aether Launcher» лежит на рабочем столе" else "Не удалось создать ярлык", if (ok) Aether.Ok else Aether.Bad)
+			}
+		} catch (e: Exception) {
+			fail("Не удалось создать ярлык", e)
+		}
+	}
+
+	// ---- when the game ends: did it end well
+
+	fun ended(code: Int, startedAt: Long, output: String) {
+		var crash: Path? = null
+		try {
+			for (dir in listOf(installer.game().resolve("crash-reports"), installer.game())) {
+				if (!Files.isDirectory(dir)) continue
+				Files.list(dir).use { files ->
+					for (f in files.toList()) {
+						val n = f.fileName.toString()
+						if (!(n.startsWith("crash-") || n.startsWith("hs_err_pid")) || !Files.isRegularFile(f)) continue
+						val t = Files.getLastModifiedTime(f).toMillis()
+						if (t >= startedAt && (crash == null || t > Files.getLastModifiedTime(crash).toMillis())) crash = f
+					}
+				}
+			}
+		} catch (e: Exception) {
+			record(e)
+		}
+		lastProfile?.let { recorded ->
+			if (!Files.isRegularFile(recorded)) return@let
+			console.note("Профиль записан: $recorded")
+			lastProfile = null
+			if (code == 0 && crash == null) {
+				say("Профиль записан в папку profiles", Aether.Ok)
+				return
+			}
+		}
+		if (code == 0 && crash == null) {
+			say("Игра закрыта", Aether.Muted)
+			return
+		}
+		console.problem = analyze(output, crash, installer.game().resolve("logs").resolve("latest.log"), code)
+		go(Nav(Tab.Console))
+	}
+
+	/** Turns a log and a crash report into a readable cause. Known causes first, then the general case. */
+	fun analyze(log: String, crash: Path?, logFile: Path, code: Int): Problem {
+		val report = crash?.let { runCatching { Files.readString(it) }.getOrNull() } ?: ""
+		val all = "$log\n$report"
+		val mods = installer.list()
+		var suspect: Installer.Mod? = null
+		val named = Regex("Mixin apply for mod (\\S+) failed|from mod (\\S+?)[ ,)\\]]|provided by '(\\S+?)'")
+		for (m in named.findAll(all)) {
+			val id = m.groupValues.drop(1).first { it.isNotEmpty() }
+			suspect = mods.firstOrNull { it.id() == id && !it.isAether() }
+			if (suspect != null) break
+		}
+		// nothing named: the mod that was added or changed last is the usual culprit
+		val newest = runCatching {
+			mods.filter { !it.isAether() && it.enabled() }.maxByOrNull { Files.getLastModifiedTime(it.file()).toMillis() }
+				?.takeIf { Files.getLastModifiedTime(it.file()).toMillis() >= System.currentTimeMillis() - 24 * 3600_000L }
+		}.getOrNull()
+		val recent = newest?.let { " Последним менялся мод «${it.name()}»." } ?: ""
+		val blame = suspect?.let { " Похоже, виноват мод «${it.name()}»." } ?: recent
+		val file = crash ?: logFile
+
+		if (listOf("Incompatible mods found", "Mod resolution failed", "Incompatible mod set").any { it in all }) {
+			val tail = log.substring(maxOf(0, log.lastIndexOf("ncompatible mod")))
+			val lines = Regex("(?m)^\\s+- (.+)$").findAll(tail).take(3).joinToString("  ") { it.groupValues[1].trim() }
+			return Problem("Моды не подходят друг к другу или к версии игры", lines.ifEmpty { "Подробности в консоли." } + " Нажми «Зависимости» на вкладке «Моды» или выключи лишний мод.", suspect, file)
+		}
+		if ("OutOfMemoryError" in all) return Problem("Игре не хватило памяти", "Добавь памяти на вкладке «Параметры» и запусти снова.", suspect, file)
+		if (crash != null) {
+			val what = Regex("(?m)^Description: (.+)$").find(report)?.groupValues?.get(1)?.trim() ?: "ошибка в Java"
+			val why = Regex("(?m)^([\\w.$]+(?:Exception|Error)[^\\r\\n]*)$").find(report)?.groupValues?.get(1)?.trim() ?: ""
+			return Problem("Игра вылетела: $what", why + blame, suspect ?: newest, file)
+		}
+		val error = log.lastIndexOf("/ERROR]")
+		if (error >= 0) {
+			val end = log.indexOf('\n', error).let { if (it < 0) log.length else it }
+			return Problem("Игра завершилась с ошибкой", log.substring(error + 8, end).trim() + blame, suspect ?: newest, file)
+		}
+		return Problem("Игра закрылась с кодом $code", "Ошибки в выводе нет: игру закрыли принудительно или её остановила сама Java.$recent", newest, file)
+	}
+
+	fun open(dir: Path) {
+		try {
+			Desktop.getDesktop().open(dir.toFile())
+		} catch (e: Exception) {
+			say("Не удалось открыть папку", Aether.Bad)
+		}
+	}
+
+	fun browse(url: String) {
+		try {
+			Desktop.getDesktop().browse(URI.create(url))
+		} catch (e: Exception) {
+			say("Открой в браузере: $url", Aether.Muted)
+		}
+	}
+
+	/** Installs a mod, resource pack or shader from Modrinth. */
+	fun fetchProject(id: String, name: String, kind: String, done: () -> Unit = {}) = run {
+		val ok = when (kind) {
+			"mod" -> installer.installMod(id) { say(it, Aether.Muted) }
+			"shader" -> installer.installShader(id) { say(it, Aether.Muted) }
+			else -> installer.installPack(id) { say(it, Aether.Muted) }
+		}
+		val next = when (kind) {
+			"mod" -> ""
+			"shader" -> ". Включается в игре: Настройки → Графика → Шейдеры"
+			else -> ". Включи его на вкладке «Ресурспаки»"
+		}
+		say(if (ok) "Установлен: $name$next" else "У «$name» нет сборки для ${ver.mc}", if (ok) Aether.Ok else Aether.Bad)
+		catalog.forget()
+		if (ok) ui(done)
+	}
+
+	companion object {
+		/** One line in launcher.log. */
+		fun note(text: String) = write("${LocalDateTime.now().withNano(0)} $text")
+
+		fun record(e: Throwable) {
+			val text = StringWriter().also { e.printStackTrace(PrintWriter(it)) }
+			write("${LocalDateTime.now().withNano(0)} $text")
+		}
+
+		private fun write(line: String) {
+			runCatching {
+				Files.createDirectories(Installer.home())
+				Files.writeString(Installer.home().resolve("launcher.log"), line + System.lineSeparator(), StandardOpenOption.CREATE, StandardOpenOption.APPEND)
+			}
+		}
+	}
+}

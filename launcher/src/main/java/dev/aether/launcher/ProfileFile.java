@@ -26,7 +26,7 @@ import java.util.zip.ZipOutputStream;
  * in as links, the rest as files), the settings, resource and shader packs, and the server list. Worlds stay out: they
  * are large, and they are the player's own. The client itself is never packed: the launcher puts its own copy in.
  */
-final class ProfileFile {
+public final class ProfileFile {
 	static final String SUFFIX = ".aether-profile.zip";
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final String[] DIRS = {"config", "resourcepacks", "shaderpacks"};
@@ -34,7 +34,7 @@ final class ProfileFile {
 
 	/** What came out of a file: the new profile's name and the settings it carried. */
 	/** unknown: jars inside the file that Modrinth does not know, left switched off; refused: links that did not point to Modrinth. */
-	record Imported(String name, Map<String, String> settings, int unknown, int refused) {
+	public record Imported(String name, Map<String, String> settings, int unknown, int refused) {
 	}
 
 	private ProfileFile() {

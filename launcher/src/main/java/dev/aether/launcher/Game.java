@@ -29,10 +29,10 @@ import java.util.function.Consumer;
  * assets) from Mojang and Fabric from its own servers, builds the command line the way the version files describe,
  * and starts Java. The game starts not signed in; signing in to Microsoft happens in the game (In-Game Account Switcher).
  */
-final class Game {
+public final class Game {
 	/** How the player wants the game started. */
 	/** profile: where to write a performance recording of this session, or null. */
-	record Options(String nick, long memoryMb, String jvmArgs, String width, String height, boolean fullscreen, boolean priority, Path profile, String world) {
+	public record Options(String nick, long memoryMb, String jvmArgs, String width, String height, boolean fullscreen, boolean priority, Path profile, String world) {
 	}
 
 	private static final String MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
@@ -132,7 +132,7 @@ final class Game {
 	// ---- prepare
 
 	/** Everything needed to start: verified to be on disk. */
-	record Ready(JsonObject vanilla, JsonObject fabric, List<Path> classpath, Path natives, String assetIndex) {
+	public record Ready(JsonObject vanilla, JsonObject fabric, List<Path> classpath, Path natives, String assetIndex) {
 	}
 
 	Ready prepare(Consumer<String> progress) throws Exception {

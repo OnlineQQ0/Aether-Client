@@ -1,21 +1,24 @@
 plugins {
 	id 'java'
+	id 'org.jetbrains.kotlin.jvm' version '2.4.21'
+	id 'org.jetbrains.kotlin.plugin.compose' version '2.4.21'
+	id 'org.jetbrains.compose' version '1.12.2'
 }
 
 group = 'dev.aether'
 version = '1.0.0'
 
-java {
-	toolchain {
-		languageVersion = JavaLanguageVersion.of(21)
-	}
+kotlin {
+	jvmToolchain(21)
 }
 
 repositories {
 	mavenCentral()
+	google()
 }
 
 dependencies {
+	implementation compose.desktop.windows_x64
 	implementation 'com.google.code.gson:gson:2.11.0'
 	implementation 'org.commonmark:commonmark:0.24.0'          // mod descriptions are Markdown
 	implementation 'com.twelvemonkeys.imageio:imageio-webp:3.12.0' // Modrinth serves icons and screenshots as WebP

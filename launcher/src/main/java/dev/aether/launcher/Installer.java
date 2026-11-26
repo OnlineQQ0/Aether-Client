@@ -28,15 +28,15 @@ import java.util.zip.ZipFile;
  * Looks after the game folder in the launcher's own folder (AetherLauncher/versions/&lt;version&gt;): the client jar,
  * mods, resource packs. Starting the game is Game's job.
  */
-final class Installer {
-	record Mod(Path file, String id, String name, String description, boolean enabled) {
+public final class Installer {
+	public record Mod(Path file, String id, String name, String description, boolean enabled) {
 		boolean isAether() {
 			return "aether".equals(id);
 		}
 	}
 
 	/** A resource pack: a file in the packs folder, or the one built into the client (file == null). */
-	record Pack(String id, String name, Path file, boolean enabled) {
+	public record Pack(String id, String name, Path file, boolean enabled) {
 	}
 
 	static final String BUILTIN_PACK = "aether:aether_pvp";
@@ -82,7 +82,7 @@ final class Installer {
 	String profile = "";
 
 	/** A world in the saves folder. */
-	record World(String folder, long changed, long megabytes) {
+	public record World(String folder, long changed, long megabytes) {
 	}
 
 	/** The game folder, in the launcher's own folder. */

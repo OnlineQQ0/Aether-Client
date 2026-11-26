@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  * spends its frames in, which exact methods are hot, how long the garbage collector stopped the game, and who
  * creates the garbage. Run with "--analyze file.jfr".
  */
-final class Profile {
+public final class Profile {
 	private static final Pattern MIXIN = Pattern.compile("^(?:handler|wrapOperation|modify\\w*|redirect|wrapWithCondition|localvar|constant|args|inject\\w*)\\$[a-z0-9]+\\$([a-z0-9_\\-]+)\\$");
 
 	private Profile() {

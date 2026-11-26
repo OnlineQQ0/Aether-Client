@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 /** Prism Launcher does the sign-in and the actual game start; we only manage our instance inside it. */
-final class Prism {
+public final class Prism {
 	private Prism() {
 	}
 

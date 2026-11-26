@@ -27,17 +27,17 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /** Modrinth: the catalog, project pages, installs with required dependencies, updates, and specific versions. */
-final class Modrinth {
+public final class Modrinth {
 	/** A line of the catalog. */
-	record Hit(String id, String slug, String title, String description, String author, String icon, long downloads) {
+	public record Hit(String id, String slug, String title, String description, String author, String icon, long downloads) {
 	}
 
 	/** A project page. kind is "mod" or "resourcepack". */
-	record Project(String id, String slug, String kind, String title, String description, String body, String icon, long downloads, long followers, List<String> gallery) {
+	public record Project(String id, String slug, String kind, String title, String description, String body, String icon, long downloads, long followers, List<String> gallery) {
 	}
 
 	/** One published build. */
-	record Version(String project, String number, String date, String filename, String url, String sha512, String sha1, List<String> requires, String type) {
+	public record Version(String project, String number, String date, String filename, String url, String sha512, String sha1, List<String> requires, String type) {
 		boolean stable() {
 			return "release".equals(type);
 		}
