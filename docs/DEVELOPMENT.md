@@ -1,0 +1,154 @@
+# Developing Aether Client
+
+This repository holds two programs: a client-side mod for Fabric 1.21.11, and a launcher that installs the game, the mods and the client itself.
+
+| | Where | Built with | Output |
+|---|---|---|---|
+| Mod | repository root | Fabric Loom, Mojang mappings, Java 21, MixinExtras | `build/libs/aether-client-2.4.0.jar` |
+| Launcher | `launcher/` | Java Swing, its own launch engine | `launcher/dist/Aether Launcher/Aether Launcher.exe` (2.12.0) |
+
+The mod jar is bundled inside the launcher jar as `/client/aether-client-1.21.11.jar`, so the launcher installs it on its own. The launcher keeps everything in `~/AetherLauncher`: the game in `versions/1.21.11`, extra profiles in `instances/<name>`, settings in `launcher.properties`. Signing in to Microsoft happens in the game through In-Game Account Switcher; the launcher never stores passwords or tokens.
+
+## Building
+
+```bash
+./gradlew build -q              # the mod
+./gradlew -p launcher jar -q    # the launcher
+```
+
+The launcher app is packaged with jpackage from JDK 21 (run from `launcher/`):
+
+```bash
+jpackage --type app-image --name "Aether Launcher" --input build/libs --main-jar aether-launcher.jar \
+  --main-class dev.aether.launcher.Launcher --icon icon.ico --dest dist --runtime-image build/runtime \
+  --java-options "-Dfile.encoding=UTF-8" --app-version X.Y.Z
+```
+
+To update an app that's already packaged, replacing `app/aether-launcher.jar` is enough; the exe and shortcuts keep working. Files in `dist` are locked while the launcher or a game started from there is running.
+
+`launcher/build/runtime` is a trimmed Java runtime made from JDK 21 (currently 21.0.10):
+
+```bash
+jlink --module-path <jdk>/jmods --add-modules ALL-MODULE-PATH --strip-debug --no-header-files --no-man-pages --output build/runtime
+```
+
+### Installer
+
+`python launcher/installer/build_installer.py X.Y.Z` builds `launcher/dist/AetherLauncherSetup-X.Y.Z.exe`: the app archive plus `install.ps1` and `uninstall.ps1`, wrapped with IExpress, which ships with Windows. It installs for the current user into `%LOCALAPPDATA%\Programs\Aether Launcher` with shortcuts and an entry in Installed apps, and never touches the game folder. IExpress can't handle paths with spaces, so the build happens in `~/.aether-installer-build`. With `AETHER_SETUP_TEST=<folder>` set, the installer installs there instead, without shortcuts or registry entries. The file isn't signed, so SmartScreen shows a warning.
+
+### Launcher flags
+
+| Flag | What it does |
+|---|---|
+| `--run <nick>` | starts the game without the launcher window; prints `pid N`, then `GAME IS UP` |
+| `-Daether.profile=<name>` | the profile for `--run` |
+| `--prepare` | only downloads libraries and assets |
+| `--analyze file.jfr` | summarizes a Java Flight Recorder file |
+| `--shot file [tab or project id]` | renders the window to an image and exits |
+| `--new-profile <name> [light]` | creates a profile |
+| `--export`, `--import` | a profile to a file and back |
+
+## How the mod is put together
+
+The code lives in `src/main/java/dev/aether`: `module/` (the module base and `ModuleManager`), `modules/` (the features), `mixin/`, `ui/` (menus, screens, drawing), `util/` and `config/`. A module is registered in `ModuleManager`, its mixins go into `aether.mixins.json`, and its texts into `assets/aether/lang/ru_ru.json`.
+
+In 1.21.11 `ResourceLocation` is called `Identifier`, and a `Style` font is set with `FontDescription.Resource`. Loom puts the game's sources in `.gradle/loom-cache/minecraftMaven/.../*-sources.jar`.
+
+### Features
+
+| Feature | How it works | Files |
+|---|---|---|
+| Armor recolor | vanilla armor is recolored to match the pack while textures load | `util/ArmorRecolor`, `mixin/TextureContentsMixin` |
+| Motion blur | a single post effect; the share of the old frame is worked out every frame from its duration, so the trail doesn't depend on FPS. The game creates the parameter buffer read-only, so it's swapped for our own through `PostPassAccessor` | `modules/MotionBlur`, `post_effect/motion_blur.json`, `shaders/post/motion_blur.fsh` |
+| Clean screen | effect icons, our own particles, and optionally hiding blindness and darkness | `modules/CleanScreen` |
+| Effect timers, TPS, ping | `ItemHud` HUD elements. TPS is counted from time packets; "server not responding" shows after three of them and a pause longer than 2.5 s, and resets when a proxy moves you between servers. The ping graph is 12 bars drawn as rectangles, because the HUD font has no block characters | `modules/ItemHud`, `util/ServerLag` |
+| Fog and sky | custom fog; a sky with the Milky Way, nebulae, an aurora and clouds | `modules/CustomFog`, `modules/CustomSky`, `util/SkyDome` |
+| Loot highlight and item physics | size and a beam on dropped items; items settle softly over 7 ticks (the landing moment is kept in `LANDINGS`) | `modules/LootHighlight`, `modules/ItemPhysics`, `mixin/ItemEntityRendererMixin` |
+| Enchantment and effect icons | an icon in front of the tooltip line; effect icons come from the `gui` atlas, so they follow the resource pack | `modules/EnchantIcons`, `font/ench.json` |
+| Held item view | offset, size, swing speed (only on your own screen), a lower shield, no bobbing | `modules/ViewModel`, `mixin/ItemInHandRendererMixin` |
+| Cape | our cape is only visible to the player wearing it, and elytra use the same picture. The flexible cape is drawn as 16 strips instead of `CapeLayer.submit`, and the wave follows `ageInTicks` | `modules/Cosmetics`, `util/FlexCape`, `mixin/CapeLayerMixin` |
+| Discord status | no library: the `discord-ipc-N` named pipe, a handshake and `SET_ACTIVITY`. The module ticks on its own through `ClientTickEvents`, because client modules only tick inside a world | `modules/DiscordStatus`, `DiscordIpc` |
+| Packet log | the Packets page in the menu: the last 4000 packets plus a separate list of 600 commands and chat messages, with filters, search and export to `logs/aether-packets-<time>.txt`. Only commands and chat messages can be sent from it | `util/PacketLog`, `mixin/ConnectionMixin` |
+| Auto Input | timed clicks and held keys, switched off for listed nicks | `modules/AutoInput` |
+| Protection | see Security | `modules/Protection`, `util/ClientGuard` |
+
+Settings live in `config/aether/`; per-server profiles are in `ConfigManager.serverConfigs`.
+
+### Main menu and loading screens
+
+`ui/AetherTitleScreen` replaces the main menu; next to the buttons there's a Quick Join panel with server shortcuts that narrows when space runs out.
+
+The loading screens are drawn in `ui/LoadingArt`:
+
+- startup and resource reloads (`LoadingOverlayMixin`): a night sky made of plain shapes, the logo and a progress line. At that point the mod's resources aren't loaded yet, so the logo is registered as its own texture, `LoadingArt.LogoTexture`, and read straight from the jar, and no fonts are used on that screen. `branding/make_loading_logo.py` draws the logo picture;
+- joining a world (`LevelLoadingScreenMixin`): a caption and the same line instead of the chunk map;
+- connecting to a server (`ConnectScreenMixin`): a caption and a gliding segment.
+
+### Built-in resource pack
+
+`aether:aether_pvp` (`src/main/resources/resourcepacks/aether_pvp`, format 75), the "Obsidian" style: 16×16 icons for swords, pearls, apples, totems, potions and armor; 40 3D models for items and tools; 40 18×18 effect icons. The netherite "Eclipse" sword is flat, and its in-hand position is set in the model's `display`.
+
+### Item editor
+
+Opens with I. Sections on the left, the section's content in the middle, the item with a live tooltip on the right.
+
+- Edits go to a copy of the item, `work`, with the original kept in `original`; every change goes through `edit(...)` and onto the undo stack.
+- Input fields are made with `box(id, value, ..., setter)` and show the item's value while unfocused, so undo updates every field by itself.
+- Sections are listed in `Section`; a new one needs a method, a branch in `drawSection` and an `aether.ui.ed.section_<name>` key.
+- In creative mode the item is applied with a creative inventory packet; in survival the editor shows the data and copies a `/give` command.
+- `util/ColorText` parses colored text (`&c`, `&l`, `&#rrggbb`, gradients); the collection is kept in `config/aether/items.json` as `/give` commands.
+
+## The launcher
+
+The code is in `launcher/src/main/java/dev/aether/launcher`:
+
+| Class | Responsible for |
+|---|---|
+| `Launcher` | the window, tabs, navigation, animations |
+| `Game` | preparing libraries and launching the game |
+| `Installer` | installing and updating mods, with a backup in `aether-backup/<date>` |
+| `Modrinth` | the catalog and mod versions |
+| `ProfileFile` | a profile to a file and back |
+| `Profile` | analyzing JFR recordings |
+| `Prism` | reading mod lists from Prism Launcher |
+| `Ui` | buttons, toggles and other controls |
+
+A profile is a separate game folder with its own mods and settings; libraries and assets are shared. Per-profile settings are written to `launcher.properties` with an `@<name>` suffix. The launcher watches for a crashed game and restarts it (up to 5 times in 15 minutes), can start profiles one after another, and keeps itself to a single instance through port 45781 on localhost.
+
+The Worlds page enters a world with `-Daether.world=<folder>`: the client opens it from the main menu itself. The standard `--quickPlaySingleplayer` opened the world too early, and XaeroLib crashed the integrated server.
+
+Window animations are time-based, not frame-based: a page change takes 300 ms (the old page fades in the first third, the new one fades in and slides 14 pixels), the tab highlight slides over 280 ms, and the window fades in over 320 ms at startup. Every curve in `Launcher.Ease` is clamped to 0…1, because window opacity outside that range throws an exception.
+
+The window is painted to an image and clipped with an anti-aliased mask (`Root.paintComponent`); otherwise white dots are left in the corners.
+
+## Security
+
+**minecraft2shell.** A TrueType font with hinting instructions in a server resource pack causes an out-of-bounds write in FreeType. 1.21.11 ships FreeType 2.13.2; Mojang's fixed build (`lwjgl-freetype 3.4.3-mojang-2.15.0`) only appears in the 26.3 metadata. While preparing the game, the launcher swaps the FreeType native jar for the fixed one (`Game.prepare`, the `SAFE_FREETYPE_*` constants). If the game wasn't started by the launcher and FreeType is older than 2.15, the mod loads fonts without hinting.
+
+**The Protection module** is on by default, and each part can be switched off separately:
+
+- sign and anvil text is prepared for the server with the vanilla language, so the server can't tell which mods you have from translation keys and key names (MC-265322);
+- a server resource pack hosted on this computer or the home network isn't downloaded unless the server itself is local;
+- particles, explosions and boss bars in packets are capped at sane limits;
+- on a packet flood (25,000 per second three seconds in a row, 120,000 in one second, or 8,300 per second while memory is tight) the client disconnects before it runs out of memory.
+
+**Profile import** only accepts links to `cdn.modrinth.com`, and checks jar files from the archive against Modrinth by sha1; unknown ones are installed disabled.
+
+## Performance
+
+`-Daether.bench=<seconds>` runs ZakoOpt's "Comparison" scene and writes `AETHER BENCH avg=… low5=…` to the log; without ZakoOpt the camera spins in the world from `-Daether.world`. Runs vary by about 15%, so comparisons use several runs in A, B, B, A order.
+
+The multithreading mods C2ME and ScalableLux made no difference on this scene (271 FPS without them, 251 and 293 with them). VulkanMod doesn't work with ZakoOpt and ImmediatelyFast.
+
+## Debugging in the dev client
+
+`./gradlew runClient` starts the client with the game in `run/`. For automated checks, a temporary class with a `tick(Minecraft)` method called from `AetherClient` when a flag file exists in `run/` works well: it sends commands, takes frames with `Screenshot.grab` and closes the game. Launch arguments (`--quickPlaySingleplayer <world>`, window size) go into a `loom { runs { client { programArgs ... } } }` block in `build.gradle`. To keep the game from pausing without focus, set `pauseOnLostFocus:false` in `run/options.txt`; an unfocused window draws about 10 frames a second.
+
+Animations are checked frame by frame: time is faked (`Util.timeSource` in the client, our own `nanoTime` in the launcher) and frames are captured at exact moments. Anything driven by `System.currentTimeMillis()` (the menu background, the globe, toasts, some effects) keeps moving on its own meanwhile. Launcher button highlights are smoothed per timer tick, not by time.
+
+## Known limitations
+
+- Enchantments the server writes as plain tooltip text don't get icons.
+- Unknown enchantments get a generic "sparkle" icon.
+- The anvil sends the server plain text, so a colored name only shows on servers that turn `&` codes into colors themselves.
+- An item pasted from `/give` and written back may differ in how its name is stored internally.
