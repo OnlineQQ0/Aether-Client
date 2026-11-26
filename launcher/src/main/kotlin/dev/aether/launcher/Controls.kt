@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -229,13 +230,17 @@ fun remoteEntry(url: String?, width: Int, height: Int): Pair<Images.Entry, Image
 	return entry to bitmap
 }
 
-/** One line of a list: an optional icon, a name, a line of description and one control at the right. */
+/**
+ * One line of a list: an optional icon, a name, a description and one control at the right. The description is cut to
+ * one line unless [wrap], when the row grows to show all of it.
+ */
 @Composable
 fun ListRow(
 	title: String,
 	sub: String = "",
 	icon: String? = null,
 	active: Boolean = true,
+	wrap: Boolean = false,
 	onClick: (() -> Unit)? = null,
 	control: @Composable () -> Unit = {},
 ) {
@@ -244,12 +249,12 @@ fun ListRow(
 	val over = hovered && onClick != null
 	val shape = RoundedCornerShape(7.dp)
 	Row(
-		Modifier.fillMaxWidth().height(52.dp).clip(shape)
+		Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape)
 			.background(if (over) Color(0x1C, 0x20, 0x30, 210) else Aether.Bg.copy(alpha = 150 / 255f), shape)
 			.border(1.dp, Color.White.copy(alpha = if (over) 40 / 255f else 14 / 255f), shape)
 			.hoverable(source)
 			.then(if (onClick != null) Modifier.clickable(source, indication = null, onClick = onClick).pointerHoverIcon(PointerIcon.Hand) else Modifier)
-			.padding(start = if (icon != null) 10.dp else 16.dp, end = 14.dp),
+			.padding(start = if (icon != null) 10.dp else 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
 		verticalAlignment = Alignment.CenterVertically,
 	) {
 		if (icon != null) {
@@ -258,7 +263,10 @@ fun ListRow(
 		}
 		Column(Modifier.weight(1f)) {
 			Label(title, Aether.bold(color = if (active) Aether.Text else Aether.Dim))
-			if (sub.isNotEmpty()) Label(sub, Aether.body(11.5.sp, if (active) Aether.Muted else Aether.Dim))
+			if (sub.isNotEmpty()) {
+				val style = Aether.body(11.5.sp, if (active) Aether.Muted else Aether.Dim)
+				if (wrap) BasicText(sub, style = style.copy(lineHeight = 16.sp)) else Label(sub, style)
+			}
 		}
 		Spacer(Modifier.width(14.dp))
 		Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { control() }

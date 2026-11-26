@@ -5,7 +5,7 @@ This repository holds two programs: a client-side mod for Fabric 1.21.11, and a 
 | | Where | Built with | Output |
 |---|---|---|---|
 | Mod | repository root | Fabric Loom, Mojang mappings, Java 21, MixinExtras | `build/libs/aether-client-2.4.0.jar` |
-| Launcher | `launcher/` | Java Swing, its own launch engine | `launcher/dist/Aether Launcher/Aether Launcher.exe` (2.12.0) |
+| Launcher | `launcher/` | Kotlin, Compose Multiplatform (the interface), Java (launching the game, mods, Modrinth) | `launcher/dist/Aether Launcher/Aether Launcher.exe` (2.12.0) |
 
 The mod jar is bundled inside the launcher jar as `/client/aether-client-1.21.11.jar`, so the launcher installs it on its own. The launcher keeps everything in `~/AetherLauncher`: the game in `versions/1.21.11`, extra profiles in `instances/<name>`, settings in `launcher.properties`. Signing in to Microsoft happens in the game through In-Game Account Switcher; the launcher never stores passwords or tokens.
 
@@ -102,26 +102,28 @@ Opens with I. Sections on the left, the section's content in the middle, the ite
 
 ## The launcher
 
-The code is in `launcher/src/main/java/dev/aether/launcher`:
+The interface is written in Kotlin and Compose Multiplatform (drawn with Skia on the GPU), while the launch logic is still Java. The code is in `launcher/src/main`:
 
-| Class | Responsible for |
+| File | Responsible for |
 |---|---|
-| `Launcher` | the window, tabs, navigation, animations |
-| `Game` | preparing libraries and launching the game |
-| `Installer` | installing and updating mods, with a backup in `aether-backup/<date>` |
-| `Modrinth` | the catalog and mod versions |
-| `ProfileFile` | a profile to a file and back |
-| `Profile` | analyzing JFR recordings |
-| `Prism` | reading mod lists from Prism Launcher |
-| `Ui` | buttons, toggles and other controls |
+| `kotlin/.../Launcher.kt` | entry point, service flags, single instance (port 45781 on localhost), the window |
+| `kotlin/.../LauncherState.kt` | everything except drawing: settings, running games, the watchdog, profiles, Discord status, crash reports |
+| `kotlin/.../ConsoleState.kt` | game output and launcher messages; the Modrinth catalog state |
+| `kotlin/.../Shell.kt` | the window: background, sidebar, tabs, page transitions, splash |
+| `kotlin/.../Controls.kt`, `Theme.kt` | buttons, toggle, field, list row, menu; colors, fonts, easing curves |
+| `kotlin/.../*Page.kt`, `Pages.kt` | the pages; project descriptions from Markdown are drawn node by node with commonmark |
+| `java/.../Game.java` | preparing libraries and launching the game |
+| `java/.../Installer.java` | installing and updating mods, with a backup in `aether-backup/<date>` |
+| `java/.../Modrinth.java`, `Images.java` | the catalog, mod versions, cached images from the web |
+| `java/.../ProfileFile.java`, `Profile.java`, `Prism.java` | profile files, JFR analysis, reading Prism Launcher lists |
 
-A profile is a separate game folder with its own mods and settings; libraries and assets are shared. Profiles show as chips above the buttons: the chosen one is highlighted, a running one has a green dot, and the main button of a running profile turns into Stop. Rare profile actions live in the `Ui.Menu` menu, which is drawn in the popup layer and closes on a second press of its button, a click elsewhere or Esc. Per-profile settings are written to `launcher.properties` with an `@<name>` suffix. The launcher watches for a crashed game and restarts it (up to 5 times in 15 minutes), can start profiles one after another, and keeps itself to a single instance through port 45781 on localhost.
+`LauncherState` keeps its state in Compose snapshots (`mutableStateOf`); background work runs on a separate thread and hands its result back to the UI thread. `revision` goes up whenever something on disk or in the running games may have changed, and pages reread their lists. The mod list is read in the background (`produceState`); reading dozens of jars used to hold up the page change.
+
+A profile is a separate game folder with its own mods and settings; libraries and assets are shared. Profiles show as chips above the buttons: the chosen one is highlighted, a running one has a green dot, and the main button of a running profile turns into Stop. A game closed with that button counts as closed normally, even with a non-zero exit code. Rare profile actions live in a menu (`MenuButton`) that closes on a second press, a click elsewhere or Esc. Per-profile settings are written to `launcher.properties` with an `@<name>` suffix. The launcher watches for a crashed game and restarts it (up to 5 times in 15 minutes), and can start profiles one after another.
 
 The Worlds page enters a world with `-Daether.world=<folder>`: the client opens it from the main menu itself. The standard `--quickPlaySingleplayer` opened the world too early, and XaeroLib crashed the integrated server.
 
-Window animations are time-based, not frame-based: a page change takes 300 ms (the old page fades in the first third, the new one fades in and slides 14 pixels), the tab highlight slides over 280 ms, and the window fades in over 320 ms at startup. Every curve in `Launcher.Ease` is clamped to 0…1, because window opacity outside that range throws an exception.
-
-The window is painted to an image and clipped with an anti-aliased mask (`Root.paintComponent`); otherwise white dots are left in the corners.
+Animations are time-based. When the window opens there's a splash of about 1.7 s: the mountain layers rise at different speeds, stars twinkle, the mark is drawn as an outline and filled in, the letters of AETHER come in one by one with a line filling underneath; then the splash fades and the sidebar, tabs and page settle into place one after the other. The clock starts after the window's first frames are actually shown, otherwise the beginning got lost while the window appeared. Page changes use `AnimatedContent`: the new page fades in and slides 14 units over 300 ms while the old one fades out in the first 100 ms; the tab highlight slides over 280 ms. Catalog descriptions wrap onto more lines and the row grows to fit.
 
 ## Security
 

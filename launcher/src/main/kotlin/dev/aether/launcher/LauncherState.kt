@@ -54,6 +54,8 @@ class LauncherState {
 	private val runs = ConcurrentHashMap<String, Process>()
 	/** Games closed from here on purpose: the guard leaves those alone. */
 	private val stopping: MutableSet<String> = ConcurrentHashMap.newKeySet()
+	/** The same, for the console: a game closed with the button ended well whatever its exit code says. */
+	private val closedOnPurpose: MutableSet<String> = ConcurrentHashMap.newKeySet()
 	private val restarts = ConcurrentHashMap<String, MutableList<Long>>()
 	private val discord = DiscordIpc().log { note("Discord: $it") }
 	private val openedAt = System.currentTimeMillis() / 1000
@@ -238,7 +240,6 @@ class LauncherState {
 
 	private fun opened(to: Nav) {
 		if (to.tab == Tab.Play && to.project == null) updateSignInHint()
-		revision++
 	}
 
 	private fun updateSignInHint() {
@@ -285,6 +286,7 @@ class LauncherState {
 		val process = Game(ver.mc, ver.loader, Installer.home(), own.game()).start(ready, options, keepOutput)
 		runs[name] = process
 		stopping.remove(name)
+		closedOnPurpose.remove(name)
 		refresh()
 		process.onExit().thenAccept { done ->
 			refresh()
@@ -314,7 +316,7 @@ class LauncherState {
 				Thread.sleep(10_000)
 				if (playing(name)) return@Thread
 				val process = launch(name, game.prepare {}, null, name == profile)
-				if (name == profile) ui { console.attach(process) }
+				if (name == profile) ui { console.attach(process, name) }
 				say("Сторож перезапустил «${profileName(name)}»", Aether.Ok)
 			} catch (e: Exception) {
 				fail("Сторож не смог перезапустить «${profileName(name)}»", e)
@@ -371,7 +373,7 @@ class LauncherState {
 				Thread.sleep(1500)
 				System.exit(0)
 			}
-			ui { console.attach(process) }
+			ui { console.attach(process, name) }
 		}
 	}
 
@@ -397,7 +399,7 @@ class LauncherState {
 				if (started > 0) Thread.sleep(8000)
 				say("Запускаю: ${profileName(name)}", Aether.Muted)
 				val process = launch(name, ready, null, name == profile)
-				if (name == profile) ui { console.attach(process) }
+				if (name == profile) ui { console.attach(process, name) }
 				started++
 			}
 			say(if (started == 0) "Все профили уже запущены" else "Запущено игр: $started", Aether.Ok)
@@ -411,6 +413,7 @@ class LauncherState {
 			return
 		}
 		stopping.add(profile)
+		closedOnPurpose.add(profile)
 		process.destroy()
 		say("Закрываю игру: ${profileName(profile)}", Aether.Muted)
 	}
@@ -577,7 +580,11 @@ class LauncherState {
 
 	// ---- when the game ends: did it end well
 
-	fun ended(code: Int, startedAt: Long, output: String) {
+	fun ended(name: String, code: Int, startedAt: Long, output: String) {
+		if (closedOnPurpose.remove(name)) {
+			say("Игра закрыта", Aether.Muted)
+			return
+		}
 		var crash: Path? = null
 		try {
 			for (dir in listOf(installer.game().resolve("crash-reports"), installer.game())) {

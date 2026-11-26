@@ -94,33 +94,12 @@ object Launcher {
 	private suspend fun shot(state: LauncherState, args: Array<String>, frame: Frame) {
 		val view = args.getOrElse(2) { "" }
 		val tab = Tab.entries.firstOrNull { it.name.equals(view, ignoreCase = true) }
-		if (view.isNotEmpty() && view != "menu" && view != "frames" && state.installed) state.go(if (tab != null) Nav(tab) else Nav(Tab.Catalog, project = view))
+		if (view.isNotEmpty() && state.installed) state.go(if (tab != null) Nav(tab) else Nav(Tab.Catalog, project = view))
 		frame.isAlwaysOnTop = true
 		frame.toFront()
-		kotlinx.coroutines.delay(if (tab == null && view.isNotEmpty() && view != "menu" || tab == Tab.Catalog) 7000 else 1500)
+		kotlinx.coroutines.delay(if (tab == null && view.isNotEmpty() || tab == Tab.Catalog) 8000 else 4500)
+		while (frame.width <= 0) kotlinx.coroutines.delay(50)
 		val bounds = frame.bounds
-		if (view == "frames") {
-			val robot = Robot()
-			val area = Rectangle(bounds.x + SIDE, bounds.y + TOP, PW, 200)
-			val start = System.nanoTime()
-			EventQueue.invokeLater { state.go(Nav(Tab.Mods)) }
-			val shots = mutableListOf<Pair<Long, java.awt.image.BufferedImage>>()
-			kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-				while (System.nanoTime() - start < 450_000_000L) shots.add((System.nanoTime() - start) / 1_000_000 to robot.createScreenCapture(area))
-			}
-			val dir = File(args[1]).parentFile.resolve("frames").apply { mkdirs() }
-			shots.forEach { (ms, img) -> ImageIO.write(img, "png", dir.resolve("t_%04d.png".format(ms))) }
-			exitProcess(0)
-		}
-		if (view == "menu") {
-			val robot = Robot()
-			robot.mouseMove(bounds.x + SIDE + 88, bounds.y + TOP + 86)
-			robot.mousePress(java.awt.event.InputEvent.BUTTON1_DOWN_MASK)
-			robot.mouseRelease(java.awt.event.InputEvent.BUTTON1_DOWN_MASK)
-			kotlinx.coroutines.delay(400)
-			robot.mouseMove(bounds.x + SIDE + 88, bounds.y + TOP + 70 + 32 + 6 + 4 + 32 + 16)
-			kotlinx.coroutines.delay(500)
-		}
 		ImageIO.write(Robot().createScreenCapture(Rectangle(bounds.x, bounds.y, bounds.width, bounds.height)), "png", File(args[1]))
 		exitProcess(0)
 	}

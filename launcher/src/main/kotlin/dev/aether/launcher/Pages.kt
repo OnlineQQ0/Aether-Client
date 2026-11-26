@@ -265,7 +265,7 @@ fun CatalogPage(state: LauncherState) {
 			items(catalog.hits.size, key = { catalog.hits[it].id() }) { i ->
 				val hit = catalog.hits[i]
 				val have = catalog.have?.contains(hit.id()) == true || hit.id() in installedNow
-				ListRow(hit.title(), "${downloads(hit.downloads())} загрузок  ·  ${hit.description()}", hit.icon(), onClick = { state.go(Nav(Tab.Catalog, project = hit.id())) }) {
+				ListRow(hit.title(), "${downloads(hit.downloads())} загрузок  ·  ${hit.description()}", hit.icon(), wrap = true, onClick = { state.go(Nav(Tab.Catalog, project = hit.id())) }) {
 					AetherButton(if (have) "Установлен" else "Установить", Kind.Glass, Modifier.size(104.dp, 30.dp), !have && !state.busy) {
 						state.fetchProject(hit.id(), hit.title(), catalog.kind) { installedNow.add(hit.id()) }
 					}

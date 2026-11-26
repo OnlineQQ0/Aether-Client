@@ -52,7 +52,7 @@ class ConsoleState(private val state: LauncherState) {
 	}
 
 	/** Shows everything the game process prints, as it prints it, and looks at how it ended. */
-	fun attach(process: Process) {
+	fun attach(process: Process, profile: String) {
 		live = true
 		problem = null
 		lines.clear()
@@ -84,7 +84,7 @@ class ConsoleState(private val state: LauncherState) {
 				// everything up to here was already shown from the process itself
 				position = runCatching { Files.size(logFile()) }.getOrDefault(Long.MAX_VALUE)
 				note("Игра завершилась, код выхода $code")
-				state.ended(code, startedAt, kept.toString())
+				state.ended(profile, code, startedAt, kept.toString())
 				state.refresh()
 			}
 		}, "aether-game-output").apply { isDaemon = true }.start()

@@ -36,6 +36,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -79,31 +80,40 @@ fun Text(text: String, style: TextStyle, modifier: Modifier = Modifier) = BasicT
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> Unit) {
-	val appear = remember { Animatable(0f) }
-	LaunchedEffect(Unit) { appear.animateTo(1f, tween(320, easing = EaseSmooth)) }
+	// the opening: one clock, and every part of the window takes its own slice of it
+	val opening = remember { Animatable(0f) }
+	LaunchedEffect(Unit) {
+		// the window reaches the screen a few frames after it is composed; the clock waits for it, or the start is lost
+		repeat(3) { androidx.compose.runtime.withFrameNanos { } }
+		opening.animateTo(INTRO_MS.toFloat(), tween(INTRO_MS, easing = androidx.compose.animation.core.LinearEasing))
+	}
+	fun part(delay: Int, ms: Int) = EaseOut.transform(((opening.value - delay) / ms).coerceIn(0f, 1f))
 	val nav = state.nav
 	val reading = nav.project != null || nav.tab != Tab.Play
 	val dim by animateFloatAsState(if (reading) 150 / 255f else 0f, tween(300, easing = EaseOut))
 	Box(
-		Modifier.size(W.dp, H.dp).alpha(appear.value).clip(RoundedCornerShape(11.dp)).background(Aether.Bg)
+		Modifier.size(W.dp, H.dp).alpha(part(0, 260)).clip(RoundedCornerShape(11.dp)).background(Aether.Bg)
 			.onPointerEvent(PointerEventType.Press) {
 				// back and forward like in a browser: the mouse's side buttons
 				if (it.buttons.isBackPressed) state.back() else if (it.buttons.isForwardPressed) state.forward()
 			},
 	) {
-		Image(backdrop, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+		val settle = part(0, 2000)
+		Image(backdrop, null, Modifier.fillMaxSize().graphicsLayer { scaleX = 1.06f - 0.06f * settle; scaleY = scaleX }, contentScale = ContentScale.Crop)
 		Box(Modifier.at(SIDE, 0, PW, H).background(Color(8, 9, 14).copy(alpha = dim)))
 		WindowDraggableArea(Modifier.at(0, 0, W, TOP)) { Box(Modifier.fillMaxSize()) }
-		Sidebar(state)
-		Box(Modifier.at(SIDE, 0, 1, H).background(Color.White.copy(alpha = 16 / 255f)))
-		Tabs(state)
-		Box(Modifier.at(W - 78, 14)) { WindowButton(close = false, onClick = minimise) }
-		Box(Modifier.at(W - 44, 14)) { WindowButton(close = true, onClick = close) }
+		Box(Modifier.fillMaxSize().rise(part(SPLASH_MS + 40, 360), x = -20f)) { Sidebar(state) }
+		Box(Modifier.at(SIDE, 0, 1, H).background(Color.White.copy(alpha = 16 / 255f)).alpha(part(SPLASH_MS, 300)))
+		Box(Modifier.fillMaxSize().rise(part(SPLASH_MS + 120, 320), y = -8f)) {
+			Tabs(state)
+			Box(Modifier.at(W - 78, 14)) { WindowButton(close = false, onClick = minimise) }
+			Box(Modifier.at(W - 44, 14)) { WindowButton(close = true, onClick = close) }
+		}
 
 		val drift = with(LocalDensity.current) { 14.dp.roundToPx() }
 		AnimatedContent(
 			targetState = nav,
-			modifier = Modifier.at(SIDE, TOP, PW, PH),
+			modifier = Modifier.at(SIDE, TOP, PW, PH).rise(part(SPLASH_MS + 180, 380), y = 16f),
 			transitionSpec = {
 				val dir = state.direction
 				// the new page fades in from the first frame and drifts into place; the old one is gone within the first
@@ -116,9 +126,101 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 		) { shown -> Page(state, shown) }
 
 		val status = if (state.busy && state.status.isEmpty()) "Работаю…" else state.status
-		Label(status, Aether.body(12.5.sp, state.statusColor), Modifier.at(SIDE + 28, H - 36, PW - 56))
+		Label(status, Aether.body(12.5.sp, state.statusColor), Modifier.at(SIDE + 28, H - 36, PW - 56).rise(part(SPLASH_MS + 180, 380), y = 16f))
+		val splash = 1 - part(SPLASH_MS - 200, 320)
+		if (splash > 0) Splash(opening.value, splash)
 		Box(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 28 / 255f), RoundedCornerShape(11.dp)))
 	}
+}
+
+private const val SPLASH_MS = 1700
+private const val INTRO_MS = 2700
+
+/**
+ * The splash while the launcher opens: the mountains of the backdrop settle in layers under twinkling stars, the mark
+ * draws its outline and fills, the wordmark comes in letter by letter over a line filling from violet into blue. Then
+ * it fades and the window gathers in its place.
+ */
+@Composable
+private fun Splash(clock: Float, alpha: Float) {
+	fun at(delay: Int, ms: Int) = EaseOut.transform(((clock - delay) / ms).coerceIn(0f, 1f))
+	Box(Modifier.fillMaxSize().alpha(alpha).background(Aether.Bg)) {
+		Canvas(Modifier.fillMaxSize()) {
+			val settle = at(0, 1400)
+			splashLayers.forEachIndexed { i, layer ->
+				// nearer mountains travel further, so the scene gains depth as it settles
+				val lift = if (i == 0) 0f else (8f + 14f * i) * (1 - settle) * density
+				val scale = maxOf(size.width / layer.width, size.height / layer.height)
+				val w = layer.width * scale
+				val h = layer.height * scale
+				drawImage(
+					layer,
+					dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - w) / 2).toInt(), (size.height - h + lift).toInt()),
+					dstSize = androidx.compose.ui.unit.IntSize(w.toInt() + 1, h.toInt() + 1),
+					alpha = if (i == 0) 1f else at(i * 120, 700),
+				)
+			}
+			drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0.35f to Color(8, 9, 14, 0), 1f to Color(8, 9, 14, 230)))
+			drawRect(Color(8, 9, 14).copy(alpha = 0.35f))
+			val seconds = clock / 1000f
+			splashStars.forEach { (x, y, phase) ->
+				val twinkle = 0.45f + 0.55f * kotlin.math.sin(seconds * 2.4f + phase).coerceIn(-1f, 1f).let { (it + 1) / 2 }
+				drawCircle(Color.White.copy(alpha = twinkle * 0.8f * at(0, 600)), radius = if (phase > 5.6f) 1.3f * density else 0.8f * density, center = androidx.compose.ui.geometry.Offset(x * size.width, y * size.height))
+			}
+		}
+		androidx.compose.foundation.layout.Column(Modifier.align(androidx.compose.ui.Alignment.Center), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+			Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+				Canvas(Modifier.size(44.dp)) {
+					val mark = markPath(size.width)
+					val outline = androidx.compose.ui.graphics.Path()
+					androidx.compose.ui.graphics.PathMeasure().apply {
+						setPath(mark, false)
+						getSegment(0f, length * at(100, 520), outline, true)
+					}
+					drawPath(outline, Aether.Accent, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6f * density, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+					drawPath(mark, Aether.Accent.copy(alpha = at(480, 300)))
+				}
+				Spacer(Modifier.width(18.dp))
+				"AETHER".forEachIndexed { i, letter ->
+					Text(letter.toString(), Aether.title(36.sp), Modifier.rise(at(300 + i * 55, 420), y = 10f))
+				}
+			}
+			Spacer(Modifier.height(10.dp))
+			Text("L A U N C H E R", Aether.bold(10.sp, Aether.Dim), Modifier.rise(at(700, 400), y = 6f))
+			Spacer(Modifier.height(24.dp))
+			Canvas(Modifier.size(200.dp, 1.dp).alpha(at(600, 300))) {
+				drawRect(Color.White.copy(alpha = 0.12f))
+				val filled = EaseSmooth.transform(((clock - 650) / 900).coerceIn(0f, 1f))
+				drawRect(
+					androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Aether.Accent, Color(0xFF4CC9F0)), endX = size.width),
+					size = size.copy(width = size.width * filled),
+				)
+			}
+		}
+		Text(
+			"Minecraft 1.21.11  ·  Fabric", Aether.body(11.5.sp, Aether.Dim),
+			Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 26.dp).alpha(at(900, 400)),
+		)
+	}
+}
+
+/** The backdrop's layers apart, so the splash can move them separately; their final places match the backdrop. */
+private val splashLayers: List<ImageBitmap> by lazy {
+	listOf("sky", "mountains_far", "mountains_mid", "mountains_near").mapNotNull { layer ->
+		runCatching { ImageIO.read(LauncherState::class.java.getResource("/bg/$layer.png")).toComposeImageBitmap() }.getOrNull()
+	}
+}
+
+private val splashStars: List<Triple<Float, Float, Float>> by lazy {
+	val random = java.util.Random(0xAE7E4L)
+	List(110) { Triple(random.nextFloat(), random.nextFloat() * random.nextFloat() * 0.75f, random.nextFloat() * 6.28f) }
+}
+
+/** Fades in while moving the last few units into place from (x, y). */
+private fun Modifier.rise(progress: Float, x: Float = 0f, y: Float = 0f) = graphicsLayer {
+	alpha = progress
+	translationX = x * (1 - progress) * density
+	translationY = y * (1 - progress) * density
 }
 
 @Composable
