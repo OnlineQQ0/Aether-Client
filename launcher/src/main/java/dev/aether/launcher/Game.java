@@ -273,7 +273,7 @@ public final class Game {
 		values.put("resolution_height", o.height());
 
 		List<String> cmd = new ArrayList<>();
-		cmd.add(Path.of(System.getProperty("java.home"), "bin", "javaw.exe").toString());
+		cmd.add(javaw().toString());
 		cmd.add("-Xms" + Math.min(1024, o.memoryMb()) + "m");
 		cmd.add("-Xmx" + o.memoryMb() + "m");
 		cmd.add("-Dstdout.encoding=UTF-8"); // what the console tab reads
@@ -295,9 +295,39 @@ public final class Game {
 		return cmd;
 	}
 
+	private static Path javaw() {
+		return Path.of(System.getProperty("java.home"), "bin", "javaw.exe");
+	}
+
+	private static final String COMPAT_LAYERS = "HKCU\\Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers";
+	private static final String NO_FULLSCREEN_OPTIMISATION = "DISABLEDXMAXIMIZEDWINDOWEDMODE";
+
+	/**
+	 * Windows shows a fullscreen game through the desktop compositor, much like a borderless window ("fullscreen
+	 * optimisations"). The game's own Java is marked to opt out, so the game is either a window or truly fullscreen.
+	 * Other flags already set for that file are kept.
+	 */
+	private static void trueFullscreen() {
+		String exe = javaw().toString();
+		try {
+			Process query = new ProcessBuilder("reg", "query", COMPAT_LAYERS, "/v", exe).redirectErrorStream(true).start();
+			String found = new String(query.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+			if (query.waitFor() == 0 && found.contains(NO_FULLSCREEN_OPTIMISATION)) return;
+			java.util.regex.Matcher old = java.util.regex.Pattern.compile("REG_SZ\\s+(.+)").matcher(found);
+			String flags = query.exitValue() == 0 && old.find() ? old.group(1).trim() + " " + NO_FULLSCREEN_OPTIMISATION : "~ " + NO_FULLSCREEN_OPTIMISATION;
+			new ProcessBuilder("reg", "add", COMPAT_LAYERS, "/v", exe, "/t", "REG_SZ", "/d", flags, "/f")
+					.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor();
+		} catch (IOException e) {
+			// without the mark the game still runs, only fullscreen stays the compositor's
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
 	/** Starts the game. Its output (the log, and anything Java itself says) comes through the returned process. */
 	Process start(Ready r, Options o, boolean keepOutput) throws IOException {
 		Files.createDirectories(gameDir);
+		trueFullscreen();
 		ProcessBuilder pb = new ProcessBuilder(command(r, o)).directory(gameDir.toFile()).redirectErrorStream(true);
 		if (!keepOutput) pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
 		Process game = pb.start();
