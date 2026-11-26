@@ -144,8 +144,8 @@ class CatalogState(private val state: LauncherState) {
 	/** Which projects the profile already has, by hashing its files; kept until something is installed. Worker thread. */
 	fun lookUpInstalled() {
 		if (have != null) return
-		val files = state.installer.list().map { it.file() }.toMutableList()
-		state.installer.packs().mapNotNull { it.file() }.filter { Files.isRegularFile(it) }.forEach { files.add(it) }
+		val files = state.installer.list().map { it.file }.toMutableList()
+		state.installer.packs().mapNotNull { it.file }.filter { Files.isRegularFile(it) }.forEach { files.add(it) }
 		state.installer.shaders().filter { Files.isRegularFile(it) }.forEach { files.add(it) }
 		have = Modrinth.projectsOf(files)
 	}

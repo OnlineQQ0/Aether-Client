@@ -164,23 +164,23 @@ fun ModsPage(state: LauncherState) {
 			}
 		}
 		PageTitle(state.titled("Моды  ·  ${mods.size}"))
-		val shown = mods.filter { filter.isBlank() || it.name().lowercase().contains(filter.trim().lowercase()) }
+		val shown = mods.filter { filter.isBlank() || it.name.lowercase().contains(filter.trim().lowercase()) }
 		RowList {
-			items(shown.size, key = { shown[it].file().toString() }) { i ->
+			items(shown.size, key = { shown[it].file.toString() }) { i ->
 				val mod = shown[i]
-				if (mod.isAether()) {
-					ListRow(mod.name(), "Клиент. Обновляется лаунчером", active = mod.enabled())
+				if (mod.isAether) {
+					ListRow(mod.name, "Клиент. Обновляется лаунчером", active = mod.enabled)
 					return@items
 				}
-				ListRow(mod.name(), mod.description(), active = mod.enabled(), onClick = { about(state, mod) }) {
+				ListRow(mod.name, mod.description, active = mod.enabled, onClick = { about(state, mod) }) {
 					Small("Версии") { state.go(Nav(Tab.Mods, versionsOf = mod)) }
-					Toggle(mod.enabled()) {
+					Toggle(mod.enabled) {
 						try {
 							Installer.toggle(mod)
 							if (state.playing()) state.say("Игра запущена: мод включится или выключится после её перезапуска", Aether.Muted)
 						} catch (e: Exception) {
 							// a running game keeps its mod files open, so Windows refuses to rename them
-							state.say(if (state.playing()) "Закрой игру, чтобы переключить ${mod.name()}" else "Не удалось переключить ${mod.name()}", Aether.Bad)
+							state.say(if (state.playing()) "Закрой игру, чтобы переключить ${mod.name}" else "Не удалось переключить ${mod.name}", Aether.Bad)
 						}
 						state.refresh()
 					}
@@ -192,13 +192,13 @@ fun ModsPage(state: LauncherState) {
 
 /** Opens the Modrinth page of an installed mod. */
 private fun about(state: LauncherState, mod: Installer.Mod) {
-	state.say("Ищу «${mod.name()}» на Modrinth…", Aether.Muted)
+	state.say("Ищу «${mod.name}» на Modrinth…", Aether.Muted)
 	state.load {
-		val version = Modrinth.identify(mod.file())
-		if (version == null) state.say("«${mod.name()}» нет на Modrinth, страницы для него нет", Aether.Muted)
+		val version = Modrinth.identify(mod.file)
+		if (version == null) state.say("«${mod.name}» нет на Modrinth, страницы для него нет", Aether.Muted)
 		else javax.swing.SwingUtilities.invokeLater {
 			state.say("", Aether.Muted)
-			state.go(Nav(Tab.Mods, project = version.project()))
+			state.go(Nav(Tab.Mods, project = version.project))
 		}
 	}
 }
@@ -210,12 +210,12 @@ fun VersionsPage(state: LauncherState, mod: Installer.Mod) {
 	var current by remember(mod) { mutableStateOf<Modrinth.Version?>(null) }
 	LaunchedEffect(mod) {
 		state.load {
-			val found = Modrinth.identify(mod.file())
+			val found = Modrinth.identify(mod.file)
 			if (found == null) {
-				state.say("«${mod.name()}» нет на Modrinth, версии для него недоступны", Aether.Muted)
+				state.say("«${mod.name}» нет на Modrinth, версии для него недоступны", Aether.Muted)
 				return@load
 			}
-			val list = Modrinth.versions(found.project(), state.ver.mc, "fabric")
+			val list = Modrinth.versions(found.project, state.ver.mc, "fabric")
 			javax.swing.SwingUtilities.invokeLater {
 				current = found
 				versions.addAll(list)
@@ -223,18 +223,18 @@ fun VersionsPage(state: LauncherState, mod: Installer.Mod) {
 		}
 	}
 	Box(Modifier.fillMaxSize()) {
-		PageTitle("Версии «${mod.name()}»")
+		PageTitle("Версии «${mod.name}»")
 		RowList {
 			item { ListRow("К списку модов", "Или боковая кнопка мыши «назад»") { AetherButton("Назад", Kind.Glass, Modifier.size(104.dp, 30.dp)) { state.back() } } }
 			items(versions.size) { i ->
 				val version = versions[i]
-				val now = current?.sha1().equals(version.sha1(), ignoreCase = true)
-				ListRow(version.number(), "вышла ${version.date().take(10)}  ·  ${version.filename()}") {
+				val now = current?.sha1.equals(version.sha1, ignoreCase = true)
+				ListRow(version.number, "вышла ${version.date.take(10)}  ·  ${version.filename}") {
 					AetherButton(if (now) "Стоит сейчас" else "Поставить", Kind.Glass, Modifier.size(116.dp, 30.dp), !now && !state.busy) {
 						state.run {
 							state.installer.replace(mod, version) { state.say(it, Aether.Muted) }
 							state.installer.installDependencies { state.say(it, Aether.Muted) }
-							state.say("${mod.name()}: поставлена версия ${version.number()}. Прежний файл в папке aether-backup", Aether.Ok)
+							state.say("${mod.name}: поставлена версия ${version.number}. Прежний файл в папке aether-backup", Aether.Ok)
 							javax.swing.SwingUtilities.invokeLater { state.back() }
 						}
 					}
@@ -262,12 +262,12 @@ fun CatalogPage(state: LauncherState) {
 		Field(catalog.query, { catalog.query = it }, "Поиск", Modifier.at(318, 4, PW - 28 - 318, 36)) { catalog.open() }
 		PageTitle(catalog.title)
 		RowList(list = list) {
-			items(catalog.hits.size, key = { catalog.hits[it].id() }) { i ->
+			items(catalog.hits.size, key = { catalog.hits[it].id }) { i ->
 				val hit = catalog.hits[i]
-				val have = catalog.have?.contains(hit.id()) == true || hit.id() in installedNow
-				ListRow(hit.title(), "${downloads(hit.downloads())} загрузок  ·  ${hit.description()}", hit.icon(), wrap = true, onClick = { state.go(Nav(Tab.Catalog, project = hit.id())) }) {
+				val have = catalog.have?.contains(hit.id) == true || hit.id in installedNow
+				ListRow(hit.title, "${downloads(hit.downloads)} загрузок  ·  ${hit.description}", hit.icon, wrap = true, onClick = { state.go(Nav(Tab.Catalog, project = hit.id)) }) {
 					AetherButton(if (have) "Установлен" else "Установить", Kind.Glass, Modifier.size(104.dp, 30.dp), !have && !state.busy) {
-						state.fetchProject(hit.id(), hit.title(), catalog.kind) { installedNow.add(hit.id()) }
+						state.fetchProject(hit.id, hit.title, catalog.kind) { installedNow.add(hit.id) }
 					}
 				}
 			}
@@ -306,22 +306,22 @@ fun PacksPage(state: LauncherState) {
 		RowList {
 			items(packs.size) { i ->
 				val pack = packs[i]
-				ListRow(pack.name(), pack.file()?.fileName?.toString() ?: "Встроен в клиент", active = pack.enabled()) {
-					if (pack.file() != null) Small("Убрать") {
+				ListRow(pack.name, pack.file?.fileName?.toString() ?: "Встроен в клиент", active = pack.enabled) {
+					if (pack.file != null) Small("Убрать") {
 						try {
 							state.installer.removePack(pack)
-							state.say("${pack.name()} убран. Файл лежит в папке aether-backup", Aether.Ok)
+							state.say("${pack.name} убран. Файл лежит в папке aether-backup", Aether.Ok)
 						} catch (e: Exception) {
-							state.say("Не удалось убрать ${pack.name()}", Aether.Bad)
+							state.say("Не удалось убрать ${pack.name}", Aether.Bad)
 						}
 						state.refresh()
 					}
-					Toggle(pack.enabled()) {
+					Toggle(pack.enabled) {
 						try {
 							state.installer.togglePack(pack)
 							if (state.playing()) state.say("Игра запущена и при выходе перезапишет список паков. Переключи пак после закрытия игры или в самой игре", Aether.Bad)
 						} catch (e: Exception) {
-							state.say("Не удалось переключить ${pack.name()}", Aether.Bad)
+							state.say("Не удалось переключить ${pack.name}", Aether.Bad)
 						}
 						state.refresh()
 					}
@@ -335,7 +335,7 @@ fun PacksPage(state: LauncherState) {
 @Composable
 fun ShadersPage(state: LauncherState) {
 	val shaders = remember(state.revision, state.profile) { state.installer.shaders() }
-	val hasIris = remember(state.revision, state.profile) { state.installer.list().any { it.enabled() && it.id() == "iris" } }
+	val hasIris = remember(state.revision, state.profile) { state.installer.list().any { it.enabled && it.id == "iris" } }
 	Box(Modifier.fillMaxSize()) {
 		AetherButton("Найти новые", Kind.Glass, Modifier.at(28, 4, 130, 36)) {
 			state.catalog.kind = "shader"
@@ -398,18 +398,18 @@ fun WorldsPage(state: LauncherState) {
 		RowList {
 			items(worlds.size) { i ->
 				val world = worlds[i]
-				val changed = Instant.ofEpochMilli(world.changed()).atZone(ZoneId.systemDefault()).format(date)
-				ListRow(world.folder(), "изменён $changed  ·  ${world.megabytes()} МБ") {
+				val changed = Instant.ofEpochMilli(world.changed).atZone(ZoneId.systemDefault()).format(date)
+				ListRow(world.folder, "изменён $changed  ·  ${world.megabytes} МБ") {
 					Small("Убрать") {
 						try {
-							state.installer.putAway(state.installer.game().resolve("saves").resolve(world.folder()))
-							state.say("Мир «${world.folder()}» убран. Он лежит в папке aether-backup", Aether.Ok)
+							state.installer.putAway(state.installer.game().resolve("saves").resolve(world.folder))
+							state.say("Мир «${world.folder}» убран. Он лежит в папке aether-backup", Aether.Ok)
 						} catch (e: Exception) {
 							state.say("Не удалось убрать мир. Если игра запущена, закрой её", Aether.Bad)
 						}
 						state.refresh()
 					}
-					Small("Играть", !state.busy) { state.play(world.folder()) }
+					Small("Играть", !state.busy) { state.play(world.folder) }
 				}
 			}
 		}

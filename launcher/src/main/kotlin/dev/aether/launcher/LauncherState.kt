@@ -20,8 +20,15 @@ import java.time.format.DateTimeFormatter
 import java.util.Properties
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import javax.swing.SwingUtilities
 
 data class Ver(val mc: String, val loader: String)
@@ -44,8 +51,10 @@ data class Problem(val title: String, val detail: String, val suspect: Installer
  */
 class LauncherState {
 	val ver = Ver("1.21.11", "0.20.1")
-	val installer = Installer(ver.mc, ver.loader)
-	private val io = Executors.newSingleThreadExecutor { Thread(it, "aether-io").apply { isDaemon = true } }
+	val installer = Installer(ver.mc)
+	/** Background work runs here and reports back on the UI thread; the window's lifetime is the scope's. */
+	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+	private var task: Job? = null
 	val prefs = Properties().apply {
 		runCatching { Files.newInputStream(Installer.home().resolve("launcher.properties")).use { load(it) } }
 	}
@@ -57,7 +66,7 @@ class LauncherState {
 	/** The same, for the console: a game closed with the button ended well whatever its exit code says. */
 	private val closedOnPurpose: MutableSet<String> = ConcurrentHashMap.newKeySet()
 	private val restarts = ConcurrentHashMap<String, MutableList<Long>>()
-	private val discord = DiscordIpc().log { note("Discord: $it") }
+	private val discord = DiscordIpc { note("Discord: $it") }
 	private val openedAt = System.currentTimeMillis() / 1000
 	var window: Frame? = null
 
@@ -104,7 +113,7 @@ class LauncherState {
 
 	private fun select(name: String) {
 		installer.profile = name
-		game.dir(installer.game())
+		game.gameDir = installer.game()
 		profile = name
 	}
 
@@ -172,28 +181,36 @@ class LauncherState {
 		if (SwingUtilities.isEventDispatchThread()) block() else SwingUtilities.invokeLater(block)
 	}
 
-	/** A user action that changes things: one at a time, buttons locked meanwhile. */
-	fun run(task: () -> Unit) {
+	/**
+	 * A user action that changes things: one at a time, buttons locked meanwhile. It runs on a worker thread that
+	 * [cancel] interrupts, which stops a download or a wait right where it is.
+	 */
+	fun run(work: () -> Unit) {
 		if (busy) return
 		busy = true
-		io.submit {
+		task = scope.launch {
 			try {
-				task()
+				runInterruptible(Dispatchers.IO) { work() }
+			} catch (e: CancellationException) {
+				say("Отменено", Aether.Muted)
 			} catch (e: Exception) {
 				fail("Не получилось", e)
-			}
-			ui {
+			} finally {
 				busy = false
 				revision++
 			}
 		}
 	}
 
+	fun cancel() {
+		task?.cancel()
+	}
+
 	/** Loading something to show: doesn't lock the buttons. */
-	fun load(task: () -> Unit) {
-		io.submit {
+	fun load(work: () -> Unit) {
+		scope.launch(Dispatchers.IO) {
 			try {
-				task()
+				work()
 			} catch (e: Exception) {
 				fail("Не удалось загрузить", e)
 			}
@@ -244,7 +261,7 @@ class LauncherState {
 
 	private fun updateSignInHint() {
 		if (!installer.installed()) return
-		val ias = installer.list().any { it.enabled() && (it.id() == "ias" || it.name().lowercase().contains("account switcher")) }
+		val ias = installer.list().any { it.enabled && (it.id == "ias" || it.name.lowercase().contains("account switcher")) }
 		signInHint = if (ias) "" else "Для входа в аккаунт Microsoft поставь мод In-Game Account Switcher: вкладка «Каталог», поиск «IAS»"
 	}
 
@@ -277,10 +294,10 @@ class LauncherState {
 
 	/** Starts one profile's game. Runs on a worker thread. */
 	private fun launch(name: String, ready: Game.Ready, world: String?, keepOutput: Boolean): Process {
-		val own = Installer(ver.mc, ver.loader).apply { profile = name }
+		val own = Installer(ver.mc).apply { profile = name }
 		own.syncClient()
 		val options = options(name, world)
-		var used = options.memoryMb()
+		var used = options.memoryMb
 		runs.forEach { (other, process) -> if (process.isAlive) used += pref("memory", other, "2048").toLong() }
 		if (used > Installer.totalMemoryMb() - 2048) say("Играм вместе отдано $used МБ из ${Installer.totalMemoryMb()}: может не хватить памяти", Aether.Bad)
 		val process = Game(ver.mc, ver.loader, Installer.home(), own.game()).start(ready, options, keepOutput)
@@ -326,12 +343,16 @@ class LauncherState {
 
 	/** The launcher's Discord status. While a game runs the launcher steps aside: the client shows where the player is. */
 	fun discordLoop() {
-		Executors.newSingleThreadScheduledExecutor { Thread(it, "aether-discord").apply { isDaemon = true } }.scheduleWithFixedDelay({
-			runCatching {
-				if (!flag("discord", true) || playingCount > 0) discord.show(null)
-				else discord.show(DiscordIpc.Activity("Aether Launcher", "Профиль: ${profileName(profile)}", openedAt, "Aether Client"))
+		scope.launch(Dispatchers.IO) {
+			delay(2_000)
+			while (isActive) {
+				runCatching {
+					if (!flag("discord", true) || playingCount > 0) discord.show(null)
+					else discord.show(DiscordIpc.Activity("Aether Launcher", "Профиль: ${profileName(profile)}", openedAt, "Aether Client"))
+				}
+				delay(5_000)
 			}
-		}, 2, 5, TimeUnit.SECONDS)
+		}
 	}
 
 	/** Profiles marked to start with the launcher, one after another. */
@@ -514,12 +535,12 @@ class LauncherState {
 		val baseNick = nick.trim().take(13)
 		run {
 			val got = ProfileFile.importFrom(from, Installer.profiles()) { say(it, Aether.Muted) }
-			got.settings().forEach { (k, v) -> if (k in travel && v.isNotEmpty()) setPref(k, got.name(), v) }
-			setPref("nick", got.name(), "${baseNick}_${Installer.profiles().size + 1}")
+			got.settings.forEach { (k, v) -> if (k in travel && v.isNotEmpty()) setPref(k, got.name, v) }
+			setPref("nick", got.name, "${baseNick}_${Installer.profiles().size + 1}")
 			storePrefs()
-			val foreign = got.unknown() + got.refused()
-			if (foreign == 0) say("Профиль «${got.name()}» добавлен из файла. Выбери его и проверь ник", Aether.Ok)
-			else say("Профиль «${got.name()}» добавлен. Не с Modrinth: $foreign" + if (got.unknown() > 0) ", выключены на вкладке «Моды»" else ", не скачаны", Aether.Bad)
+			val foreign = got.unknown + got.refused
+			if (foreign == 0) say("Профиль «${got.name}» добавлен из файла. Выбери его и проверь ник", Aether.Ok)
+			else say("Профиль «${got.name}» добавлен. Не с Modrinth: $foreign" + if (got.unknown > 0) ", выключены на вкладке «Моды»" else ", не скачаны", Aether.Bad)
 		}
 	}
 
@@ -627,16 +648,16 @@ class LauncherState {
 		val named = Regex("Mixin apply for mod (\\S+) failed|from mod (\\S+?)[ ,)\\]]|provided by '(\\S+?)'")
 		for (m in named.findAll(all)) {
 			val id = m.groupValues.drop(1).first { it.isNotEmpty() }
-			suspect = mods.firstOrNull { it.id() == id && !it.isAether() }
+			suspect = mods.firstOrNull { it.id == id && !it.isAether }
 			if (suspect != null) break
 		}
 		// nothing named: the mod that was added or changed last is the usual culprit
 		val newest = runCatching {
-			mods.filter { !it.isAether() && it.enabled() }.maxByOrNull { Files.getLastModifiedTime(it.file()).toMillis() }
-				?.takeIf { Files.getLastModifiedTime(it.file()).toMillis() >= System.currentTimeMillis() - 24 * 3600_000L }
+			mods.filter { !it.isAether && it.enabled }.maxByOrNull { Files.getLastModifiedTime(it.file).toMillis() }
+				?.takeIf { Files.getLastModifiedTime(it.file).toMillis() >= System.currentTimeMillis() - 24 * 3600_000L }
 		}.getOrNull()
-		val recent = newest?.let { " Последним менялся мод «${it.name()}»." } ?: ""
-		val blame = suspect?.let { " Похоже, виноват мод «${it.name()}»." } ?: recent
+		val recent = newest?.let { " Последним менялся мод «${it.name}»." } ?: ""
+		val blame = suspect?.let { " Похоже, виноват мод «${it.name}»." } ?: recent
 		val file = crash ?: logFile
 
 		if (listOf("Incompatible mods found", "Mod resolution failed", "Incompatible mod set").any { it in all }) {

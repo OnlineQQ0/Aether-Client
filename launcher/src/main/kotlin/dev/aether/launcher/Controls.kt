@@ -226,7 +226,7 @@ fun remoteBitmap(url: String?, width: Int, height: Int): ImageBitmap? = remoteEn
 fun remoteEntry(url: String?, width: Int, height: Int): Pair<Images.Entry, ImageBitmap?>? {
 	var arrived by remember(url) { mutableIntStateOf(0) }
 	val entry = remember(url, width, height, arrived) { Images.get(url, width, height) { arrived++ } } ?: return null
-	val bitmap = remember(entry) { entry.image()?.toComposeImageBitmap() }
+	val bitmap = remember(entry) { entry.image?.toComposeImageBitmap() }
 	return entry to bitmap
 }
 
