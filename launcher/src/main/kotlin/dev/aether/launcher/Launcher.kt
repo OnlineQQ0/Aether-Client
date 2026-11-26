@@ -65,7 +65,9 @@ object Launcher {
 				title = "Aether Launcher",
 				icon = icon,
 				undecorated = true,
-				transparent = true,
+				// opaque: a see-through window is copied through the processor on every frame, and the living sky made
+				// that 60 copies a second; Windows rounds the corners instead
+				transparent = false,
 				resizable = false,
 				onPreviewKeyEvent = {
 					// back and forward like in a browser: Alt + arrows
@@ -78,6 +80,8 @@ object Launcher {
 				},
 			) {
 				remember {
+					this.window.background = java.awt.Color(0x0E1016)
+					roundCorners(this.window.windowHandle)
 					state.window = this.window
 					shown = this.window
 					if (state.installed) state.autostart()
@@ -87,6 +91,19 @@ object Launcher {
 				if (args.size >= 2 && args[0] == "--shot") LaunchedEffect(Unit) { shot(state, args, this@Window.window) }
 			}
 			if (window.placement == WindowPlacement.Maximized) window.placement = WindowPlacement.Floating
+		}
+	}
+
+	private interface Dwm : com.sun.jna.Library {
+		fun DwmSetWindowAttribute(window: com.sun.jna.Pointer, attribute: Int, value: com.sun.jna.ptr.IntByReference, size: Int): Int
+	}
+
+	/** Windows 11 rounds the window's corners itself; on older Windows they simply stay square. */
+	private fun roundCorners(handle: Long) {
+		runCatching {
+			val dwm = com.sun.jna.Native.load("dwmapi", Dwm::class.java)
+			// DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND
+			dwm.DwmSetWindowAttribute(com.sun.jna.Pointer(handle), 33, com.sun.jna.ptr.IntByReference(2), 4)
 		}
 	}
 

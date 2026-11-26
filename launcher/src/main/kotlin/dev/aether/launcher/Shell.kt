@@ -84,15 +84,16 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 	val reading = nav.project != null || nav.tab != Tab.Play
 	val dim by animateFloatAsState(if (reading) 150 / 255f else 0f, tween(300, easing = EaseOut))
 	Box(
-		Modifier.size(W.dp, H.dp).alpha(part(0, 260)).clip(RoundedCornerShape(11.dp)).background(Aether.Bg)
+		Modifier.size(W.dp, H.dp).background(Aether.Bg).alpha(part(0, 260))
 			.onPointerEvent(PointerEventType.Press) {
 				// back and forward like in a browser: the mouse's side buttons
 				if (it.buttons.isBackPressed) state.back() else if (it.buttons.isForwardPressed) state.forward()
 			},
 	) {
 		val settle = part(0, 2000)
-		val seconds by skyClock()
-		Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = 1.06f - 0.06f * settle; scaleY = scaleX }) { night(seconds) }
+		// the clock is read inside the drawing: only the sky redraws every frame, nothing is composed again
+		val sky = skyClock()
+		Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = 1.06f - 0.06f * settle; scaleY = scaleX }) { night(sky.value) }
 		Box(Modifier.at(SIDE, 0, PW, H).background(Color(8, 9, 14).copy(alpha = dim)))
 		WindowDraggableArea(Modifier.at(0, 0, W, TOP)) { Box(Modifier.fillMaxSize()) }
 		Box(Modifier.fillMaxSize().rise(part(SPLASH_MS + 40, 360), x = -20f)) { Sidebar(state) }
@@ -123,7 +124,6 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 		if (state.busy) AetherButton("Отменить", Kind.Glass, Modifier.at(W - 28 - 92, H - 42, 92, 26)) { state.cancel() }
 		val splash = 1 - part(SPLASH_MS - 200, 320)
 		if (splash > 0) Splash(opening.value, splash)
-		Box(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 28 / 255f), RoundedCornerShape(11.dp)))
 	}
 }
 
@@ -138,12 +138,12 @@ private const val INTRO_MS = 2700
 @Composable
 private fun Splash(clock: Float, alpha: Float) {
 	fun at(delay: Int, ms: Int) = EaseOut.transform(((clock - delay) / ms).coerceIn(0f, 1f))
-	val seconds by skyClock()
+	val sky = skyClock()
 	Box(Modifier.fillMaxSize().alpha(alpha).background(Aether.Bg)) {
 		Canvas(Modifier.fillMaxSize()) {
 			val settle = at(0, 1400)
 			night(
-				seconds,
+				sky.value,
 				// nearer mountains travel further, so the scene gains depth as it settles
 				lift = { i -> if (i == 0) 0f else (8f + 14f * i) * (1 - settle) },
 				shown = { i -> if (i == 0) 1f else at(i * 120, 700) },
