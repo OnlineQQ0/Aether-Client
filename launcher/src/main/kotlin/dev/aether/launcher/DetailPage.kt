@@ -95,31 +95,31 @@ fun DetailPage(state: LauncherState, id: String) {
 			}
 			Spacer(Modifier.height(16.dp))
 			Row(Modifier.fillMaxWidth()) {
-				RemoteImage(shown.icon(), 76.dp, 76.dp, 9.dp)
+				RemoteImage(shown.icon, 76.dp, 76.dp, 9.dp)
 				Spacer(Modifier.width(18.dp))
 				Column(Modifier.weight(1f).padding(top = 6.dp)) {
-					Label(shown.title(), Aether.title(26.sp))
-					Label(shown.description(), Aether.body(color = Aether.Muted))
+					Label(shown.title, Aether.title(26.sp))
+					Label(shown.description, Aether.body(color = Aether.Muted))
 					Spacer(Modifier.height(4.dp))
 					Label(
-						"${downloads(shown.downloads())} загрузок  ·  ${downloads(shown.followers())} подписчиков  ·  " + if (shown.kind() == "mod") "мод" else "ресурспак",
+						"${downloads(shown.downloads)} загрузок  ·  ${downloads(shown.followers)} подписчиков  ·  " + if (shown.kind == "mod") "мод" else "ресурспак",
 						Aether.body(color = Aether.Dim),
 					)
 				}
 			}
 			Spacer(Modifier.height(18.dp))
 			Row(verticalAlignment = Alignment.CenterVertically) {
-				val have = installedNow || state.catalog.have?.contains(shown.id()) == true
+				val have = installedNow || state.catalog.have?.contains(shown.id) == true
 				AetherButton(if (have) "Установлен" else "Установить", Kind.Primary, Modifier.size(160.dp, 40.dp), !have && !state.busy) {
-					state.fetchProject(shown.id(), shown.title(), shown.kind()) { installedNow = true }
+					state.fetchProject(shown.id, shown.title, shown.kind) { installedNow = true }
 				}
 				Spacer(Modifier.width(12.dp))
 				AetherButton("Открыть на Modrinth", Kind.Glass, Modifier.size(200.dp, 36.dp)) {
-					state.browse("https://modrinth.com/${shown.kind()}/${shown.slug()}")
+					state.browse("https://modrinth.com/${shown.kind}/${shown.slug}")
 				}
 			}
-			val document = remember(shown) { Parser.builder().build().parse(shown.body()) }
-			val pictures = remember(shown) { LinkedHashSet(shown.gallery()).apply { addAll(picturesIn(document)) }.toList() }
+			val document = remember(shown) { Parser.builder().build().parse(shown.body) }
+			val pictures = remember(shown) { LinkedHashSet(shown.gallery).apply { addAll(picturesIn(document)) }.toList() }
 			Spacer(Modifier.height(20.dp))
 			Gallery(pictures)
 			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Blocks(document, state) }
@@ -135,7 +135,7 @@ fun DetailPage(state: LauncherState, id: String) {
 @Composable
 private fun Gallery(urls: List<String>) {
 	val loaded = urls.map { it to remoteEntry(it, CELL_W, CELL_H) }
-	val screenshots = loaded.filter { (_, entry) -> entry?.second != null && entry.first.width() >= 300 && entry.first.height() >= 150 }.take(6)
+	val screenshots = loaded.filter { (_, entry) -> entry?.second != null && entry.first.width >= 300 && entry.first.height >= 150 }.take(6)
 	screenshots.chunked(2).forEach { pair ->
 		Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
 			pair.forEach { (_, entry) ->

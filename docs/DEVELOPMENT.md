@@ -5,7 +5,7 @@ This repository holds two programs: a client-side mod for Fabric 1.21.11, and a 
 | | Where | Built with | Output |
 |---|---|---|---|
 | Mod | repository root | Fabric Loom, Mojang mappings, Java 21, MixinExtras | `build/libs/aether-client-2.4.0.jar` |
-| Launcher | `launcher/` | Kotlin, Compose Multiplatform (the interface), Java (launching the game, mods, Modrinth) | `launcher/dist/Aether Launcher/Aether Launcher.exe` (2.12.0) |
+| Launcher | `launcher/` | Kotlin, Compose Multiplatform, coroutines | `launcher/dist/Aether Launcher/Aether Launcher.exe` (2.12.0) |
 
 The mod jar is bundled inside the launcher jar as `/client/aether-client-1.21.11.jar`, so the launcher installs it on its own. The launcher keeps everything in `~/AetherLauncher`: the game in `versions/1.21.11`, extra profiles in `instances/<name>`, settings in `launcher.properties`. Signing in to Microsoft happens in the game through In-Game Account Switcher; the launcher never stores passwords or tokens.
 
@@ -103,22 +103,22 @@ Opens with I. Sections on the left, the section's content in the middle, the ite
 
 ## The launcher
 
-The interface is written in Kotlin and Compose Multiplatform (drawn with Skia on the GPU), while the launch logic is still Java. The code is in `launcher/src/main`:
+The launcher is all Kotlin, with the interface in Compose Multiplatform (drawn with Skia on the GPU). The code is in `launcher/src/main/kotlin/dev/aether/launcher`:
 
 | File | Responsible for |
 |---|---|
-| `kotlin/.../Launcher.kt` | entry point, service flags, single instance (port 45781 on localhost), the window |
-| `kotlin/.../LauncherState.kt` | everything except drawing: settings, running games, the watchdog, profiles, Discord status, crash reports |
-| `kotlin/.../ConsoleState.kt` | game output and launcher messages; the Modrinth catalog state |
-| `kotlin/.../Shell.kt` | the window: background, sidebar, tabs, page transitions, splash |
-| `kotlin/.../Controls.kt`, `Theme.kt` | buttons, toggle, field, list row, menu; colors, fonts, easing curves |
-| `kotlin/.../*Page.kt`, `Pages.kt` | the pages; project descriptions from Markdown are drawn node by node with commonmark |
-| `java/.../Game.java` | preparing libraries and launching the game |
-| `java/.../Installer.java` | installing and updating mods, with a backup in `aether-backup/<date>` |
-| `java/.../Modrinth.java`, `Images.java` | the catalog, mod versions, cached images from the web |
-| `java/.../ProfileFile.java`, `Profile.java`, `Prism.java` | profile files, JFR analysis, reading Prism Launcher lists |
+| `Launcher.kt` | entry point, service flags, single instance (port 45781 on localhost), the window |
+| `LauncherState.kt` | everything except drawing: settings, running games, the watchdog, profiles, Discord status, crash reports |
+| `ConsoleState.kt` | game output and launcher messages; the Modrinth catalog state |
+| `Shell.kt` | the window: background, sidebar, tabs, page transitions, splash |
+| `Controls.kt`, `Theme.kt` | buttons, toggle, field, list row, menu; colors, fonts, easing curves |
+| `*Page.kt`, `Pages.kt` | the pages; project descriptions from Markdown are drawn node by node with commonmark |
+| `Game.kt` | preparing libraries and launching the game |
+| `Installer.kt` | installing and updating mods, with a backup in `aether-backup/<date>` |
+| `Modrinth.kt`, `Images.kt` | the catalog, mod versions, cached images from the web |
+| `ProfileFile.kt`, `Profile.kt`, `Prism.kt`, `DiscordIpc.kt` | profile files, JFR analysis, reading Prism Launcher lists |
 
-`LauncherState` keeps its state in Compose snapshots (`mutableStateOf`); background work runs on a separate thread and hands its result back to the UI thread. `revision` goes up whenever something on disk or in the running games may have changed, and pages reread their lists. The mod list is read in the background (`produceState`); reading dozens of jars used to hold up the page change.
+`LauncherState` keeps its state in Compose snapshots (`mutableStateOf`). Background work runs on coroutines: a user action (`run`) runs in `runInterruptible(Dispatchers.IO)`, one at a time, and the Cancel button next to the status line stops it, interrupting the thread along with any download or wait. Loading things to show (`load`) doesn't block the buttons. `revision` goes up whenever something on disk or in the running games may have changed, and pages reread their lists. The mod list is read in the background (`produceState`); reading dozens of jars used to hold up the page change.
 
 A profile is a separate game folder with its own mods and settings; libraries and assets are shared. Profiles show as chips above the buttons: the chosen one is highlighted, a running one has a green dot, and the main button of a running profile turns into Stop. A game closed with that button counts as closed normally, even with a non-zero exit code. Rare profile actions live in a menu (`MenuButton`) that closes on a second press, a click elsewhere or Esc. Per-profile settings are written to `launcher.properties` with an `@<name>` suffix. The launcher watches for a crashed game and restarts it (up to 5 times in 15 minutes), and can start profiles one after another.
 

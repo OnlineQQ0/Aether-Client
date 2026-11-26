@@ -147,12 +147,12 @@ object Launcher {
 				command == "--analyze" && args.size >= 2 -> println(Profile.analyze(Path.of(args[1])))
 				// "--export <profile|-> <file>" and "--import <file>" check the profile files without the window
 				command == "--export" && args.size >= 3 -> {
-					val installer = Installer(ver.mc, ver.loader).apply { profile = if (args[1] == "-") "" else args[1] }
+					val installer = Installer(ver.mc).apply { profile = if (args[1] == "-") "" else args[1] }
 					ProfileFile.export(installer, args[1], mapOf("memory" to "2048"), Path.of(args[2])) { println(it) }
 				}
-				command == "--import" && args.size >= 2 -> println("imported as " + ProfileFile.importFrom(Path.of(args[1]), Installer.profiles()) { println(it) }.name())
+				command == "--import" && args.size >= 2 -> println("imported as " + ProfileFile.importFrom(Path.of(args[1]), Installer.profiles()) { println(it) }.name)
 				// "--new-profile <name> [light]" makes a profile from the main one
-				command == "--new-profile" && args.size >= 2 -> Installer(ver.mc, ver.loader).createProfile(args[1], args.getOrNull(2) == "light") { println(it) }
+				command == "--new-profile" && args.size >= 2 -> Installer(ver.mc).createProfile(args[1], args.getOrNull(2) == "light") { println(it) }
 				command == "--prepare" || command == "--run" -> run(ver, args)
 				else -> return false
 			}
@@ -169,7 +169,7 @@ object Launcher {
 	 * -Daether.bench=<seconds> measures the frame rate there.
 	 */
 	private fun run(ver: Ver, args: Array<String>) {
-		val installer = Installer(ver.mc, ver.loader).apply { profile = System.getProperty("aether.profile", "") }
+		val installer = Installer(ver.mc).apply { profile = System.getProperty("aether.profile", "") }
 		val game = Game(ver.mc, ver.loader, Installer.home(), installer.game())
 		val ready = game.prepare { println(it) }
 		val bench = System.getProperty("aether.bench")
@@ -179,7 +179,7 @@ object Launcher {
 			args.getOrNull(2)?.let { Path.of(it) }, System.getProperty("aether.world"),
 		)
 		val command = game.command(ready, options)
-		println("classpath entries: ${ready.classpath().size}, command length: ${command.joinToString(" ").length}")
+		println("classpath entries: ${ready.classpath.size}, command length: ${command.joinToString(" ").length}")
 		if (args[0] != "--run") return
 		installer.syncClient()
 		val process = game.start(ready, options, true)

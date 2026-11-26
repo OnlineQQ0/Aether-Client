@@ -126,7 +126,8 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 		) { shown -> Page(state, shown) }
 
 		val status = if (state.busy && state.status.isEmpty()) "Работаю…" else state.status
-		Label(status, Aether.body(12.5.sp, state.statusColor), Modifier.at(SIDE + 28, H - 36, PW - 56).rise(part(SPLASH_MS + 180, 380), y = 16f))
+		Label(status, Aether.body(12.5.sp, state.statusColor), Modifier.at(SIDE + 28, H - 36, PW - 56 - if (state.busy) 100 else 0).rise(part(SPLASH_MS + 180, 380), y = 16f))
+		if (state.busy) AetherButton("Отменить", Kind.Glass, Modifier.at(W - 28 - 92, H - 42, 92, 26)) { state.cancel() }
 		val splash = 1 - part(SPLASH_MS - 200, 320)
 		if (splash > 0) Splash(opening.value, splash)
 		Box(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 28 / 255f), RoundedCornerShape(11.dp)))

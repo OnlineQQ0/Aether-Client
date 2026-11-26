@@ -77,10 +77,10 @@ private fun ProblemCard(state: LauncherState, problem: Problem) {
 		}
 		Row(Modifier.at(16, 76)) {
 			problem.suspect?.let { mod ->
-				AetherButton("Выключить «${mod.name()}»", Kind.Primary, Modifier.size(280.dp, 34.dp).padding(end = 10.dp), !state.busy) {
+				AetherButton("Выключить «${mod.name}»", Kind.Primary, Modifier.size(280.dp, 34.dp).padding(end = 10.dp), !state.busy) {
 					try {
 						Installer.toggle(mod)
-						state.say("Мод «${mod.name()}» выключен. Попробуй запустить игру снова", Aether.Ok)
+						state.say("Мод «${mod.name}» выключен. Попробуй запустить игру снова", Aether.Ok)
 					} catch (e: Exception) {
 						state.fail("Не удалось выключить мод", e)
 					}
