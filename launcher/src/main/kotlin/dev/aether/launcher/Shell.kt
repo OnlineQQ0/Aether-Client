@@ -95,6 +95,8 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 		val sky = skyClock()
 		Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = 1.06f - 0.06f * settle; scaleY = scaleX }) { night(sky.value) }
 		Box(Modifier.at(SIDE, 0, PW, H).background(Color(8, 9, 14).copy(alpha = dim)))
+		// the sky is brightest along the top, where the tabs and the profile row are: darkened there so the words read
+		Box(Modifier.at(SIDE, 0, PW, 230).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(8, 9, 14, 190), Color(8, 9, 14, 120), Color(8, 9, 14, 0)))))
 		WindowDraggableArea(Modifier.at(0, 0, W, TOP)) { Box(Modifier.fillMaxSize()) }
 		Box(Modifier.fillMaxSize().rise(part(SPLASH_MS + 40, 360), x = -20f)) { Sidebar(state) }
 		Box(Modifier.at(SIDE, 0, 1, H).background(Color.White.copy(alpha = 16 / 255f)).alpha(part(SPLASH_MS, 300)))

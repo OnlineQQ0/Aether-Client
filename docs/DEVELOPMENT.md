@@ -129,6 +129,10 @@ Before starting the game, `Game.trueFullscreen` marks its `javaw.exe` with the W
 
 The Worlds page enters a world with `-Daether.world=<folder>`: the client opens it from the main menu itself. The standard `--quickPlaySingleplayer` opened the world too early, and XaeroLib crashed the integrated server.
 
+The window is opaque: a transparent Windows window copies every frame through the CPU, and with a living sky that caused stutters and jerky dragging. Windows 11 itself rounds the corners (`DwmSetWindowAttribute`, `DWMWA_WINDOW_CORNER_PREFERENCE`, through JNA); on Windows 10 they're square.
+
+The sky updates on a timer 30 times a second, and only while the window has focus (`skyClock`): waiting for every frame with `withFrameNanos` made the window redraw constantly. The sky and mountain layers are pre-flattened into two window-sized images (`Night.flattened`), and a Skia shader draws the aurora between them in a single pass. The top of the page has a darkening gradient so tab and toggle labels don't blend into the aurora. Measured: about 20% of one core with focus, 1% without, 2% minimized.
+
 Animations are time-based. When the window opens there's a splash of about 1.7 s: the mountain layers rise at different speeds, stars twinkle, the mark is drawn as an outline and filled in, the letters of AETHER come in one by one with a line filling underneath; then the splash fades and the sidebar, tabs and page settle into place one after the other. The clock starts after the window's first frames are actually shown, otherwise the beginning got lost while the window appeared. Page changes use `AnimatedContent`: the new page fades in and slides 14 units over 300 ms while the old one fades out in the first 100 ms; the tab highlight slides over 280 ms. Catalog descriptions wrap onto more lines and the row grows to fit.
 
 ## Security
