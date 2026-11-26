@@ -26,6 +26,7 @@ fun SettingsPage(state: LauncherState) {
 	var priority by remember { mutableStateOf(state.flag("priority", true)) }
 	var record by remember { mutableStateOf(state.flag("profileNext")) }
 	var discord by remember { mutableStateOf(state.flag("discord", true)) }
+	var tray by remember { mutableStateOf(state.flag("tray", true)) }
 	val total = Installer.totalMemoryMb()
 	fun step(delta: Int) {
 		memory = (memory + delta).coerceIn(1024, total / 512 * 512 - 1024)
@@ -47,6 +48,7 @@ fun SettingsPage(state: LauncherState) {
 		state.prefs.setProperty("priority", priority.toString())
 		state.prefs.setProperty("profileNext", record.toString())
 		state.prefs.setProperty("discord", discord.toString())
+		state.prefs.setProperty("tray", tray.toString())
 		state.storePrefs()
 		state.say("Параметры сохранены для профиля «${state.profileName(profile)}». Применятся при следующем запуске игры", Aether.Ok)
 	}
@@ -75,16 +77,17 @@ fun SettingsPage(state: LauncherState) {
 			Triple("Высокий приоритет игры", priority) { on: Boolean -> priority = on },
 			Triple("Записать профиль производительности", record) { on: Boolean -> record = on },
 			Triple("Статус в Discord", discord) { on: Boolean -> discord = on },
+			Triple("Сворачивать в трей", tray) { on: Boolean -> tray = on },
 		).forEachIndexed { i, (label, on, set) ->
 			Toggle(on, Modifier.at(28, 296 + i * 30)) { set(it) }
 			Text(label, note, Modifier.at(72, 297 + i * 30))
 		}
-		AetherButton("Сохранить", Kind.Primary, Modifier.at(28, 426, 150, 40)) { save() }
-		AetherButton("По умолчанию", Kind.Glass, Modifier.at(188, 428, 140, 36)) {
+		AetherButton("Сохранить", Kind.Primary, Modifier.at(28, 456, 150, 40)) { save() }
+		AetherButton("По умолчанию", Kind.Glass, Modifier.at(188, 458, 140, 36)) {
 			memory = Installer.defaultMemoryMb()
 			jvm = Installer.DEFAULT_JVM
 		}
-		AetherButton("Открыть папку лаунчера", Kind.Glass, Modifier.at(28, PH - 100, 210, 36)) { state.open(Installer.home()) }
-		AetherButton("Ярлык на рабочем столе", Kind.Glass, Modifier.at(246, PH - 100, 210, 36)) { state.shortcut() }
+		AetherButton("Открыть папку лаунчера", Kind.Glass, Modifier.at(28, PH - 56, 210, 36)) { state.open(Installer.home()) }
+		AetherButton("Ярлык на рабочем столе", Kind.Glass, Modifier.at(246, PH - 56, 210, 36)) { state.shortcut() }
 	}
 }

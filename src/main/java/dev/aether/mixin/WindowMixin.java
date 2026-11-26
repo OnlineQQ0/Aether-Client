@@ -16,12 +16,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.io.IOException;
 
-/** The window keeps the Aether name and icon; title mods and the game's own updates go through here too. */
+/**
+ * The window keeps the Aether name and icon (title mods and the game's own updates go through here too), and stays up
+ * fullscreen while a screenshot tool is in front, see GameWindow.
+ */
 @Mixin(Window.class)
 public abstract class WindowMixin {
 	@Shadow
 	@Final
 	private long handle;
+
+	@Inject(method = "<init>", at = @At("TAIL"))
+	private void aether$created(CallbackInfo ci) {
+		GameWindow.keepUpForScreenshots(handle);
+	}
 
 	@ModifyVariable(method = "setTitle", at = @At("HEAD"), argsOnly = true)
 	private String aether$title(String title) {

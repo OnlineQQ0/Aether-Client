@@ -42,6 +42,7 @@ public class AetherClient implements ClientModInitializer {
 		Thread warmUp = new Thread(dev.aether.ui.AetherTitleScreen::warmUp, "Aether menu warm-up");
 		warmUp.setDaemon(true);
 		warmUp.start();
+		dev.aether.ui.AccountChip.register();
 		ModuleManager.init();
 		ConfigManager.init();
 		Friends.load();

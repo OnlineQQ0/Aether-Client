@@ -1,6 +1,7 @@
 package dev.aether.launcher
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -12,6 +13,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
@@ -41,6 +43,8 @@ object Launcher {
 	/** A local port the running launcher listens on; a second copy knocks there and closes itself. */
 	private const val PORT = 45781
 	private var shown: Frame? = null
+	/** The window is hidden and the launcher lives in the notification area. */
+	private val inTray = mutableStateOf(false)
 
 	@JvmStatic
 	fun main(args: Array<String>) {
@@ -59,9 +63,16 @@ object Launcher {
 		val icon = BitmapPainter(ImageIO.read(Launcher::class.java.getResource("/icon.png")).toComposeImageBitmap())
 		application {
 			val window = rememberWindowState(size = DpSize(W.dp, H.dp), position = WindowPosition.Aligned(Alignment.Center))
+			if (inTray.value) {
+				Tray(icon, tooltip = "Aether Launcher", onAction = { inTray.value = false }, menu = {
+					Item("Открыть") { inTray.value = false }
+					Item("Выход") { exitProcess(0) }
+				})
+			}
 			Window(
 				onCloseRequest = { exitProcess(0) },
 				state = window,
+				visible = !inTray.value,
 				title = "Aether Launcher",
 				icon = icon,
 				undecorated = true,
@@ -87,7 +98,8 @@ object Launcher {
 					if (state.installed) state.autostart()
 					state.discordLoop()
 				}
-				Shell(state, minimise = { window.isMinimized = true }, close = { exitProcess(0) })
+				LaunchedEffect(inTray.value) { if (!inTray.value) this@Window.window.toFront() }
+				Shell(state, minimise = { if (state.flag("tray", true)) inTray.value = true else window.isMinimized = true }, close = { exitProcess(0) })
 				if (args.size >= 2 && args[0] == "--shot") LaunchedEffect(Unit) { shot(state, args, this@Window.window) }
 			}
 			if (window.placement == WindowPlacement.Maximized) window.placement = WindowPlacement.Floating
@@ -132,6 +144,7 @@ object Launcher {
 				try {
 					server.accept().use {
 						EventQueue.invokeLater {
+							inTray.value = false
 							shown?.apply {
 								extendedState = Frame.NORMAL
 								toFront()
