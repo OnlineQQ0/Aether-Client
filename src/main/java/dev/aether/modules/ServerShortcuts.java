@@ -60,7 +60,8 @@ public class ServerShortcuts extends Module {
 	}
 
 	public static final class Shortcut {
-		public String name, ip, trigger, icon;
+		/** triggerName is the menu item's own name, to tell the hub's compass from any other; empty in old shortcuts. */
+		public String name, ip, trigger, triggerName = "", icon;
 		public final List<Step> steps = new ArrayList<>();
 
 		public ItemStack iconStack() {
@@ -74,6 +75,7 @@ public class ServerShortcuts extends Module {
 	private final NumberSetting clickDelay = number("click_delay", "Delay between clicks", 250, 50, 3000, 50, "ms");
 	private final NumberSetting retryDelay = number("retry_delay", "Try again if the server is full after", 1, 0.2, 30, 0.1, "s");
 	private final NumberSetting itemWait = number("item_wait", "Wait for the hub item", 60, 10, 300, 5, "s");
+	private final BoolSetting comeBack = bool("come_back", "Go back if sent to the hub", false);
 
 	public final List<Shortcut> shortcuts = new ArrayList<>();
 
@@ -86,7 +88,7 @@ public class ServerShortcuts extends Module {
 	private boolean recording;
 	private long recordSince, lastMenu;
 	private final List<Step> recorded = new ArrayList<>();
-	private String recordTrigger, recordIcon;
+	private String recordTrigger, recordTriggerName, recordIcon;
 
 	/** The route just finished: a refusal right after it means going again. */
 	private Shortcut finished;
@@ -96,6 +98,16 @@ public class ServerShortcuts extends Module {
 	private long backoff, retryAt;
 	/** A retry: the hub is already settled, no need for the long wait before using the item. */
 	private boolean quickStart;
+
+	/**
+	 * The last route that got somewhere on a server, kept across disconnects: Auto Reconnect follows it after joining
+	 * again, and "go back" follows it when the server drops the player back into its hub.
+	 */
+	private Shortcut lastRoute;
+	private Object arrivedLevel;
+	private long hubSince;
+	private final List<Long> comebacks = new ArrayList<>();
+	private static final int COMEBACKS_PER_HOUR = 20;
 
 	public ServerShortcuts() {
 		super("server_shortcuts", "Server Shortcuts", "One click onto a server and the right place in it", Category.CHAT, "chevrons-right");
@@ -162,6 +174,7 @@ public class ServerShortcuts extends Module {
 		if (recorded.isEmpty()) {
 			ItemStack hand = mc.player.getMainHandItem();
 			recordTrigger = hand.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(hand.getItem()).toString();
+			recordTriggerName = hand.isEmpty() ? "" : hand.getHoverName().getString();
 		}
 		recordIcon = BuiltInRegistries.ITEM.getKey(slot.getItem().getItem()).toString();
 		recorded.add(new Step(slotIndex, slot.getItem().getHoverName().getString()));
@@ -186,10 +199,12 @@ public class ServerShortcuts extends Module {
 		var server = mc.getCurrentServer();
 		s.ip = server == null ? "" : server.ip;
 		s.trigger = recordTrigger;
+		s.triggerName = recordTriggerName;
 		s.icon = recordIcon;
 		s.steps.addAll(recorded);
 		shortcuts.add(s);
 		saveFile();
+		arrived(s);
 		Chat.info(L.tr("aether.server_shortcuts.saved", "Shortcut saved: %s", s.name));
 	}
 
@@ -219,6 +234,49 @@ public class ServerShortcuts extends Module {
 		running = null;
 		stage = Stage.IDLE;
 		step = 0;
+	}
+
+	/** The route to follow again after reconnecting to this server, if one got somewhere here. */
+	public Shortcut routeFor(String ip) {
+		return lastRoute != null && ConfigManager.serverKey(lastRoute.ip).equals(ConfigManager.serverKey(ip)) ? lastRoute : null;
+	}
+
+	private void arrived(Shortcut s) {
+		lastRoute = s;
+		arrivedLevel = mc.level;
+		hubSince = 0;
+	}
+
+	private boolean isTrigger(ItemStack stack, Shortcut s) {
+		if (!stack.is(item(s.trigger))) return false;
+		return s.triggerName.isEmpty() || stack.getHoverName().getString().equals(s.triggerName);
+	}
+
+	/**
+	 * Sent back to the hub without a disconnect (kicked from the mode, the mode restarting): the world changed since
+	 * arriving and the hub's menu item sits in the hotbar for a few seconds. Limited per hour, so a mode that keeps
+	 * throwing the player out doesn't become a loop.
+	 */
+	private void watchForHub(long now) {
+		if (!comeBack.get() || lastRoute == null || stage != Stage.IDLE || recording || retryAt != 0 || mc.player == null) return;
+		var server = mc.getCurrentServer();
+		if (server == null || !ConfigManager.serverKey(server.ip).equals(ConfigManager.serverKey(lastRoute.ip))) return;
+		boolean inHub = mc.level != arrivedLevel && mc.screen == null;
+		if (inHub) {
+			inHub = false;
+			for (int i = 0; i < 9 && !inHub; i++) inHub = isTrigger(mc.player.getInventory().getItem(i), lastRoute);
+		}
+		if (!inHub) {
+			hubSince = 0;
+			return;
+		}
+		if (hubSince == 0) hubSince = now;
+		if (now - hubSince < 4_000) return;
+		comebacks.removeIf(t -> now - t > 3_600_000);
+		if (comebacks.size() >= COMEBACKS_PER_HOUR) return;
+		comebacks.add(now);
+		AetherClient.LOG.info("Shortcut {}: back in the hub, going again", lastRoute.name);
+		runHere(lastRoute);
 	}
 
 	public void onDisconnect() {
@@ -257,6 +315,7 @@ public class ServerShortcuts extends Module {
 	public void onTick() {
 		long now = System.currentTimeMillis();
 		if (recording) tickRecording(now);
+		watchForHub(now);
 		if (retryAt != 0) {
 			if (finished == null || mc.level != finishedLevel) {
 				// moved: it let us in, or somewhere else entirely
@@ -287,9 +346,9 @@ public class ServerShortcuts extends Module {
 				}
 				// /login and the like come first; don't touch anything while a screen is open
 				if (mc.screen != null) return;
-				Item trigger = item(running.trigger);
+				if (item(running.trigger) == Items.AIR) return;
 				for (int i = 0; i < 9; i++) {
-					if (trigger != Items.AIR && mc.player.getInventory().getItem(i).is(trigger)) {
+					if (isTrigger(mc.player.getInventory().getItem(i), running)) {
 						originalSlot = mc.player.getInventory().getSelectedSlot();
 						mc.player.getInventory().setSelectedSlot(i);
 						stage = Stage.USE;
@@ -336,6 +395,7 @@ public class ServerShortcuts extends Module {
 					finished = running;
 					finishedAt = now;
 					finishedLevel = mc.level;
+					arrived(running);
 				}
 				if (step >= running.steps.size()) stage = Stage.DONE;
 			}
@@ -435,6 +495,7 @@ public class ServerShortcuts extends Module {
 				s.ip = o.get("ip").getAsString();
 				s.trigger = o.get("trigger").getAsString();
 				s.icon = o.has("icon") ? o.get("icon").getAsString() : s.trigger;
+				s.triggerName = o.has("trigger_name") ? o.get("trigger_name").getAsString() : "";
 				for (JsonElement step : o.getAsJsonArray("steps")) {
 					JsonObject j = step.getAsJsonObject();
 					s.steps.add(new Step(j.get("slot").getAsInt(), j.get("name").getAsString()));
@@ -454,6 +515,7 @@ public class ServerShortcuts extends Module {
 			o.addProperty("ip", s.ip);
 			o.addProperty("trigger", s.trigger);
 			o.addProperty("icon", s.icon);
+			o.addProperty("trigger_name", s.triggerName);
 			JsonArray steps = new JsonArray();
 			for (Step step : s.steps) {
 				JsonObject j = new JsonObject();

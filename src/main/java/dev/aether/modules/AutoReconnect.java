@@ -25,6 +25,7 @@ public class AutoReconnect extends Module {
 	private final NumberSetting delay = number("delay", "Reconnect after", 5, 1, 60, 1, "s");
 	/** 0 means keep trying. */
 	private final NumberSetting tries = number("tries", "Tries in a row (0 = no limit)", 10, 0, 100, 1, "");
+	private final dev.aether.setting.BoolSetting route = bool("route", "Then follow the last shortcut", true);
 
 	private ServerData last;
 	private long joinedAt;
@@ -47,6 +48,9 @@ public class AutoReconnect extends Module {
 	private void reconnect() {
 		if (last == null) return;
 		attempts++;
+		// back to the place in the server too: the shortcut that last got somewhere here waits for the hub's item
+		var shortcut = route.get() ? dev.aether.module.ModuleManager.SERVER_SHORTCUTS.routeFor(last.ip) : null;
+		if (shortcut != null && dev.aether.module.ModuleManager.SERVER_SHORTCUTS.isEnabled()) dev.aether.module.ModuleManager.SERVER_SHORTCUTS.prepare(shortcut);
 		ConnectScreen.startConnecting(new JoinMultiplayerScreen(new TitleScreen()), mc, ServerAddress.parseString(last.ip), last, false, null);
 	}
 
