@@ -1015,11 +1015,8 @@
 	"aether.setting.custom_fog.end": "Свой цвет в Энде",
 	"aether.setting.custom_fog.end_color": "Цвет тумана в Энде",
 	"aether.module.motion_blur": "Размытие в движении",
-	"aether.module.motion_blur.desc": "Мягкий шлейф при быстрых поворотах камеры",
+	"aether.module.motion_blur.desc": "Плавное размытие при движении камеры",
 	"aether.setting.motion_blur.strength": "Сила размытия",
-	"aether.setting.motion_blur.when": "Размывать",
-	"aether.mode.always": "Всегда",
-	"aether.mode.when_the_view_moves": "Когда двигается камера",
 	"aether.setting.clean_screen.effect_icons": "Скрыть значки моих эффектов",
 	"aether.setting.clean_screen.own_particles": "Скрыть частицы зелий вокруг меня",
 	"aether.setting.clean_screen.blindness": "Без слепоты и темноты на экране"

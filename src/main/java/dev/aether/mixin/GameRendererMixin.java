@@ -24,18 +24,19 @@ public abstract class GameRendererMixin {
 		return ModuleManager.VIEW_MODEL == null || !ModuleManager.VIEW_MODEL.handsStill();
 	}
 
-	@org.spongepowered.asm.mixin.Shadow
-	@org.spongepowered.asm.mixin.Final
-	private net.minecraft.client.Minecraft minecraft;
-	@org.spongepowered.asm.mixin.Shadow
-	@org.spongepowered.asm.mixin.Final
-	private com.mojang.blaze3d.resource.CrossFrameResourcePool resourcePool;
-
-	/** Motion Blur: runs over the finished world picture, before the HUD is drawn on top. */
-	@Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/fog/FogRenderer;endFrame()V"))
-	private void aether$motionBlur(net.minecraft.client.DeltaTracker delta, boolean tick, CallbackInfo ci) {
-		if (minecraft.level == null || ModuleManager.MOTION_BLUR == null || !ModuleManager.MOTION_BLUR.isEnabled()) return;
-		ModuleManager.MOTION_BLUR.render(resourcePool);
+	/** Motion Blur: right after the world is drawn, while the depth buffer still holds it and before the hand. */
+	@WrapOperation(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;renderLevel(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;Lnet/minecraft/client/DeltaTracker;ZLnet/minecraft/client/Camera;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z)V"))
+	private void aether$motionBlur(net.minecraft.client.renderer.LevelRenderer level, com.mojang.blaze3d.resource.GraphicsResourceAllocator pool, net.minecraft.client.DeltaTracker delta, boolean outline, net.minecraft.client.Camera camera,
+			org.joml.Matrix4f view, org.joml.Matrix4f projection, org.joml.Matrix4f culling, com.mojang.blaze3d.buffers.GpuBufferSlice fog, org.joml.Vector4f fogColor, boolean sky, Operation<Void> original) {
+		var blur = ModuleManager.MOTION_BLUR;
+		if (blur == null || !blur.isEnabled()) {
+			original.call(level, pool, delta, outline, camera, view, projection, culling, fog, fogColor, sky);
+			return;
+		}
+		// copies: the level renderer may change the matrices it is given
+		org.joml.Matrix4f viewAtStart = new org.joml.Matrix4f(view), projectionAtStart = new org.joml.Matrix4f(projection);
+		original.call(level, pool, delta, outline, camera, view, projection, culling, fog, fogColor, sky);
+		blur.render(pool, projectionAtStart, viewAtStart, camera.position());
 	}
 
 	@ModifyArg(method = "getProjectionMatrix", at = @At(value = "INVOKE", target = "Lorg/joml/Matrix4f;perspective(FFFF)Lorg/joml/Matrix4f;"), index = 1)

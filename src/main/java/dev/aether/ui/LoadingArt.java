@@ -2,6 +2,7 @@ package dev.aether.ui;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.aether.AetherClient;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.MipmapStrategy;
@@ -76,14 +77,7 @@ public final class LoadingArt {
 	public static void progress(GuiGraphics g, int left, int y, int width, float progress, float alpha) {
 		if (alpha <= 0) return;
 		g.fill(left, y, left + width, y + 1, ARGB.color(Math.round(alpha * 30), 0xFFFFFF));
-		int filled = Math.round(width * Math.max(0, Math.min(1, progress)));
-		// the line goes from accent to accent-2 along its length, a few pixels at a time
-		int step = 4;
-		for (int x = 0; x < filled; x += step) {
-			float t = (float) x / width;
-			int colour = ARGB.color(Math.round(alpha * 255), mix(ACCENT, ACCENT_2, t));
-			g.fill(left + x, y, left + Math.min(filled, x + step), y + 1, colour);
-		}
+		lit(g, left, y, width, 0, Math.max(0, Math.min(1, progress)), alpha);
 	}
 
 	/** A one-pixel line with a short violet segment gliding along it, for waits that have no progress to show. */
@@ -91,10 +85,42 @@ public final class LoadingArt {
 		g.fill(left, y, left + width, y + 1, ARGB.color(30, 0xFFFFFF));
 		float t = (Util.getMillis() % 1400L) / 1400f;
 		float eased = t < 0.5f ? 2 * t * t : 1 - (float) Math.pow(-2 * t + 2, 2) / 2;
-		int segment = width / 3, x = left + Math.round((width - segment) * eased);
-		for (int i = 0; i < segment; i += 4) {
-			int colour = ARGB.color(255, mix(ACCENT, ACCENT_2, (float) i / segment));
-			g.fill(x + i, y, x + Math.min(segment, i + 4), y + 1, colour);
+		float from = eased * (1 - 1 / 3f);
+		lit(g, left, y, width, from, from + 1 / 3f, 1);
+	}
+
+	/**
+	 * The lit part of a line, between two shares of its width. Drawn in real screen pixels with the edge pixels
+	 * partly covered: in GUI units a moving end steps by two or three pixels at a time and reads as jerky.
+	 */
+	private static void lit(GuiGraphics g, int left, int y, int width, float from, float to, float alpha) {
+		float scale = (float) Minecraft.getInstance().getWindow().getGuiScale();
+		float start = (left + width * from) * scale, end = (left + width * to) * scale;
+		int top = Math.round(y * scale), bottom = top + Math.max(1, Math.round(scale));
+		g.pose().pushMatrix();
+		g.pose().scale(1 / scale, 1 / scale);
+		for (int x = (int) Math.floor(start); x < end; x++) {
+			float cover = Math.min(x + 1, end) - Math.max(x, start);
+			float along = (x + 0.5f - left * scale) / (width * scale);
+			g.fill(x, top, x + 1, bottom, ARGB.color(Math.round(alpha * cover * 255), mix(ACCENT, ACCENT_2, along)));
+		}
+		g.pose().popMatrix();
+	}
+
+	/**
+	 * Eases a shown value toward a target by time rather than per frame, so it moves at the same pace at any frame
+	 * rate and glides over the steps of a value that only changes on game ticks.
+	 */
+	public static final class Follower {
+		private float value = -1;
+		private long last;
+
+		public float follow(float target, float perSecond) {
+			long now = Util.getMillis();
+			if (value < 0) value = target;
+			else value += (target - value) * (1 - (float) Math.exp(-(now - last) / 1000f * perSecond));
+			last = now;
+			return value;
 		}
 	}
 

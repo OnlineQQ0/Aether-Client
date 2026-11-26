@@ -59,7 +59,7 @@ In 1.21.11 `ResourceLocation` is called `Identifier`, and a `Style` font is set 
 | Feature | How it works | Files |
 |---|---|---|
 | Armor recolor | vanilla armor is recolored to match the pack while textures load | `util/ArmorRecolor`, `mixin/TextureContentsMixin` |
-| Motion blur | a single post effect; the share of the old frame is worked out every frame from its duration, so the trail doesn't depend on FPS. The game creates the parameter buffer read-only, so it's swapped for our own through `PostPassAccessor` | `modules/MotionBlur`, `post_effect/motion_blur.json`, `shaders/post/motion_blur.fsh` |
+| Motion blur | blur along the camera's movement: from the depth and the matrices of two frames, each pixel finds where it was last frame, and the image is blurred along that path (16 jittered samples). Old frames are never blended in, so the picture doesn't lag behind a turn. The trail covers the movement of `strength × 2.5 ms`, independent of FPS. The pass runs right after `LevelRenderer.renderLevel`, while the depth buffer still holds the world, so the hand, HUD and menus stay sharp. The game creates the parameter buffer read-only, so it's swapped for our own through `PostPassAccessor` | `modules/MotionBlur`, `mixin/GameRendererMixin`, `post_effect/motion_blur.json`, `shaders/post/motion_blur.fsh` |
 | Clean screen | effect icons, our own particles, and optionally hiding blindness and darkness | `modules/CleanScreen` |
 | Effect timers, TPS, ping | `ItemHud` HUD elements. TPS is counted from time packets; "server not responding" shows after three of them and a pause longer than 2.5 s, and resets when a proxy moves you between servers. The ping graph is 12 bars drawn as rectangles, because the HUD font has no block characters | `modules/ItemHud`, `util/ServerLag` |
 | Fog and sky | custom fog; a sky with the Milky Way, nebulae, an aurora and clouds | `modules/CustomFog`, `modules/CustomSky`, `util/SkyDome` |
@@ -80,9 +80,11 @@ Settings live in `config/aether/`; per-server profiles are in `ConfigManager.ser
 
 The loading screens are drawn in `ui/LoadingArt`:
 
-- startup and resource reloads (`LoadingOverlayMixin`): a night sky made of plain shapes, the logo and a progress line. At that point the mod's resources aren't loaded yet, so the logo is registered as its own texture, `LoadingArt.LogoTexture`, and read straight from the jar, and no fonts are used on that screen. `branding/make_loading_logo.py` draws the logo picture;
-- joining a world (`LevelLoadingScreenMixin`): a caption and the same line instead of the chunk map;
+- startup and resource reloads (`LoadingOverlayMixin`): a night sky made of plain shapes, the logo and a progress line. The line follows real progress over time (`LoadingArt.Follower`) rather than vanilla's per-frame smoothing, which lagged badly; when loading is done it runs to the end in 250 ms and only then fades. At that point the mod's resources aren't loaded yet, so the logo is registered as its own texture, `LoadingArt.LogoTexture`, and read straight from the jar, and no fonts are used on that screen. `branding/make_loading_logo.py` draws the logo picture;
+- joining a world (`LevelLoadingScreenMixin`): a caption and the same line instead of the chunk map; the game only moves progress on ticks, so the line catches up over time here too;
 - connecting to a server (`ConnectScreenMixin`): a caption and a gliding segment.
+
+The glowing part of the line is drawn in real screen pixels with partly covered edges; in GUI units its end would jump 2–3 pixels at a time.
 
 ### Built-in resource pack
 

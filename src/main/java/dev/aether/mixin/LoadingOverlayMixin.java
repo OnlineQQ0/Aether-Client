@@ -11,13 +11,15 @@ import net.minecraft.util.Util;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * The Aether loading screen in place of the Mojang one. Timing is the game's own (fade in when reloading in game, fade
- * out over a second, gone after two), only the picture changes.
+ * The Aether loading screen in place of the Mojang one. Fades are the game's own (in when reloading in game, out over a
+ * second, gone after two). The line follows the real progress by time instead of the game's per-frame smoothing, which
+ * lagged so far behind that the screen began to fade with the line still short of the end.
  */
 @Mixin(LoadingOverlay.class)
 public abstract class LoadingOverlayMixin {
@@ -34,13 +36,15 @@ public abstract class LoadingOverlayMixin {
 	private boolean fadeIn;
 
 	@Shadow
-	private float currentProgress;
-
-	@Shadow
 	private long fadeOutStart;
 
 	@Shadow
 	private long fadeInStart;
+
+	@Unique
+	private final LoadingArt.Follower aether$shown = new LoadingArt.Follower();
+	@Unique
+	private float aether$finishFrom = -1;
 
 	@Inject(method = "registerTextures", at = @At("TAIL"))
 	private static void aether$logo(TextureManager textures, CallbackInfo ci) {
@@ -76,11 +80,20 @@ public abstract class LoadingOverlayMixin {
 		int cy = Math.round(height * 0.45F);
 		LoadingArt.logo(g, width / 2, cy, logoWidth, content);
 
-		currentProgress = Mth.clamp(currentProgress * 0.95F + reload.getActualProgress() * 0.050000012F, 0.0F, 1.0F);
-		if (out < 1.0F) {
+		float progress, lineAlpha = content;
+		if (out < 0) {
+			progress = aether$shown.follow(reload.getActualProgress(), 6);
+		} else {
+			// done: the line runs to the end in the first quarter second, then fades with the rest
+			if (aether$finishFrom < 0) aether$finishFrom = aether$shown.follow(1, 6);
+			float finish = Mth.clamp(out / 0.25F, 0, 1);
+			progress = Mth.lerp(1 - (1 - finish) * (1 - finish), aether$finishFrom, 1);
+			lineAlpha *= 1 - Mth.clamp((out - 0.25F) / 0.75F, 0, 1);
+		}
+		if (lineAlpha > 0) {
 			int barWidth = Math.round(logoWidth * 0.7F);
 			int barY = cy + Math.round(logoWidth * 112F / 591F / 2F) + 18;
-			LoadingArt.progress(g, width / 2 - barWidth / 2, barY, barWidth, currentProgress, content * (1.0F - Mth.clamp(out, 0.0F, 1.0F)));
+			LoadingArt.progress(g, width / 2 - barWidth / 2, barY, barWidth, progress, lineAlpha);
 		}
 		if (out >= 2.0F) minecraft.setOverlay(null);
 	}

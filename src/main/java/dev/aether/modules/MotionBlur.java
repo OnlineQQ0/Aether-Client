@@ -7,93 +7,103 @@ import dev.aether.mixin.PostChainAccessor;
 import dev.aether.mixin.PostPassAccessor;
 import dev.aether.module.Category;
 import dev.aether.module.Module;
-import dev.aether.setting.ModeSetting;
 import dev.aether.setting.NumberSetting;
-import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.LevelTargetBundle;
 import net.minecraft.client.renderer.PostChain;
 import net.minecraft.client.renderer.PostPass;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 import org.lwjgl.system.MemoryStack;
 
 import java.nio.ByteBuffer;
 import java.util.Map;
 
 /**
- * Motion blur: each frame of the world is blended with what was on screen before it, so fast turns leave a soft
- * trail. Done as a post effect on the world only; the HUD and menus stay sharp.
+ * Motion blur along the camera's movement. Each pixel is traced back to where it was on screen in the previous frame
+ * (from the depth and both frames' camera matrices) and smeared along that path. Nothing from older frames is mixed
+ * in, so the picture never lags behind the view; frame blending did, and read as a low frame rate.
  * <p>
- * How much of the old picture stays is worked out every frame: from the frame's length, so the trail is as long at
- * 60 frames a second as at 300, and, in the "camera" mode, from how fast the view is turning.
+ * Runs right after the world is drawn, while the depth buffer still holds the world: the hand, HUD and menus come
+ * later and stay sharp.
  */
 public class MotionBlur extends Module {
 	private static final Identifier CHAIN = Identifier.fromNamespaceAndPath("aether", "motion_blur");
 	private static final String UNIFORM = "MotionBlurConfig";
+	private static final int UNIFORM_SIZE = 80;
+	/** Exposure per strength step: the blur covers the camera's movement over strength * 2.5 ms. */
+	private static final float SECONDS_PER_STEP = 0.0025f;
 
 	private final NumberSetting strength = number("strength", "Strength", 5, 1, 10, 1, "");
-	private final ModeSetting when = mode("when", "Blur", "Always", "Always", "When the view moves");
 
-	/** The chain the amount buffer was put into; a resource reload makes a new one. */
+	/** The chain the uniform buffer was put into; a resource reload makes a new one. */
 	private PostChain prepared;
-	private GpuBuffer amount;
+	private GpuBuffer uniform;
+	private final Matrix4f lastViewProjection = new Matrix4f();
+	private Vec3 lastPosition;
 	private long lastFrame;
-	private int lastWidth, lastHeight;
-	private float lastYaw, lastPitch, moving;
-	private Vec3 lastPos = Vec3.ZERO;
 
 	public MotionBlur() {
-		super("motion_blur", "Motion Blur", "A soft trail on fast camera moves", Category.EFFECTS, "sparkles");
+		super("motion_blur", "Motion Blur", "Smooth blur while the camera moves", Category.EFFECTS, "sparkles");
 	}
 
-	/** The game makes the effect's settings read-only; ours has to change every frame, so it gets a buffer of its own. */
+	@Override
+	public void onDisable() {
+		lastPosition = null;
+	}
+
+	/** The game makes the effect's settings read-only; ours change every frame, so they get a buffer of their own. */
 	private boolean prepare(PostChain chain) {
-		if (chain == prepared) return amount != null;
+		if (chain == prepared) return uniform != null;
 		prepared = chain;
-		amount = null;
+		uniform = null;
 		for (PostPass pass : ((PostChainAccessor) chain).aether$passes()) {
 			Map<String, GpuBuffer> uniforms = ((PostPassAccessor) pass).aether$uniforms();
 			GpuBuffer old = uniforms.get(UNIFORM);
 			if (old == null) continue;
-			amount = RenderSystem.getDevice().createBuffer(() -> "Aether motion blur amount", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 16);
-			uniforms.put(UNIFORM, amount);
+			uniform = RenderSystem.getDevice().createBuffer(() -> "Aether motion blur", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, UNIFORM_SIZE);
+			uniforms.put(UNIFORM, uniform);
 			old.close();
 		}
-		return amount != null;
+		return uniform != null;
 	}
 
-	/** Runs over the finished world picture, before the HUD is drawn on top. */
-	public void render(GraphicsResourceAllocator pool) {
+	/**
+	 * Blurs the world picture. The view matrix holds only the camera's rotation: the world is drawn relative to the
+	 * camera, so the camera's own movement between frames is added from its positions.
+	 */
+	public void render(GraphicsResourceAllocator pool, Matrix4fc projection, Matrix4fc view, Vec3 position) {
 		PostChain chain = mc.getShaderManager().getPostChain(CHAIN, LevelTargetBundle.MAIN_TARGETS);
 		if (chain == null || !prepare(chain)) return;
-		var target = mc.getMainRenderTarget();
+
 		long now = System.nanoTime();
 		float seconds = (now - lastFrame) / 1e9f;
-		// after a pause, or a new window size, what was kept is an old picture: start again from this frame
-		boolean fresh = seconds > 0.25f || target.width != lastWidth || target.height != lastHeight;
 		lastFrame = now;
-		lastWidth = target.width;
-		lastHeight = target.height;
+		Matrix4f viewProjection = new Matrix4f(projection).mul(view);
+		// after a pause or a teleport the previous frame says nothing about this one's motion
+		boolean fresh = lastPosition == null || seconds > 0.25f || position.distanceToSqr(lastPosition) > 64;
 
-		Camera camera = mc.gameRenderer.getMainCamera();
-		float turned = Math.abs(net.minecraft.util.Mth.wrapDegrees(camera.yRot() - lastYaw)) + Math.abs(camera.xRot() - lastPitch);
-		float moved = (float) camera.position().distanceTo(lastPos);
-		lastYaw = camera.yRot();
-		lastPitch = camera.xRot();
-		lastPos = camera.position();
-		// degrees and blocks a second: a slow look around blurs little, a flick blurs fully
-		float speed = fresh ? 0 : Math.min(1, (turned / seconds) / 180f + (moved / seconds) / 30f);
-		moving = fresh ? 0 : moving + (speed - moving) * Math.min(1, seconds * 12);
-
-		// how much of the old picture is left after 1/60 of a second
-		float keep = 0.30f + 0.06f * (float) Math.round(strength.get());
-		if (when.get().equals("When the view moves")) keep *= moving;
-		float value = fresh ? 0 : (float) Math.pow(Math.min(0.95f, keep), Math.min(seconds, 0.1f) * 60);
-		try (MemoryStack stack = MemoryStack.stackPush()) {
-			ByteBuffer bytes = stack.malloc(16);
-			bytes.putFloat(0, value);
-			RenderSystem.getDevice().createCommandEncoder().writeToBuffer(amount.slice(), bytes);
+		Matrix4f reproject = new Matrix4f();
+		float exposure = 0;
+		if (!fresh) {
+			Vec3 moved = position.subtract(lastPosition);
+			reproject.set(lastViewProjection)
+					.translate((float) moved.x, (float) moved.y, (float) moved.z)
+					.mul(new Matrix4f(viewProjection).invert());
+			// the screen motion measured is one frame's worth; scaling by exposure over frame time keeps the trail
+			// the same length at any frame rate
+			exposure = (float) Math.round(strength.get()) * SECONDS_PER_STEP / Math.max(seconds, 0.001f);
 		}
-		chain.process(target, pool);
+		lastViewProjection.set(viewProjection);
+		lastPosition = position;
+
+		try (MemoryStack stack = MemoryStack.stackPush()) {
+			ByteBuffer bytes = stack.calloc(UNIFORM_SIZE);
+			reproject.get(0, bytes);
+			bytes.putFloat(64, exposure);
+			RenderSystem.getDevice().createCommandEncoder().writeToBuffer(uniform.slice(), bytes);
+		}
+		chain.process(mc.getMainRenderTarget(), pool);
 	}
 }
