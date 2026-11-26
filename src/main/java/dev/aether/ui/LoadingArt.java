@@ -30,6 +30,10 @@ public final class LoadingArt {
 	private static final int MARK_END = 124;
 	private static final int[][] LETTERS = {{140, 224}, {224, 289}, {289, 364}, {364, 441}, {441, 511}, {511, 591}};
 	private static final String[] LAYER_NAMES = {"sky", "mountains_far", "mountains_mid", "mountains_near"};
+	/** The aurora that drifts over the sky, in the menu and here; drawn by branding/make_aurora.py. */
+	public static final Identifier MENU_AURORA = Identifier.fromNamespaceAndPath(AetherClient.MOD_ID, "textures/menu/aurora_band.png");
+	private static final Identifier LOADING_AURORA = Identifier.fromNamespaceAndPath(AetherClient.MOD_ID, "loading/aurora_band");
+	private static final int BAND_W = 2048, BAND_H = 512, STRIPS = 160;
 	/** The menu's sky and mountains under names of their own: these are read from the jar while resources load. */
 	public static final Identifier[] LAYERS = java.util.Arrays.stream(LAYER_NAMES)
 			.map(name -> Identifier.fromNamespaceAndPath(AetherClient.MOD_ID, "loading/" + name)).toArray(Identifier[]::new);
@@ -70,6 +74,7 @@ public final class LoadingArt {
 			g.pose().translate((width - w) / 2f, height - h + lift);
 			g.blit(RenderPipelines.GUI_TEXTURED, LAYERS[i], 0, 0, 0, 0, w, h, LAYER_W, LAYER_H, LAYER_W, LAYER_H, ARGB.white(alpha * shown));
 			g.pose().popMatrix();
+			if (i == 0) aurora(g, LOADING_AURORA, width, height, alpha * at(since, 120, 700), Util.getMillis() / 1000.0);
 		}
 		g.fillGradient(0, Math.round(height * 0.35f), width, height, ARGB.color(0, GROUND), ARGB.color(Math.round(alpha * 230), GROUND));
 		g.fill(0, 0, width, height, ARGB.color(Math.round(alpha * 90), SKY_TOP));
@@ -80,6 +85,39 @@ public final class LoadingArt {
 			int x = Math.round(star[0] * width), y = Math.round(star[1] * height), size = (int) star[2];
 			g.fill(x, y, x + size, y + size, ARGB.color(Math.round(alpha * starsIn * twinkle * 200), 0xFFFFFF));
 		}
+	}
+
+	/**
+	 * The aurora band in narrow upright strips, each lifted by a slow wave of its own place along the band, so the
+	 * curtains ripple while the band drifts sideways; a second, fainter copy drifts the other way. The band wraps around
+	 * seamlessly, so it drifts for ever. Same movement as the launcher's sky.
+	 */
+	public static void aurora(GuiGraphics g, Identifier band, int width, int height, float alpha, double seconds) {
+		if (alpha <= 0) return;
+		float top = height * 0.01f, tall = height * 0.46f, scale = tall / BAND_H;
+		float stripWidth = (float) width / STRIPS;
+		int source = Math.max(1, Math.round(stripWidth / scale));
+		for (int copy = 0; copy < 2; copy++) {
+			float speed = copy == 0 ? 7 : -4.5f, strength = alpha * (copy == 0 ? 0.6f : 0.32f);
+			for (int i = 0; i < STRIPS; i++) {
+				float x = i * stripWidth;
+				int u = Math.floorMod(Math.round(x / scale + (float) seconds * speed + copy * 731), BAND_W);
+				double turn = (double) u / BAND_W * 2 * Math.PI;
+				double wave = Math.sin(turn * 3 + seconds * 0.35 + copy * 2) * 0.03 + Math.sin(turn * 8 - seconds * 0.6) * 0.01;
+				float shimmer = 0.7f + 0.3f * (float) Math.sin(turn * 13 + seconds * 0.9 + copy * 1.7);
+				int first = Math.min(source, BAND_W - u);
+				strip(g, band, x, top + (float) wave * height, u, first, scale, tall, strength * shimmer);
+				if (first < source) strip(g, band, x + first * scale, top + (float) wave * height, 0, source - first, scale, tall, strength * shimmer);
+			}
+		}
+	}
+
+	private static void strip(GuiGraphics g, Identifier band, float x, float y, int u, int columns, float scale, float tall, float alpha) {
+		g.pose().pushMatrix();
+		g.pose().translate(x, y);
+		g.pose().scale(scale, tall / BAND_H);
+		g.blit(RenderPipelines.GUI_TEXTURED, band, 0, 0, u, 0, columns + 1, BAND_H, columns, BAND_H, BAND_W, BAND_H, ARGB.white(alpha));
+		g.pose().popMatrix();
 	}
 
 	/** The mark rises into place, then the letters of the wordmark follow one by one, all from the one picture. */
@@ -187,12 +225,14 @@ public final class LoadingArt {
 		public static void loadLayers(net.minecraft.client.renderer.texture.TextureManager textures) {
 			if (layersLoaded) return;
 			for (int i = 0; i < LAYERS.length; i++) textures.registerAndLoad(LAYERS[i], new JarTexture(LAYERS[i], "/assets/aether/textures/menu/" + LAYER_NAMES[i] + ".png"));
+			textures.registerAndLoad(LOADING_AURORA, new JarTexture(LOADING_AURORA, "/assets/aether/textures/menu/aurora_band.png"));
 			layersLoaded = true;
 		}
 
 		/** The layers are copies of the menu's own textures; between loading screens they only take memory. */
 		public static void releaseLayers(net.minecraft.client.renderer.texture.TextureManager textures) {
 			for (Identifier layer : LAYERS) textures.release(layer);
+			textures.release(LOADING_AURORA);
 			layersLoaded = false;
 		}
 

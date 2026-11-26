@@ -90,6 +90,7 @@ public final class MenuBackground {
 		// cover the screen with a little to spare for the shifting
 		float cover = Math.max(w / 1920f, h / 1080f) * 1.06f;
 		layer(g, SKY, w, h, cover, 0.15f, time, 0);
+		LoadingArt.aurora(g, LoadingArt.MENU_AURORA, w, h, 1, time);
 		specks(g, w, h / 2, time);
 		layer(g, FAR, w, h, cover, 0.35f, time, 1);
 		layer(g, MID, w, h, cover, 0.6f, time, 2);
