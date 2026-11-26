@@ -183,7 +183,7 @@ private val bandShader: SkiaShader by lazy {
 
 private fun DrawScope.aurora(seconds: Float, alpha: Float) {
 	if (alpha <= 0f) return
-	for ((speed, phase, strength) in listOf(Triple(7f, 0f, 0.6f), Triple(-4.5f, 731f, 0.32f))) {
+	for ((speed, phase, strength) in listOf(Triple(7f, 0f, 0.5f), Triple(-4.5f, 731f, 0.26f))) {
 		val shader = RuntimeShaderBuilder(auroraEffect).apply {
 			child("band", bandShader)
 			uniform("size", size.width, size.height)
