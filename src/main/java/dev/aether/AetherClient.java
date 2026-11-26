@@ -39,6 +39,9 @@ public class AetherClient implements ClientModInitializer {
 				net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer(MOD_ID).orElseThrow(),
 				net.minecraft.network.chat.Component.literal("Aether PvP"),
 				net.fabricmc.fabric.api.resource.ResourcePackActivationType.NORMAL);
+		Thread warmUp = new Thread(dev.aether.ui.AetherTitleScreen::warmUp, "Aether menu warm-up");
+		warmUp.setDaemon(true);
+		warmUp.start();
 		ModuleManager.init();
 		ConfigManager.init();
 		Friends.load();
@@ -61,6 +64,7 @@ public class AetherClient implements ClientModInitializer {
 					}
 				}
 			}
+			dev.aether.util.GameWindow.tick(client);
 			dev.aether.util.Cooldowns.tick();
 			ConfigManager.tick();
 			if (client.player != null) dev.aether.util.ServerLag.tick();

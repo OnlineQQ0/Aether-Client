@@ -23,6 +23,8 @@ class Game(private val mc: String, private val loader: String, private val home:
 	data class Options(
 		val nick: String, val memoryMb: Long, val jvmArgs: String, val width: String, val height: String,
 		val fullscreen: Boolean, val priority: Boolean, val profile: Path?, val world: String?,
+		/** The launcher profile, empty for the main one: the game window is named after it. */
+		val instance: String = "",
 	)
 
 	/** Everything needed to start: verified to be on disk. */
@@ -143,6 +145,7 @@ class Game(private val mc: String, private val loader: String, private val home:
 			// a world to enter is passed to the client, which opens it once the main menu is up (see QuickWorld in the mod);
 			// the game's own --quickPlaySingleplayer starts the world too early and Xaero's minimap crashes it
 			options.world?.let { add("-Daether.world=$it") }
+			if (options.instance.isNotEmpty()) add("-Daether.instance=${options.instance}")
 			options.jvmArgs.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.forEach(::add)
 			arguments(ready.vanilla, "jvm", features, values)
 			arguments(ready.fabric, "jvm", features, values)

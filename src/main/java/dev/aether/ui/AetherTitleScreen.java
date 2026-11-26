@@ -138,6 +138,12 @@ public class AetherTitleScreen extends Screen {
 	}
 
 	private static final String MEDIUM = "inter_medium.ttf", SEMIBOLD = "inter_semibold.ttf";
+
+	/** Gets the menu's fonts and icons ready off the render thread, see Tex.warmUp. */
+	public static void warmUp() {
+		Tex.warmUp(List.of(MEDIUM, SEMIBOLD, "space_grotesk_bold.ttf"),
+				List.of("arrow-up-right", "globe", "log-out", "logo", "logo-inner", "package", "sliders-horizontal", "user", "users"));
+	}
 	private static final float LABEL_EM = 7.6f;
 
 	/** Sharp text from the font file, vertically centred on {@code centerY}. */

@@ -45,17 +45,15 @@ public abstract class LoadingOverlayMixin {
 	private final LoadingArt.Follower aether$shown = new LoadingArt.Follower();
 	@Unique
 	private float aether$finishFrom = -1;
+	/** Time of the animation in ms. While the game stalls the screen, it waits instead of jumping ahead afterwards. */
 	@Unique
-	private long aether$shownAt = -1;
+	private long aether$since;
+	@Unique
+	private long aether$lastFrame = -1;
 
 	@Inject(method = "registerTextures", at = @At("TAIL"))
 	private static void aether$logo(TextureManager textures, CallbackInfo ci) {
 		LoadingArt.JarTexture.registerAll(textures);
-	}
-
-	@Inject(method = "<init>", at = @At("TAIL"))
-	private void aether$layers(CallbackInfo ci) {
-		LoadingArt.JarTexture.loadLayers(minecraft.getTextureManager());
 	}
 
 	@Inject(method = "render", at = @At("HEAD"), cancellable = true)
@@ -63,8 +61,9 @@ public abstract class LoadingOverlayMixin {
 		ci.cancel();
 		int width = g.guiWidth(), height = g.guiHeight();
 		long now = Util.getMillis();
-		if (aether$shownAt < 0) aether$shownAt = now;
-		long since = now - aether$shownAt;
+		if (aether$lastFrame >= 0) aether$since += Math.min(now - aether$lastFrame, 100);
+		aether$lastFrame = now;
+		long since = aether$since;
 		if (fadeIn && fadeInStart == -1L) fadeInStart = now;
 		float out = fadeOutStart > -1L ? (now - fadeOutStart) / 1000.0F : -1.0F;
 		float in = fadeInStart > -1L ? (now - fadeInStart) / 500.0F : -1.0F;
@@ -106,7 +105,6 @@ public abstract class LoadingOverlayMixin {
 		}
 		if (out >= 2.0F) {
 			minecraft.setOverlay(null);
-			LoadingArt.JarTexture.releaseLayers(minecraft.getTextureManager());
 		}
 	}
 
