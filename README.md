@@ -3,6 +3,14 @@
 Client-side mod: fixes for vanilla desyncs plus a few PvP and convenience utilities.
 Open the menu with **Right Shift** (rebindable in Controls → Aether Client).
 
+| Launcher | Catalog |
+|---|---|
+| ![Launcher](docs/screenshots/launcher.png) | ![Catalog](docs/screenshots/catalog.png) |
+
+| Client menu | Loading screen |
+|---|---|
+| ![Client menu](docs/screenshots/menu.png) | ![Loading screen](docs/screenshots/loading.png) |
+
 ## Build
 
 ```
