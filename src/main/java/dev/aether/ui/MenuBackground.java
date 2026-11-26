@@ -62,13 +62,9 @@ public final class MenuBackground {
 		Draw.grain(g, 0, 0, w, h);
 	}
 
-	private static final Identifier SKY = layer("sky"), FAR = layer("mountains_far"), MID = layer("mountains_mid"), NEAR = layer("mountains_near");
+	private static final Identifier SKY = LoadingArt.LAYERS[0], FAR = LoadingArt.LAYERS[1], MID = LoadingArt.LAYERS[2], NEAR = LoadingArt.LAYERS[3];
 	private static float lookX, lookY;
 	private static long lastFrame = System.currentTimeMillis();
-
-	private static Identifier layer(String name) {
-		return Identifier.fromNamespaceAndPath(dev.aether.AetherClient.MOD_ID, "textures/menu/" + name + ".png");
-	}
 
 	/**
 	 * Our own picture: a night sky with an aurora over three ranges of mountains. The layers shift a little with
@@ -90,7 +86,7 @@ public final class MenuBackground {
 		// cover the screen with a little to spare for the shifting
 		float cover = Math.max(w / 1920f, h / 1080f) * 1.06f;
 		layer(g, SKY, w, h, cover, 0.15f, time, 0);
-		LoadingArt.aurora(g, LoadingArt.MENU_AURORA, w, h, 1, time);
+		LoadingArt.aurora(g, LoadingArt.AURORA, w, h, 1, time);
 		specks(g, w, h / 2, time);
 		layer(g, FAR, w, h, cover, 0.35f, time, 1);
 		layer(g, MID, w, h, cover, 0.6f, time, 2);

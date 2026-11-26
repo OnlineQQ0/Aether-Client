@@ -193,7 +193,7 @@ object Launcher {
 		val jvm = Installer.DEFAULT_JVM + if (bench == null) "" else " -Daether.bench=$bench"
 		val options = Game.Options(
 			args.getOrElse(1) { "Player" }, Installer.defaultMemoryMb(), jvm, "1280", "720", false, true,
-			args.getOrNull(2)?.let { Path.of(it) }, System.getProperty("aether.world"),
+			args.getOrNull(2)?.let { Path.of(it) }, System.getProperty("aether.world"), installer.profile,
 		)
 		val command = game.command(ready, options)
 		println("classpath entries: ${ready.classpath.size}, command length: ${command.joinToString(" ").length}")

@@ -289,7 +289,7 @@ class LauncherState {
 	private fun options(name: String, world: String?) = Game.Options(
 		pref("nick", name, "Player"), pref("memory", name, Installer.defaultMemoryMb().toString()).toLong(),
 		prefs.getProperty("jvmArgs", Installer.DEFAULT_JVM), pref("winW", name, ""), pref("winH", name, ""),
-		pref("fullscreen", name, "false") == "true", flag("priority", true), profileFile(), world,
+		pref("fullscreen", name, "false") == "true", flag("priority", true), profileFile(), world, name,
 	)
 
 	/** Starts one profile's game. Runs on a worker thread. */

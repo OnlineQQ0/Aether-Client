@@ -30,11 +30,13 @@ public final class LoadingArt {
 	private static final int MARK_END = 124;
 	private static final int[][] LETTERS = {{140, 224}, {224, 289}, {289, 364}, {364, 441}, {441, 511}, {511, 591}};
 	private static final String[] LAYER_NAMES = {"sky", "mountains_far", "mountains_mid", "mountains_near"};
-	/** The aurora that drifts over the sky, in the menu and here; drawn by branding/make_aurora.py. */
-	public static final Identifier MENU_AURORA = Identifier.fromNamespaceAndPath(AetherClient.MOD_ID, "textures/menu/aurora_band.png");
-	private static final Identifier LOADING_AURORA = Identifier.fromNamespaceAndPath(AetherClient.MOD_ID, "loading/aurora_band");
+	/** The aurora that drifts over the sky, here and in the menu; drawn by branding/make_aurora.py. */
+	public static final Identifier AURORA = Identifier.fromNamespaceAndPath(AetherClient.MOD_ID, "loading/aurora_band");
 	private static final int BAND_W = 2048, BAND_H = 512, STRIPS = 160;
-	/** The menu's sky and mountains under names of their own: these are read from the jar while resources load. */
+	/**
+	 * The sky and mountains, here and in the menu. They are read from the jar, because the first loading screen shows
+	 * before any resources are loaded; the menu draws the same textures, so its first frame has nothing left to read.
+	 */
 	public static final Identifier[] LAYERS = java.util.Arrays.stream(LAYER_NAMES)
 			.map(name -> Identifier.fromNamespaceAndPath(AetherClient.MOD_ID, "loading/" + name)).toArray(Identifier[]::new);
 	private static final int LAYER_W = 1920, LAYER_H = 1080;
@@ -74,11 +76,11 @@ public final class LoadingArt {
 			g.pose().translate((width - w) / 2f, height - h + lift);
 			g.blit(RenderPipelines.GUI_TEXTURED, LAYERS[i], 0, 0, 0, 0, w, h, LAYER_W, LAYER_H, LAYER_W, LAYER_H, ARGB.white(alpha * shown));
 			g.pose().popMatrix();
-			if (i == 0) aurora(g, LOADING_AURORA, width, height, alpha * at(since, 120, 700), Util.getMillis() / 1000.0);
+			if (i == 0) aurora(g, AURORA, width, height, alpha * at(since, 120, 700), since / 1000.0);
 		}
 		g.fillGradient(0, Math.round(height * 0.35f), width, height, ARGB.color(0, GROUND), ARGB.color(Math.round(alpha * 230), GROUND));
 		g.fill(0, 0, width, height, ARGB.color(Math.round(alpha * 90), SKY_TOP));
-		double time = Util.getMillis() / 1000.0;
+		double time = since / 1000.0;
 		float starsIn = at(since, 0, 600);
 		for (float[] star : STARS) {
 			float twinkle = 0.45f + 0.55f * (0.5f + 0.5f * (float) Math.sin(time * 2.4 + star[3]));
@@ -214,26 +216,10 @@ public final class LoadingArt {
 			this.path = path;
 		}
 
-		private static boolean layersLoaded;
-
 		public static void registerAll(net.minecraft.client.renderer.texture.TextureManager textures) {
 			textures.registerAndLoad(LOGO, new JarTexture(LOGO, "/assets/aether/textures/gui/loading_logo.png"));
-			loadLayers(textures);
-		}
-
-		/** Before every loading screen: the layers are let go after each one, see releaseLayers. */
-		public static void loadLayers(net.minecraft.client.renderer.texture.TextureManager textures) {
-			if (layersLoaded) return;
 			for (int i = 0; i < LAYERS.length; i++) textures.registerAndLoad(LAYERS[i], new JarTexture(LAYERS[i], "/assets/aether/textures/menu/" + LAYER_NAMES[i] + ".png"));
-			textures.registerAndLoad(LOADING_AURORA, new JarTexture(LOADING_AURORA, "/assets/aether/textures/menu/aurora_band.png"));
-			layersLoaded = true;
-		}
-
-		/** The layers are copies of the menu's own textures; between loading screens they only take memory. */
-		public static void releaseLayers(net.minecraft.client.renderer.texture.TextureManager textures) {
-			for (Identifier layer : LAYERS) textures.release(layer);
-			textures.release(LOADING_AURORA);
-			layersLoaded = false;
+			textures.registerAndLoad(AURORA, new JarTexture(AURORA, "/assets/aether/textures/menu/aurora_band.png"));
 		}
 
 		@Override

@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -21,7 +22,7 @@ import java.util.Map;
  */
 public final class Tex {
 	private static final Map<String, Identifier> CACHE = new HashMap<>();
-	private static final Map<String, SvgIcon> ICONS = new HashMap<>();
+	private static final Map<String, SvgIcon> ICONS = new java.util.concurrent.ConcurrentHashMap<>();
 	private static int counter;
 
 	private Tex() {
@@ -185,22 +186,14 @@ public final class Tex {
 	public record Text(Identifier id, int width, int height) {
 	}
 
-	private static final Map<String, java.awt.Font> FONTS = new HashMap<>();
+	private static final Map<String, java.awt.Font> FONTS = new java.util.concurrent.ConcurrentHashMap<>();
 	private static final Map<String, Text> TEXTS = new HashMap<>();
 
 	public static Text text(String s, String fontFile, int pixels) {
 		String key = "t" + fontFile + "_" + pixels + "_" + s;
 		Text cached = TEXTS.get(key);
 		if (cached != null) return cached;
-		java.awt.Font base = FONTS.computeIfAbsent(fontFile, f -> {
-			try (InputStream in = Tex.class.getResourceAsStream("/assets/aether/font/" + f)) {
-				return java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, in);
-			} catch (Exception e) {
-				AetherClient.LOG.error("Could not load font {}", f, e);
-				return new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.BOLD, 12);
-			}
-		});
-		java.awt.Font font = base.deriveFont((float) pixels);
+		java.awt.Font font = FONTS.computeIfAbsent(fontFile, Tex::loadFont).deriveFont((float) pixels);
 		java.awt.image.BufferedImage probe = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB);
 		java.awt.Graphics2D pg = probe.createGraphics();
 		pg.setRenderingHint(java.awt.RenderingHints.KEY_FRACTIONALMETRICS, java.awt.RenderingHints.VALUE_FRACTIONALMETRICS_ON);
@@ -260,6 +253,33 @@ public final class Tex {
 			}
 		}
 		return upload(key, size, size, px);
+	}
+
+	/**
+	 * Loads fonts and icons and runs Java2D once, on the calling thread. The first text and icons drawn otherwise pay
+	 * for starting the font scaler and the antialiasing pipeline, which held the first frame of the menu for a tenth of
+	 * a second; called on a background thread while the game loads, that cost is gone by the time the menu shows.
+	 */
+	public static void warmUp(List<String> fonts, List<String> icons) {
+		java.awt.image.BufferedImage scratch = new java.awt.image.BufferedImage(64, 64, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+		java.awt.Graphics2D g = scratch.createGraphics();
+		g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+		g.setRenderingHint(java.awt.RenderingHints.KEY_FRACTIONALMETRICS, java.awt.RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+		for (String file : fonts) {
+			g.setFont(FONTS.computeIfAbsent(file, Tex::loadFont).deriveFont(20f));
+			g.drawString("Aether 0", 1, 30);
+		}
+		g.dispose();
+		for (String name : icons) ICONS.computeIfAbsent(name, Tex::loadSvg).render(24, 2);
+	}
+
+	private static java.awt.Font loadFont(String file) {
+		try (InputStream in = Tex.class.getResourceAsStream("/assets/aether/font/" + file)) {
+			return java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, in);
+		} catch (Exception e) {
+			AetherClient.LOG.error("Could not load font {}", file, e);
+			return new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.BOLD, 12);
+		}
 	}
 
 	private static SvgIcon loadSvg(String name) {
