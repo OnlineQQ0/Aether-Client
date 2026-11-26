@@ -26,9 +26,16 @@ import java.util.Random;
 public final class LoadingArt {
 	public static final Identifier LOGO = Identifier.fromNamespaceAndPath(AetherClient.MOD_ID, "textures/gui/loading_logo.png");
 	private static final int LOGO_W = 591, LOGO_H = 112;
+	/** Where the mark ends and each letter of the wordmark lies in the logo picture, in its pixels. */
+	private static final int MARK_END = 124;
+	private static final int[][] LETTERS = {{140, 224}, {224, 289}, {289, 364}, {364, 441}, {441, 511}, {511, 591}};
+	private static final String[] LAYER_NAMES = {"sky", "mountains_far", "mountains_mid", "mountains_near"};
+	/** The menu's sky and mountains under names of their own: these are read from the jar while resources load. */
+	public static final Identifier[] LAYERS = java.util.Arrays.stream(LAYER_NAMES)
+			.map(name -> Identifier.fromNamespaceAndPath(AetherClient.MOD_ID, "loading/" + name)).toArray(Identifier[]::new);
+	private static final int LAYER_W = 1920, LAYER_H = 1080;
 
-	private static final int SKY_TOP = 0x0A0C14, SKY_BOTTOM = 0x171330, GROUND = 0x11141D;
-	private static final int AURORA_TEAL = 0x5FE0B8, AURORA_VIOLET = 0x8A5CFF;
+	private static final int SKY_TOP = 0x08090E, GROUND = 0x0E1016;
 	private static final int ACCENT = 0x8A5CFF, ACCENT_2 = 0x4CC9F0;
 	private static final float[][] STARS = stars(140);
 
@@ -45,32 +52,61 @@ public final class LoadingArt {
 		return stars;
 	}
 
-	/** The sky, at the given opacity (0-1). */
-	public static void background(GuiGraphics g, int width, int height, float alpha) {
+	/**
+	 * The night of the menu, settling: the sky, then the mountain layers rising a few units into place one after
+	 * another, nearer ones further, under twinkling stars. since is the time in ms since the screen first showed.
+	 */
+	public static void background(GuiGraphics g, int width, int height, float alpha, long since) {
 		int a = Math.round(alpha * 255);
 		if (a <= 0) return;
-		g.fillGradient(0, 0, width, height, ARGB.color(a, SKY_TOP), ARGB.color(a, SKY_BOTTOM));
-		// two soft aurora bands across the upper third, teal over violet
-		int band = Math.max(8, height / 7);
-		int teal = Math.round(alpha * 34), violet = Math.round(alpha * 30);
-		g.fillGradient(0, height / 5 - band, width, height / 5, ARGB.color(0, AURORA_TEAL), ARGB.color(teal, AURORA_TEAL));
-		g.fillGradient(0, height / 5, width, height / 5 + band, ARGB.color(teal, AURORA_TEAL), ARGB.color(0, AURORA_TEAL));
-		g.fillGradient(0, height / 3 - band, width, height / 3, ARGB.color(0, AURORA_VIOLET), ARGB.color(violet, AURORA_VIOLET));
-		g.fillGradient(0, height / 3, width, height / 3 + band, ARGB.color(violet, AURORA_VIOLET), ARGB.color(0, AURORA_VIOLET));
-		// the ground fades in at the bottom, as the menu's mountains do
-		g.fillGradient(0, height * 3 / 4, width, height, ARGB.color(0, GROUND), ARGB.color(Math.round(alpha * 200), GROUND));
+		g.fill(0, 0, width, height, ARGB.color(a, GROUND));
+		float settle = at(since, 0, 1400);
+		float scale = Math.max(width / (float) LAYER_W, height / (float) LAYER_H);
+		int w = (int) Math.ceil(LAYER_W * scale), h = (int) Math.ceil(LAYER_H * scale);
+		for (int i = 0; i < LAYERS.length; i++) {
+			float lift = i == 0 ? 0 : (2 + 4f * i) * (1 - settle);
+			float shown = i == 0 ? 1 : at(since, i * 120, 700);
+			g.pose().pushMatrix();
+			g.pose().translate((width - w) / 2f, height - h + lift);
+			g.blit(RenderPipelines.GUI_TEXTURED, LAYERS[i], 0, 0, 0, 0, w, h, LAYER_W, LAYER_H, LAYER_W, LAYER_H, ARGB.white(alpha * shown));
+			g.pose().popMatrix();
+		}
+		g.fillGradient(0, Math.round(height * 0.35f), width, height, ARGB.color(0, GROUND), ARGB.color(Math.round(alpha * 230), GROUND));
+		g.fill(0, 0, width, height, ARGB.color(Math.round(alpha * 90), SKY_TOP));
 		double time = Util.getMillis() / 1000.0;
+		float starsIn = at(since, 0, 600);
 		for (float[] star : STARS) {
-			float twinkle = 0.55f + 0.45f * (float) Math.sin(time * 1.3 + star[3]);
+			float twinkle = 0.45f + 0.55f * (0.5f + 0.5f * (float) Math.sin(time * 2.4 + star[3]));
 			int x = Math.round(star[0] * width), y = Math.round(star[1] * height), size = (int) star[2];
-			g.fill(x, y, x + size, y + size, ARGB.color(Math.round(alpha * twinkle * 200), 0xFFFFFF));
+			g.fill(x, y, x + size, y + size, ARGB.color(Math.round(alpha * starsIn * twinkle * 200), 0xFFFFFF));
 		}
 	}
 
-	/** The mark and the wordmark, centred on (cx, cy), the given width wide. */
-	public static void logo(GuiGraphics g, int cx, int cy, int width, float alpha) {
-		int height = Math.round(width * (float) LOGO_H / LOGO_W);
-		g.blit(RenderPipelines.GUI_TEXTURED, LOGO, cx - width / 2, cy - height / 2, 0, 0, width, height, LOGO_W, LOGO_H, LOGO_W, LOGO_H, ARGB.white(alpha));
+	/** The mark rises into place, then the letters of the wordmark follow one by one, all from the one picture. */
+	public static void logo(GuiGraphics g, int cx, int cy, int width, float alpha, long since) {
+		float scale = (float) width / LOGO_W;
+		float left = cx - width / 2f, top = cy - LOGO_H * scale / 2f;
+		float mark = at(since, 80, 520);
+		piece(g, left, top, scale, 0, MARK_END, alpha * mark, (1 - mark) * 5);
+		for (int i = 0; i < LETTERS.length; i++) {
+			float letter = at(since, 300 + i * 55, 420);
+			piece(g, left, top, scale, LETTERS[i][0], LETTERS[i][1], alpha * letter, (1 - letter) * 4);
+		}
+	}
+
+	private static void piece(GuiGraphics g, float left, float top, float scale, int from, int to, float alpha, float lift) {
+		if (alpha <= 0) return;
+		g.pose().pushMatrix();
+		g.pose().translate(left + from * scale, top + lift);
+		g.blit(RenderPipelines.GUI_TEXTURED, LOGO, 0, 0, from, 0, Math.round((to - from) * scale), Math.round(LOGO_H * scale), to - from, LOGO_H, LOGO_W, LOGO_H, ARGB.white(alpha));
+		g.pose().popMatrix();
+	}
+
+	/** 0 to 1 over ms, starting delay ms after the screen showed, on the design system's ease-out. */
+	private static float at(long since, int delay, int ms) {
+		float t = Math.max(0, Math.min(1, (since - delay) / (float) ms));
+		float u = 1 - t;
+		return 1 - u * u * u * u;
 	}
 
 	/** A one-pixel line: a faint track and the loaded share filled from violet into the second accent. */
@@ -131,16 +167,39 @@ public final class LoadingArt {
 		return r << 16 | g << 8 | b;
 	}
 
-	/** The logo picture, read from the jar: the resource manager is what is being loaded when this is first drawn. */
-	public static final class LogoTexture extends ReloadableTexture {
-		public LogoTexture() {
-			super(LOGO);
+	/** Pictures read from the jar: the resource manager is what is being loaded when these are first drawn. */
+	public static final class JarTexture extends ReloadableTexture {
+		private final String path;
+
+		public JarTexture(Identifier id, String path) {
+			super(id);
+			this.path = path;
+		}
+
+		private static boolean layersLoaded;
+
+		public static void registerAll(net.minecraft.client.renderer.texture.TextureManager textures) {
+			textures.registerAndLoad(LOGO, new JarTexture(LOGO, "/assets/aether/textures/gui/loading_logo.png"));
+			loadLayers(textures);
+		}
+
+		/** Before every loading screen: the layers are let go after each one, see releaseLayers. */
+		public static void loadLayers(net.minecraft.client.renderer.texture.TextureManager textures) {
+			if (layersLoaded) return;
+			for (int i = 0; i < LAYERS.length; i++) textures.registerAndLoad(LAYERS[i], new JarTexture(LAYERS[i], "/assets/aether/textures/menu/" + LAYER_NAMES[i] + ".png"));
+			layersLoaded = true;
+		}
+
+		/** The layers are copies of the menu's own textures; between loading screens they only take memory. */
+		public static void releaseLayers(net.minecraft.client.renderer.texture.TextureManager textures) {
+			for (Identifier layer : LAYERS) textures.release(layer);
+			layersLoaded = false;
 		}
 
 		@Override
 		public TextureContents loadContents(ResourceManager resources) throws IOException {
-			try (InputStream in = LoadingArt.class.getResourceAsStream("/assets/aether/textures/gui/loading_logo.png")) {
-				if (in == null) throw new IOException("loading_logo.png is missing from the jar");
+			try (InputStream in = LoadingArt.class.getResourceAsStream(path)) {
+				if (in == null) throw new IOException(path + " is missing from the jar");
 				return new TextureContents(NativeImage.read(in), new TextureMetadataSection(true, true, MipmapStrategy.MEAN, 0.0F));
 			}
 		}

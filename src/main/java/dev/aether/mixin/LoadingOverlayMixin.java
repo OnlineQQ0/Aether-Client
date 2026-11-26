@@ -45,10 +45,17 @@ public abstract class LoadingOverlayMixin {
 	private final LoadingArt.Follower aether$shown = new LoadingArt.Follower();
 	@Unique
 	private float aether$finishFrom = -1;
+	@Unique
+	private long aether$shownAt = -1;
 
 	@Inject(method = "registerTextures", at = @At("TAIL"))
 	private static void aether$logo(TextureManager textures, CallbackInfo ci) {
-		textures.registerAndLoad(LoadingArt.LOGO, new LoadingArt.LogoTexture());
+		LoadingArt.JarTexture.registerAll(textures);
+	}
+
+	@Inject(method = "<init>", at = @At("TAIL"))
+	private void aether$layers(CallbackInfo ci) {
+		LoadingArt.JarTexture.loadLayers(minecraft.getTextureManager());
 	}
 
 	@Inject(method = "render", at = @At("HEAD"), cancellable = true)
@@ -56,6 +63,8 @@ public abstract class LoadingOverlayMixin {
 		ci.cancel();
 		int width = g.guiWidth(), height = g.guiHeight();
 		long now = Util.getMillis();
+		if (aether$shownAt < 0) aether$shownAt = now;
+		long since = now - aether$shownAt;
 		if (fadeIn && fadeInStart == -1L) fadeInStart = now;
 		float out = fadeOutStart > -1L ? (now - fadeOutStart) / 1000.0F : -1.0F;
 		float in = fadeInStart > -1L ? (now - fadeInStart) / 500.0F : -1.0F;
@@ -74,11 +83,11 @@ public abstract class LoadingOverlayMixin {
 			sky = 1.0F;
 			content = 1.0F;
 		}
-		LoadingArt.background(g, width, height, sky);
+		LoadingArt.background(g, width, height, sky, since);
 
 		int logoWidth = Math.min(220, Math.round(width * 0.42F));
 		int cy = Math.round(height * 0.45F);
-		LoadingArt.logo(g, width / 2, cy, logoWidth, content);
+		LoadingArt.logo(g, width / 2, cy, logoWidth, content, since);
 
 		float progress, lineAlpha = content;
 		if (out < 0) {
@@ -95,7 +104,10 @@ public abstract class LoadingOverlayMixin {
 			int barY = cy + Math.round(logoWidth * 112F / 591F / 2F) + 18;
 			LoadingArt.progress(g, width / 2 - barWidth / 2, barY, barWidth, progress, lineAlpha);
 		}
-		if (out >= 2.0F) minecraft.setOverlay(null);
+		if (out >= 2.0F) {
+			minecraft.setOverlay(null);
+			LoadingArt.JarTexture.releaseLayers(minecraft.getTextureManager());
+		}
 	}
 
 	private void renderScreenBelow(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
