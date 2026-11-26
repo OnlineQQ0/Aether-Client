@@ -1,22 +1,35 @@
 package dev.aether.launcher
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.State
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import org.jetbrains.skia.FilterTileMode
+import org.jetbrains.skia.Image as SkiaImage
+import org.jetbrains.skia.RuntimeEffect
+import org.jetbrains.skia.RuntimeShaderBuilder
+import org.jetbrains.skia.SamplingMode
+import org.jetbrains.skia.Shader as SkiaShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.asComposeShader
+import kotlinx.coroutines.delay
+import java.awt.GradientPaint
+import java.awt.Graphics2D
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
-import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -25,79 +38,160 @@ import kotlin.math.sin
  * three ranges of mountains in front, and twinkling stars. The menu of the client draws the same scene.
  */
 private object Night {
-	val layers: List<ImageBitmap> by lazy { listOf("sky", "mountains_far", "mountains_mid", "mountains_near").map(::picture) }
-	val band: ImageBitmap by lazy { picture("aurora_band") }
+	private val names = listOf("sky", "mountains_far", "mountains_mid", "mountains_near")
+	val layers: List<ImageBitmap> by lazy { originals.map { it.toComposeImageBitmap() } }
+	private val originals: List<BufferedImage> by lazy { names.map { ImageIO.read(Night::class.java.getResource("/bg/$it.png")) } }
 	val stars: List<Triple<Float, Float, Float>> by lazy {
 		val random = java.util.Random(0xAE7E4L)
 		List(110) { Triple(random.nextFloat(), random.nextFloat() * random.nextFloat() * 0.75f, random.nextFloat() * 6.28f) }
 	}
 
-	fun picture(name: String): ImageBitmap = ImageIO.read(Night::class.java.getResource("/bg/$name.png")).toComposeImageBitmap()
+	/**
+	 * The sky and everything in front of the aurora, each flattened into one picture the size of the window. Drawing
+	 * four 1920 x 1080 layers on every frame of the sky cost more than the frame itself.
+	 */
+	private var flat: Triple<IntSize, ImageBitmap, ImageBitmap>? = null
+
+	fun flattened(width: Int, height: Int): Pair<ImageBitmap, ImageBitmap> {
+		flat?.takeIf { it.first == IntSize(width, height) }?.let { return it.second to it.third }
+		val sky = paint(width, height, BufferedImage.TYPE_INT_RGB) { draw(originals[0], width, height) }
+		val front = paint(width, height, BufferedImage.TYPE_INT_ARGB) {
+			originals.drop(1).forEach { draw(it, width, height) }
+			paint = GradientPaint(0f, height * 0.35f, java.awt.Color(8, 9, 14, 0), 0f, height.toFloat(), java.awt.Color(8, 9, 14, 215))
+			fillRect(0, 0, width, height)
+		}
+		flat = Triple(IntSize(width, height), sky, front)
+		return sky to front
+	}
+
+	private fun paint(width: Int, height: Int, type: Int, block: Graphics2D.() -> Unit): ImageBitmap {
+		val image = BufferedImage(maxOf(1, width), maxOf(1, height), type)
+		image.createGraphics().apply {
+			setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+			block()
+			dispose()
+		}
+		return image.toComposeImageBitmap()
+	}
+
+	private fun Graphics2D.draw(layer: BufferedImage, width: Int, height: Int) {
+		val scale = maxOf(width.toDouble() / layer.width, height.toDouble() / layer.height)
+		val w = Math.ceil(layer.width * scale).toInt()
+		val h = Math.ceil(layer.height * scale).toInt()
+		drawImage(layer, (width - w) / 2, height - h, w, h, null)
+	}
 }
 
-/** Seconds since the window opened, for the slow movements of the sky; read it inside drawing, so only drawing repeats. */
+/**
+ * Seconds of sky time, for the slow movements of the sky; read it inside drawing, so only drawing repeats. The sky
+ * moves only while the window has focus, and 30 times a second: behind the game or another window it stands still and
+ * nothing is drawn at all.
+ */
 @Composable
-fun skyClock(): State<Float> = rememberInfiniteTransition(label = "sky").animateFloat(
-	initialValue = 0f, targetValue = 3600f,
-	animationSpec = infiniteRepeatable(tween(3_600_000, easing = LinearEasing)), label = "seconds",
-)
+fun skyClock(): State<Float> {
+	val focused = LocalWindowInfo.current.isWindowFocused
+	val seconds = remember { mutableFloatStateOf(0f) }
+	LaunchedEffect(focused) {
+		if (!focused) return@LaunchedEffect
+		// a timer, not a frame callback: waiting for frames would make the window draw every frame, changed or not
+		var last = System.nanoTime()
+		while (true) {
+			delay(33)
+			val now = System.nanoTime()
+			seconds.floatValue += (now - last) / 1e9f
+			last = now
+		}
+	}
+	return seconds
+}
 
 /**
  * Draws the scene. lift moves a layer down by that many units (the splash lets the mountains rise into place), shown
  * fades it; layer 0 is the sky, 1 to 3 the mountains, far to near.
  */
 fun DrawScope.night(seconds: Float, lift: (Int) -> Float = { 0f }, shown: (Int) -> Float = { 1f }, starsShown: Float = 1f) {
-	Night.layers.forEachIndexed { i, layer ->
-		val scale = maxOf(size.width / layer.width, size.height / layer.height)
-		val w = layer.width * scale
-		val h = layer.height * scale
-		drawImage(
-			layer,
-			dstOffset = IntOffset(((size.width - w) / 2).roundToInt(), (size.height - h + lift(i) * density).roundToInt()),
-			dstSize = IntSize(w.roundToInt() + 1, h.roundToInt() + 1),
-			alpha = shown(i),
-		)
-		if (i == 0) aurora(seconds, shown(1))
+	val settled = (1..3).all { lift(it) == 0f && shown(it) == 1f }
+	if (settled) {
+		// the usual case: two flat pictures and the aurora between them
+		val (sky, front) = Night.flattened(size.width.roundToInt(), size.height.roundToInt())
+		drawImage(sky)
+		aurora(seconds, 1f)
+		drawImage(front)
+	} else {
+		// the splash moves the mountains one by one, for the second and a half it lasts
+		Night.layers.forEachIndexed { i, layer ->
+			val scale = maxOf(size.width / layer.width, size.height / layer.height)
+			val w = layer.width * scale
+			val h = layer.height * scale
+			drawImage(
+				layer,
+				dstOffset = IntOffset(((size.width - w) / 2).roundToInt(), (size.height - h + lift(i) * density).roundToInt()),
+				dstSize = IntSize(w.roundToInt() + 1, h.roundToInt() + 1),
+				alpha = shown(i),
+			)
+			if (i == 0) aurora(seconds, shown(1))
+		}
+		drawRect(Brush.verticalGradient(0.35f to Color(8, 9, 14, 0), 1f to Color(8, 9, 14, 215)))
 	}
-	drawRect(Brush.verticalGradient(0.35f to Color(8, 9, 14, 0), 1f to Color(8, 9, 14, 215)))
-	Night.stars.forEach { (x, y, phase) ->
-		val twinkle = 0.45f + 0.55f * (sin(seconds * 2.4f + phase) + 1) / 2
-		drawCircle(
-			Color.White.copy(alpha = twinkle * 0.75f * starsShown),
-			radius = (if (phase > 5.6f) 1.3f else 0.8f) * density,
-			center = Offset(x * size.width, y * size.height),
-		)
+	// stars in a few brightness steps, one call each: a call per star cost more than the rest of the sky
+	val steps = 6
+	val byStep = Night.stars.groupBy { (_, _, phase) -> (((sin(seconds * 2.4f + phase) + 1) / 2) * (steps - 1)).roundToInt() }
+	for ((step, stars) in byStep) {
+		val twinkle = 0.45f + 0.55f * step / (steps - 1)
+		for (big in listOf(false, true)) {
+			val points = stars.filter { (it.third > 5.6f) == big }.map { Offset(it.first * size.width, it.second * size.height) }
+			if (points.isEmpty()) continue
+			drawPoints(points, PointMode.Points, Color.White.copy(alpha = twinkle * 0.75f * starsShown), strokeWidth = (if (big) 2.6f else 1.6f) * density, cap = StrokeCap.Round)
+		}
 	}
 }
 
 /**
- * The aurora band in narrow upright strips, each lifted by a slow wave of its own place along the band, so the
- * curtains ripple while the whole band drifts sideways; a second, fainter copy drifts the other way. The band wraps
- * around seamlessly, so it can drift for ever.
+ * The aurora band, drawn by the graphics card in one pass: each column is lifted by a slow wave of its own place along
+ * the band, so the curtains ripple while the whole band drifts sideways; a second, fainter copy drifts the other way.
+ * The band wraps around seamlessly, so it can drift for ever.
  */
-private fun DrawScope.aurora(seconds: Float, alpha: Float) {
-	val band = Night.band
-	val top = size.height * 0.01f
-	val height = size.height * 0.46f
-	val scale = height / band.height
-	val strips = 160
-	val stripWidth = size.width / strips
-	val source = (stripWidth / scale).roundToInt().coerceAtLeast(1)
-	for (copy in 0..1) {
-		val speed = if (copy == 0) 7f else -4.5f
-		val strength = alpha * if (copy == 0) 0.6f else 0.32f
-		for (i in 0 until strips) {
-			val x = i * stripWidth
-			val u = Math.floorMod((x / scale + seconds * speed + copy * 731).roundToInt(), band.width)
-			val turn = u.toFloat() / band.width * 2 * PI.toFloat()
-			val wave = sin(turn * 3 + seconds * 0.35f + copy * 2f) * 0.03f + sin(turn * 8 - seconds * 0.6f) * 0.01f
-			val shimmer = 0.7f + 0.3f * sin(turn * 13 + seconds * 0.9f + copy * 1.7f)
-			val y = (top + wave * size.height).roundToInt()
-			val first = minOf(source, band.width - u)
-			drawImage(band, IntOffset(u, 0), IntSize(first, band.height), IntOffset(x.roundToInt(), y), IntSize((first * scale).roundToInt() + 1, height.roundToInt()), alpha = strength * shimmer)
-			if (first < source) {
-				drawImage(band, IntOffset(0, 0), IntSize(source - first, band.height), IntOffset((x + first * scale).roundToInt(), y), IntSize(((source - first) * scale).roundToInt() + 1, height.roundToInt()), alpha = strength * shimmer)
-			}
+private val auroraEffect: RuntimeEffect by lazy {
+	RuntimeEffect.makeForShader(
+		"""
+		uniform shader band;
+		uniform float2 size;
+		uniform float seconds;
+		uniform float speed;
+		uniform float phase;
+		uniform float strength;
+
+		half4 main(float2 p) {
+			float tall = size.y * 0.46;
+			float scale = tall / 512.0;
+			float u = p.x / scale + seconds * speed + phase;
+			float turn = fract(u / 2048.0) * 6.2831853;
+			float wave = sin(turn * 3.0 + seconds * 0.35 + phase * 0.0027) * 0.03 + sin(turn * 8.0 - seconds * 0.6) * 0.01;
+			float v = (p.y - size.y * 0.01 - wave * size.y) / scale;
+			if (v < 0.0 || v >= 512.0) return half4(0.0);
+			float shimmer = 0.7 + 0.3 * sin(turn * 13.0 + seconds * 0.9 + phase * 0.0023);
+			return band.eval(float2(u, v)) * half(strength * shimmer);
 		}
+		""".trimIndent(),
+	)
+}
+
+private val bandShader: SkiaShader by lazy {
+	val bytes = Night::class.java.getResourceAsStream("/bg/aurora_band.png")!!.use { it.readAllBytes() }
+	SkiaImage.makeFromEncoded(bytes).makeShader(FilterTileMode.REPEAT, FilterTileMode.DECAL, SamplingMode.LINEAR, null)
+}
+
+private fun DrawScope.aurora(seconds: Float, alpha: Float) {
+	if (alpha <= 0f) return
+	for ((speed, phase, strength) in listOf(Triple(7f, 0f, 0.6f), Triple(-4.5f, 731f, 0.32f))) {
+		val shader = RuntimeShaderBuilder(auroraEffect).apply {
+			child("band", bandShader)
+			uniform("size", size.width, size.height)
+			uniform("seconds", seconds)
+			uniform("speed", speed)
+			uniform("phase", phase)
+			uniform("strength", strength * alpha)
+		}.makeShader()
+		drawRect(ShaderBrush(shader.asComposeShader()))
 	}
 }
