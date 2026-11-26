@@ -77,6 +77,8 @@ Settings live in `config/aether/`; per-server profiles are in `ConfigManager.ser
 
 ### Main menu and loading screens
 
+The sky of the main menu and the loading screens is alive: a separate aurora band, `textures/menu/aurora_band.png` (drawn by `branding/make_aurora.py`, seamless horizontally), drifts over the painted aurora. `LoadingArt.aurora` draws it as narrow vertical strips, each lifted by a slow wave of its own place along the band, so the curtains ripple while the band drifts sideways; a second, fainter copy drifts the other way. The launcher draws the same thing (`Night.kt`).
+
 `ui/AetherTitleScreen` replaces the main menu; next to the buttons there's a Quick Join panel with server shortcuts that narrows when space runs out.
 
 The loading screens are drawn in `ui/LoadingArt`:
@@ -111,6 +113,7 @@ The launcher is all Kotlin, with the interface in Compose Multiplatform (drawn w
 | `LauncherState.kt` | everything except drawing: settings, running games, the watchdog, profiles, Discord status, crash reports |
 | `ConsoleState.kt` | game output and launcher messages; the Modrinth catalog state |
 | `Shell.kt` | the window: background, sidebar, tabs, page transitions, splash |
+| `Night.kt` | the living night sky of the window and splash: sky and mountain layers, drifting aurora, twinkling stars |
 | `Controls.kt`, `Theme.kt` | buttons, toggle, field, list row, menu; colors, fonts, easing curves |
 | `*Page.kt`, `Pages.kt` | the pages; project descriptions from Markdown are drawn node by node with commonmark |
 | `Game.kt` | preparing libraries and launching the game |

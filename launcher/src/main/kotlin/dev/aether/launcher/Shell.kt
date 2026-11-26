@@ -11,7 +11,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -38,13 +37,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isBackPressed
 import androidx.compose.ui.input.pointer.isForwardPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
@@ -54,10 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.WindowScope
 import kotlinx.coroutines.launch
-import java.awt.GradientPaint
-import java.awt.RenderingHints
-import java.awt.image.BufferedImage
-import javax.imageio.ImageIO
 
 const val W = 1100
 const val H = 640
@@ -99,7 +91,8 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 			},
 	) {
 		val settle = part(0, 2000)
-		Image(backdrop, null, Modifier.fillMaxSize().graphicsLayer { scaleX = 1.06f - 0.06f * settle; scaleY = scaleX }, contentScale = ContentScale.Crop)
+		val seconds by skyClock()
+		Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = 1.06f - 0.06f * settle; scaleY = scaleX }) { night(seconds) }
 		Box(Modifier.at(SIDE, 0, PW, H).background(Color(8, 9, 14).copy(alpha = dim)))
 		WindowDraggableArea(Modifier.at(0, 0, W, TOP)) { Box(Modifier.fillMaxSize()) }
 		Box(Modifier.fillMaxSize().rise(part(SPLASH_MS + 40, 360), x = -20f)) { Sidebar(state) }
@@ -145,29 +138,18 @@ private const val INTRO_MS = 2700
 @Composable
 private fun Splash(clock: Float, alpha: Float) {
 	fun at(delay: Int, ms: Int) = EaseOut.transform(((clock - delay) / ms).coerceIn(0f, 1f))
+	val seconds by skyClock()
 	Box(Modifier.fillMaxSize().alpha(alpha).background(Aether.Bg)) {
 		Canvas(Modifier.fillMaxSize()) {
 			val settle = at(0, 1400)
-			splashLayers.forEachIndexed { i, layer ->
+			night(
+				seconds,
 				// nearer mountains travel further, so the scene gains depth as it settles
-				val lift = if (i == 0) 0f else (8f + 14f * i) * (1 - settle) * density
-				val scale = maxOf(size.width / layer.width, size.height / layer.height)
-				val w = layer.width * scale
-				val h = layer.height * scale
-				drawImage(
-					layer,
-					dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - w) / 2).toInt(), (size.height - h + lift).toInt()),
-					dstSize = androidx.compose.ui.unit.IntSize(w.toInt() + 1, h.toInt() + 1),
-					alpha = if (i == 0) 1f else at(i * 120, 700),
-				)
-			}
-			drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0.35f to Color(8, 9, 14, 0), 1f to Color(8, 9, 14, 230)))
+				lift = { i -> if (i == 0) 0f else (8f + 14f * i) * (1 - settle) },
+				shown = { i -> if (i == 0) 1f else at(i * 120, 700) },
+				starsShown = at(0, 600),
+			)
 			drawRect(Color(8, 9, 14).copy(alpha = 0.35f))
-			val seconds = clock / 1000f
-			splashStars.forEach { (x, y, phase) ->
-				val twinkle = 0.45f + 0.55f * kotlin.math.sin(seconds * 2.4f + phase).coerceIn(-1f, 1f).let { (it + 1) / 2 }
-				drawCircle(Color.White.copy(alpha = twinkle * 0.8f * at(0, 600)), radius = if (phase > 5.6f) 1.3f * density else 0.8f * density, center = androidx.compose.ui.geometry.Offset(x * size.width, y * size.height))
-			}
 		}
 		androidx.compose.foundation.layout.Column(Modifier.align(androidx.compose.ui.Alignment.Center), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
 			Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -205,17 +187,7 @@ private fun Splash(clock: Float, alpha: Float) {
 	}
 }
 
-/** The backdrop's layers apart, so the splash can move them separately; their final places match the backdrop. */
-private val splashLayers: List<ImageBitmap> by lazy {
-	listOf("sky", "mountains_far", "mountains_mid", "mountains_near").mapNotNull { layer ->
-		runCatching { ImageIO.read(LauncherState::class.java.getResource("/bg/$layer.png")).toComposeImageBitmap() }.getOrNull()
-	}
-}
 
-private val splashStars: List<Triple<Float, Float, Float>> by lazy {
-	val random = java.util.Random(0xAE7E4L)
-	List(110) { Triple(random.nextFloat(), random.nextFloat() * random.nextFloat() * 0.75f, random.nextFloat() * 6.28f) }
-}
 
 /** Fades in while moving the last few units into place from (x, y). */
 private fun Modifier.rise(progress: Float, x: Float = 0f, y: Float = 0f) = graphicsLayer {
@@ -320,24 +292,3 @@ private fun Sidebar(state: LauncherState) {
 @Composable
 fun Dot(color: Color, size: Dp = 7.dp) = Box(Modifier.size(size).background(color, CircleShape))
 
-/** The night behind the window: the client's menu sky, its mountains, and a dark fade at the bottom. */
-private val backdrop: ImageBitmap by lazy {
-	// twice the window, so it stays sharp on scaled displays
-	val scale = 2
-	val out = BufferedImage(W * scale, H * scale, BufferedImage.TYPE_INT_RGB)
-	val g = out.createGraphics()
-	g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
-	g.color = java.awt.Color(0x0E1016)
-	g.fillRect(0, 0, out.width, out.height)
-	for (layer in listOf("sky", "mountains_far", "mountains_mid", "mountains_near")) {
-		val img = runCatching { ImageIO.read(LauncherState::class.java.getResource("/bg/$layer.png")) }.getOrNull() ?: continue
-		val s = maxOf(out.width.toDouble() / img.width, out.height.toDouble() / img.height)
-		val w = Math.ceil(img.width * s).toInt()
-		val h = Math.ceil(img.height * s).toInt()
-		g.drawImage(img, (out.width - w) / 2, out.height - h, w, h, null)
-	}
-	g.paint = GradientPaint(0f, out.height * 0.35f, java.awt.Color(8, 9, 14, 0), 0f, out.height.toFloat(), java.awt.Color(8, 9, 14, 215))
-	g.fillRect(0, 0, out.width, out.height)
-	g.dispose()
-	out.toComposeImageBitmap()
-}
