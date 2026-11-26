@@ -70,6 +70,7 @@ In 1.21.11 `ResourceLocation` is called `Identifier`, and a `Style` font is set 
 | Discord status | no library: the `discord-ipc-N` named pipe, a handshake and `SET_ACTIVITY`. The module ticks on its own through `ClientTickEvents`, because client modules only tick inside a world | `modules/DiscordStatus`, `DiscordIpc` |
 | Packet log | the Packets page in the menu: the last 4000 packets plus a separate list of 600 commands and chat messages, with filters, search and export to `logs/aether-packets-<time>.txt`. Only commands and chat messages can be sent from it | `util/PacketLog`, `mixin/ConnectionMixin` |
 | Auto Input | timed clicks and held keys, switched off for listed nicks | `modules/AutoInput` |
+| Server shortcuts and auto reconnect | a shortcut is recorded by walking through a lobby menu once: the item that opens the menu (its look and name) and the entries clicked (by name). After a reconnect, Auto Reconnect replays the last shortcut that took you somewhere on that server (`ServerShortcuts.routeFor`). With "Go back if sent to the hub" on, the shortcut is replayed when the world changes and the hub's menu item has been in the hotbar for 4 s; at most 20 times an hour. A full game mode is retried with a pause | `modules/ServerShortcuts`, `modules/AutoReconnect` |
 | Protection | see Security | `modules/Protection`, `util/ClientGuard` |
 
 Settings live in `config/aether/`; per-server profiles are in `ConfigManager.serverConfigs`.
