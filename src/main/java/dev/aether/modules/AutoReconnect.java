@@ -18,18 +18,14 @@ import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.network.chat.Component;
 
 /**
- * Adds "Reconnect" to the disconnected screen and counts down to doing it by itself. A limited number of
- * tries in a row, so a server that keeps kicking you (or a ban) doesn't turn into a loop.
+ * Adds "Reconnect" to the disconnected screen and counts down to doing it by itself, as many times as it takes: it is
+ * meant to keep the player on the server unattended, overnight included.
  */
 public class AutoReconnect extends Module {
 	private final NumberSetting delay = number("delay", "Reconnect after", 5, 1, 60, 1, "s");
-	/** 0 means keep trying. */
-	private final NumberSetting tries = number("tries", "Tries in a row (0 = no limit)", 10, 0, 100, 1, "");
 	private final dev.aether.setting.BoolSetting route = bool("route", "Then follow the last shortcut", true);
 
 	private ServerData last;
-	private long joinedAt;
-	private int attempts;
 
 	public AutoReconnect() {
 		super("auto_reconnect", "Auto Reconnect", "Rejoins after a kick or a lost connection", Category.CHAT, "refresh-cw");
@@ -42,12 +38,10 @@ public class AutoReconnect extends Module {
 	public void onJoin() {
 		ServerData data = mc.getCurrentServer();
 		if (data != null && !mc.isLocalServer()) last = new ServerData(data.name, data.ip, ServerData.Type.OTHER);
-		joinedAt = System.currentTimeMillis();
 	}
 
 	private void reconnect() {
 		if (last == null) return;
-		attempts++;
 		// back to the place in the server too: the shortcut that last got somewhere here waits for the hub's item
 		var shortcut = route.get() ? dev.aether.module.ModuleManager.SERVER_SHORTCUTS.routeFor(last.ip) : null;
 		if (shortcut != null && dev.aether.module.ModuleManager.SERVER_SHORTCUTS.isEnabled()) dev.aether.module.ModuleManager.SERVER_SHORTCUTS.prepare(shortcut);
@@ -60,9 +54,7 @@ public class AutoReconnect extends Module {
 
 	private void decorate(Screen screen) {
 		if (last == null) return;
-		// a session that lasted is a fresh start; quick kicks right after joining count toward the limit
-		if (System.currentTimeMillis() - joinedAt > 30_000) attempts = 0;
-		boolean auto = isEnabled() && (tries.intValue() == 0 || attempts < tries.intValue());
+		boolean auto = isEnabled();
 		long at = System.currentTimeMillis() + delay.intValue() * 1000L;
 		int bottom = 0;
 		for (AbstractWidget widget : Screens.getButtons(screen)) bottom = Math.max(bottom, widget.getY() + widget.getHeight());

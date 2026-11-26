@@ -106,8 +106,6 @@ public class ServerShortcuts extends Module {
 	private Shortcut lastRoute;
 	private Object arrivedLevel;
 	private long hubSince;
-	private final List<Long> comebacks = new ArrayList<>();
-	private static final int COMEBACKS_PER_HOUR = 20;
 
 	public ServerShortcuts() {
 		super("server_shortcuts", "Server Shortcuts", "One click onto a server and the right place in it", Category.CHAT, "chevrons-right");
@@ -254,8 +252,8 @@ public class ServerShortcuts extends Module {
 
 	/**
 	 * Sent back to the hub without a disconnect (kicked from the mode, the mode restarting): the world changed since
-	 * arriving and the hub's menu item sits in the hotbar for a few seconds. Limited per hour, so a mode that keeps
-	 * throwing the player out doesn't become a loop.
+	 * arriving and the hub's menu item sits in the hotbar for a few seconds. No limit: the point is to keep going back
+	 * while nobody is at the computer.
 	 */
 	private void watchForHub(long now) {
 		if (!comeBack.get() || lastRoute == null || stage != Stage.IDLE || recording || retryAt != 0 || mc.player == null) return;
@@ -272,9 +270,7 @@ public class ServerShortcuts extends Module {
 		}
 		if (hubSince == 0) hubSince = now;
 		if (now - hubSince < 4_000) return;
-		comebacks.removeIf(t -> now - t > 3_600_000);
-		if (comebacks.size() >= COMEBACKS_PER_HOUR) return;
-		comebacks.add(now);
+		hubSince = 0;
 		AetherClient.LOG.info("Shortcut {}: back in the hub, going again", lastRoute.name);
 		runHere(lastRoute);
 	}
