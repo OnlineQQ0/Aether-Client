@@ -2,9 +2,12 @@ package dev.aether.launcher;
 
 import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JLayeredPane;
 import javax.swing.JScrollBar;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.plaf.basic.BasicScrollBarUI;
+import java.awt.AWTEvent;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
@@ -12,13 +15,18 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.Toolkit;
+import java.awt.event.AWTEventListener;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Path2D;
 import java.io.InputStream;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Look of the launcher: the client's Midnight theme, its fonts, and a few hand-painted controls. */
@@ -93,13 +101,15 @@ final class Ui {
 		return s.trim() + "…";
 	}
 
-	enum Kind {PRIMARY, GLASS, TAB, ICON}
+	enum Kind {PRIMARY, GLASS, TAB, CHIP, ICON}
 
 	/** A pill button with a soft hover. */
 	static final class Btn extends JComponent {
 		String text;
 		final Kind kind;
 		boolean selected;
+		/** A chip whose game is running: a green dot before the name. */
+		boolean live;
 		private float hover;
 		private boolean over, pressed;
 		private final Timer anim;
@@ -182,6 +192,19 @@ final class Ui {
 					}
 					g.setFont(bold(13f));
 				}
+				case CHIP -> {
+					// lit like the chosen version in the sidebar, so the profile in use reads at a glance
+					if (selected) {
+						g.setColor(alpha(ACCENT, 38));
+						g.fillRoundRect(0, 0, w, h, h, h);
+						g.setColor(alpha(ACCENT, 130));
+						g.drawRoundRect(0, 0, w - 1, h - 1, h, h);
+					} else if (hover > 0) {
+						g.setColor(alpha(Color.WHITE, (int) (hover * 16)));
+						g.fillRoundRect(0, 0, w, h, h, h);
+					}
+					g.setFont(bold(13f));
+				}
 				case ICON -> {
 					if (hover > 0) {
 						g.setColor(alpha("✕".equals(text) ? BAD : Color.WHITE, (int) (hover * ("✕".equals(text) ? 200 : 26))));
@@ -208,11 +231,134 @@ final class Ui {
 				}
 				return;
 			}
-			Color fg = kind == Kind.TAB && !selected ? mix(MUTED, TEXT, hover) : TEXT;
-			g.setColor(alpha(fg, (int) (255 * off)));
+			Color fg = (kind == Kind.TAB || kind == Kind.CHIP) && !selected ? mix(MUTED, TEXT, hover) : TEXT;
 			FontMetrics fm = g.getFontMetrics();
-			String s = fit(text, fm, w - 16);
-			g.drawString(s, (w - fm.stringWidth(s)) / 2f, (h - fm.getHeight()) / 2f + fm.getAscent());
+			int dot = live ? 12 : 0;
+			String s = fit(text, fm, w - 16 - dot);
+			float x = (w - fm.stringWidth(s) - dot) / 2f;
+			if (live) {
+				g.setColor(alpha(OK, (int) (255 * off)));
+				g.fillOval(Math.round(x), h / 2 - 3, 6, 6);
+			}
+			g.setColor(alpha(fg, (int) (255 * off)));
+			g.drawString(s, x + dot, (h - fm.getHeight()) / 2f + fm.getAscent());
+		}
+	}
+
+	/**
+	 * A list of actions dropped under a button: the launcher's card with a glass wash on the row under the pointer.
+	 * Pressing the same button again, clicking anywhere else or Esc puts it away.
+	 */
+	static final class Menu extends JComponent {
+		record Item(String label, Runnable action, boolean enabled) {
+		}
+
+		private static final int ROW = 32, INSET = 4, SIDE = 14;
+		private static Menu open;
+
+		private final JComponent anchor;
+		private final List<Item> items;
+		private final AWTEventListener outside = this::outside;
+		private int hovered = -1;
+
+		private Menu(JComponent anchor, List<Item> items) {
+			this.anchor = anchor;
+			this.items = items;
+			setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+			MouseAdapter mouse = new MouseAdapter() {
+				@Override
+				public void mouseMoved(MouseEvent e) {
+					int row = row(e.getY());
+					if (row != hovered) {
+						hovered = row;
+						repaint();
+					}
+				}
+
+				@Override
+				public void mouseExited(MouseEvent e) {
+					hovered = -1;
+					repaint();
+				}
+
+				@Override
+				public void mouseReleased(MouseEvent e) {
+					int row = row(e.getY());
+					if (row < 0 || !items.get(row).enabled()) return;
+					close();
+					items.get(row).action().run();
+				}
+			};
+			addMouseListener(mouse);
+			addMouseMotionListener(mouse);
+		}
+
+		static void toggle(JComponent anchor, List<Item> items) {
+			boolean same = open != null && open.anchor == anchor;
+			close();
+			if (same) return;
+			JLayeredPane layer = SwingUtilities.getRootPane(anchor).getLayeredPane();
+			Menu menu = new Menu(anchor, items);
+			FontMetrics fm = anchor.getFontMetrics(body(13f));
+			int width = anchor.getWidth();
+			for (Item item : items) width = Math.max(width, fm.stringWidth(item.label()) + 2 * (SIDE + INSET));
+			Point at = SwingUtilities.convertPoint(anchor, 0, anchor.getHeight() + 6, layer);
+			menu.setBounds(at.x, at.y, width, items.size() * ROW + 2 * INSET);
+			layer.add(menu, JLayeredPane.POPUP_LAYER);
+			Toolkit.getDefaultToolkit().addAWTEventListener(menu.outside, AWTEvent.MOUSE_EVENT_MASK | AWTEvent.KEY_EVENT_MASK);
+			open = menu;
+			menu.repaint();
+		}
+
+		static void close() {
+			if (open == null) return;
+			Menu menu = open;
+			open = null;
+			Toolkit.getDefaultToolkit().removeAWTEventListener(menu.outside);
+			java.awt.Container parent = menu.getParent();
+			if (parent == null) return;
+			Rectangle area = menu.getBounds();
+			parent.remove(menu);
+			parent.repaint(area.x, area.y, area.width, area.height);
+		}
+
+		private int row(int y) {
+			int row = (y - INSET) / ROW;
+			return y < INSET || row >= items.size() ? -1 : row;
+		}
+
+		private void outside(AWTEvent event) {
+			if (event instanceof KeyEvent key) {
+				if (key.getID() == KeyEvent.KEY_PRESSED && key.getKeyCode() == KeyEvent.VK_ESCAPE) close();
+				return;
+			}
+			if (!(event instanceof MouseEvent mouse) || mouse.getID() != MouseEvent.MOUSE_PRESSED) return;
+			java.awt.Component source = mouse.getComponent();
+			// presses on the menu are its own; on the button, the button's action does the closing
+			if (source == null || SwingUtilities.isDescendingFrom(source, this) || SwingUtilities.isDescendingFrom(source, anchor)) return;
+			close();
+		}
+
+		@Override
+		protected void paintComponent(Graphics g0) {
+			Graphics2D g = aa(g0);
+			int w = getWidth(), h = getHeight();
+			g.setColor(alpha(CARD, 250));
+			g.fillRoundRect(0, 0, w, h, 12, 12);
+			g.setColor(alpha(Color.WHITE, 34));
+			g.drawRoundRect(0, 0, w - 1, h - 1, 12, 12);
+			g.setFont(body(13f));
+			FontMetrics fm = g.getFontMetrics();
+			for (int i = 0; i < items.size(); i++) {
+				Item item = items.get(i);
+				int y = INSET + i * ROW;
+				if (i == hovered && item.enabled()) {
+					g.setColor(alpha(Color.WHITE, 18));
+					g.fillRoundRect(INSET, y, w - 2 * INSET, ROW, 8, 8);
+				}
+				g.setColor(item.enabled() ? TEXT : alpha(TEXT, 115));
+				g.drawString(item.label(), INSET + SIDE, y + (ROW - fm.getHeight()) / 2f + fm.getAscent());
+			}
 		}
 	}
 

@@ -5,8 +5,6 @@ import dev.aether.launcher.Ui.Kind;
 
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
-import javax.swing.JMenuItem;
-import javax.swing.JPopupMenu;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JComponent;
@@ -329,6 +327,7 @@ public final class Launcher extends JFrame {
 		boolean installed = ready();
 		Btn main = playPage.main;
 		if (!installed) main.set("Установить", this::install);
+		else if (playing()) main.set("Остановить", this::stopGame);
 		else main.set("Играть", this::play);
 		playPage.sourceBtn.text = "Перенести моды и настройки из Prism:  " + (source < 0 ? "не переносить" : "«" + sources.get(source) + "»");
 		playPage.sourceBtn.setVisible(!installed && !sources.isEmpty());
@@ -1099,7 +1098,7 @@ public final class Launcher extends JFrame {
 		final Field nick = new Field("Ник");
 		final JPanel chips = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
 		final Btn menu = locked(new Btn("Профиль", Kind.GLASS, this::profileMenu));
-		final Btn all = locked(new Btn("Запустить все", Kind.GLASS, Launcher.this::playAll)), stop = new Btn("Закрыть игру", Kind.GLASS, Launcher.this::stopGame);
+		final Btn all = locked(new Btn("Запустить все", Kind.GLASS, Launcher.this::playAll));
 		final Field newName = new Field("Новое имя профиля");
 		final Btn renameOk = new Btn("Сохранить", Kind.PRIMARY, this::finishRename), renameCancel = new Btn("Отмена", Kind.GLASS, () -> renaming(false));
 		final Ui.Toggle guard = new Ui.Toggle(false, () -> setFlag("guard")), auto = new Ui.Toggle(false, () -> setFlag("autostart"));
@@ -1107,26 +1106,15 @@ public final class Launcher extends JFrame {
 
 		/** The rarer things to do with a profile, out of sight until wanted. */
 		private void profileMenu() {
-			JPopupMenu m = new JPopupMenu();
-			m.setBorder(BorderFactory.createLineBorder(Ui.alpha(Color.WHITE, 40)));
-			m.setBackground(new Color(20, 17, 32));
-			java.util.function.BiConsumer<String, Runnable> item = (text, action) -> {
-				JMenuItem i = new JMenuItem(text);
-				i.setFont(Ui.body(13f));
-				i.setForeground(Ui.TEXT);
-				i.setBackground(new Color(20, 17, 32));
-				i.setBorder(BorderFactory.createEmptyBorder(7, 14, 7, 18));
-				i.addActionListener(e -> action.run());
-				m.add(i);
-			};
+			List<Ui.Menu.Item> items = new ArrayList<>();
+			java.util.function.BiConsumer<String, Runnable> item = (text, action) -> items.add(new Ui.Menu.Item(text, action, !busy));
 			item.accept("Новый — копия этого", () -> newProfile(false));
 			item.accept("Новый — лёгкий", () -> newProfile(true));
 			if (!installer.profile.isEmpty()) item.accept("Переименовать", this::startRename);
 			item.accept("Сохранить в файл", Launcher.this::exportProfile);
 			item.accept("Добавить из файла", Launcher.this::importProfile);
 			if (!installer.profile.isEmpty()) item.accept("Убрать", Launcher.this::removeProfile);
-			if (busy) for (java.awt.Component c : m.getComponents()) c.setEnabled(false);
-			m.show(menu, 0, menu.getHeight() + 4);
+			Ui.Menu.toggle(menu, items);
 		}
 
 		private void setFlag(String name) {
@@ -1162,13 +1150,12 @@ public final class Launcher extends JFrame {
 			repaint();
 		}
 
-		/** The row of profiles: the chosen one is lit, a running one has a dot. */
+		/** The row of profiles: the chosen one is lit, a running one has a green dot. */
 		void profiles(boolean installed) {
 			chips.setVisible(installed);
 			menu.setVisible(installed);
 			// shown only when there is something for them to do
 			all.setVisible(installed && !Installer.profiles().isEmpty());
-			stop.setVisible(installed && playing());
 			if (!newName.isVisible()) renaming(false);
 			guard.on = guarded(installer.profile);
 			auto.on = "true".equals(prefs.getProperty(key("autostart", installer.profile), "false"));
@@ -1184,10 +1171,11 @@ public final class Launcher extends JFrame {
 			chipsShown = state.toString();
 			chips.removeAll();
 			for (String p : names) {
-				String label = (playing(p) ? "● " : "") + profileName(p);
-				Btn chip = new Btn(label, Kind.TAB, () -> switchProfile(p));
+				String label = profileName(p);
+				Btn chip = new Btn(label, Kind.CHIP, () -> switchProfile(p));
 				chip.selected = p.equals(installer.profile);
-				chip.setPreferredSize(new Dimension(22 + getFontMetrics(Ui.bold(13f)).stringWidth(label), 30));
+				chip.live = playing(p);
+				chip.setPreferredSize(new Dimension(24 + (chip.live ? 12 : 0) + getFontMetrics(Ui.bold(13f)).stringWidth(label), 30));
 				chips.add(chip);
 			}
 			chips.revalidate();
@@ -1199,7 +1187,6 @@ public final class Launcher extends JFrame {
 			chips.setBounds(24, 30, PW - 48, 32);
 			menu.setBounds(28, 70, 120, 32);
 			all.setBounds(154, 70, 132, 32);
-			stop.setBounds(292, 70, 124, 32);
 			guard.setBounds(PW - 290, 76, 34, 20);
 			auto.setBounds(PW - 160, 76, 34, 20);
 			newName.setBounds(28, 112, 300, 36);
@@ -1208,7 +1195,7 @@ public final class Launcher extends JFrame {
 			newName.addActionListener(e -> finishRename());
 			guard.setToolTipText("Перезапускать игру этого профиля, если она вылетела");
 			auto.setToolTipText("Запускать этот профиль вместе с лаунчером");
-			for (JComponent c : new JComponent[]{chips, menu, all, stop, guard, auto, newName, renameOk, renameCancel}) add(c);
+			for (JComponent c : new JComponent[]{chips, menu, all, guard, auto, newName, renameOk, renameCancel}) add(c);
 			newName.setVisible(false);
 			renameOk.setVisible(false);
 			renameCancel.setVisible(false);

@@ -115,7 +115,7 @@ The code is in `launcher/src/main/java/dev/aether/launcher`:
 | `Prism` | reading mod lists from Prism Launcher |
 | `Ui` | buttons, toggles and other controls |
 
-A profile is a separate game folder with its own mods and settings; libraries and assets are shared. Per-profile settings are written to `launcher.properties` with an `@<name>` suffix. The launcher watches for a crashed game and restarts it (up to 5 times in 15 minutes), can start profiles one after another, and keeps itself to a single instance through port 45781 on localhost.
+A profile is a separate game folder with its own mods and settings; libraries and assets are shared. Profiles show as chips above the buttons: the chosen one is highlighted, a running one has a green dot, and the main button of a running profile turns into Stop. Rare profile actions live in the `Ui.Menu` menu, which is drawn in the popup layer and closes on a second press of its button, a click elsewhere or Esc. Per-profile settings are written to `launcher.properties` with an `@<name>` suffix. The launcher watches for a crashed game and restarts it (up to 5 times in 15 minutes), can start profiles one after another, and keeps itself to a single instance through port 45781 on localhost.
 
 The Worlds page enters a world with `-Daether.world=<folder>`: the client opens it from the main menu itself. The standard `--quickPlaySingleplayer` opened the world too early, and XaeroLib crashed the integrated server.
 
