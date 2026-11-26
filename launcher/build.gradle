@@ -19,6 +19,7 @@ repositories {
 
 dependencies {
 	implementation compose.desktop.windows_x64
+	implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0' // Dispatchers.Main for a desktop window: the UI thread
 	implementation 'com.google.code.gson:gson:2.11.0'
 	implementation 'net.java.dev.jna:jna:5.19.1'                // rounded corners from Windows itself
 	implementation 'org.commonmark:commonmark:0.24.0'          // mod descriptions are Markdown
