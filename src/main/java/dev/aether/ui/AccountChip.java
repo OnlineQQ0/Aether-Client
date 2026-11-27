@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
@@ -30,24 +31,25 @@ public final class AccountChip {
 		ScreenEvents.AFTER_INIT.register((mc, screen, width, height) -> {
 			if (!(screen instanceof JoinMultiplayerScreen)) return;
 			if (SWITCHER) hideSwitcherText();
-			ScreenEvents.afterRender(screen).register((s, g, mouseX, mouseY, delta) -> draw(mc, g, s.width, mouseX, mouseY));
+			ScreenEvents.afterRender(screen).register((s, g, mouseX, mouseY, delta) -> draw(mc, g, s, mouseX, mouseY));
 			ScreenMouseEvents.allowMouseClick(screen).register((s, click) -> {
-				if (!SWITCHER || !inside(mc, s.width, click.x(), click.y())) return true;
+				int[] at = place(mc, s);
+				if (!SWITCHER || click.x() < at[0] || click.x() >= at[2] || click.y() < at[1] || click.y() >= at[3]) return true;
 				openSwitcher(mc, s);
 				return false;
 			});
 		});
 	}
 
-	private static void draw(Minecraft mc, GuiGraphics g, int screenWidth, int mouseX, int mouseY) {
+	private static void draw(Minecraft mc, GuiGraphics g, Screen screen, int mouseX, int mouseY) {
 		Theme t = ConfigManager.THEME;
 		Draw.pixelScale = (float) mc.getWindow().getGuiScale();
 		Draw.fade = 1;
 		String nick = mc.getUser().getName();
-		int x2 = screenWidth - MARGIN, x1 = x2 - width(nick), y1 = MARGIN, y2 = y1 + HEIGHT;
+		int[] at = place(mc, screen);
+		int x1 = at[0], y1 = at[1], x2 = at[2], y2 = at[3];
 		boolean hover = SWITCHER && mouseX >= x1 && mouseX < x2 && mouseY >= y1 && mouseY < y2;
-		int dark = Draw.mix(0xFF000000, t.bg() | 0xFF000000, 0.6f);
-		Draw.round(g, x1, y1, x2, y2, HEIGHT / 2, Draw.withAlpha(hover ? Draw.mix(dark, t.accent(), 0.18f) : dark, hover ? 0xE0 : 0xC8));
+		Draw.glassPlate(g, x1, y1, x2, y2, Draw.eased("account-chip", hover), Draw.withAlpha(t.bg(), 0xC8));
 		PlayerFaceRenderer.draw(g, mc.getSkinManager().createLookup(mc.getGameProfile(), false).get(), x1 + 4, y1 + 3, HEIGHT - 6);
 		Draw.crisp(g, nick, FONT, x1 + HEIGHT + 2, y1 + HEIGHT / 2f - EM * 0.62f, EM, t.text());
 	}
@@ -56,9 +58,26 @@ public final class AccountChip {
 		return Math.round(Draw.crispWidth(nick, FONT, EM)) + HEIGHT + 9;
 	}
 
-	private static boolean inside(Minecraft mc, int screenWidth, double x, double y) {
-		int x2 = screenWidth - MARGIN, x1 = x2 - width(mc.getUser().getName());
-		return x >= x1 && x < x2 && y >= MARGIN && y < MARGIN + HEIGHT;
+	/**
+	 * Where the chip goes: the top right corner, moved left past any button another mod put there (ViaFabricPlus keeps
+	 * its version button in that corner).
+	 */
+	private static int[] place(Minecraft mc, Screen screen) {
+		int width = width(mc.getUser().getName()), y1 = MARGIN, y2 = MARGIN + HEIGHT;
+		int x2 = screen.width - MARGIN;
+		for (int pass = 0; pass < 8; pass++) {
+			int x1 = x2 - width;
+			int blockedAt = Integer.MAX_VALUE;
+			for (var child : screen.children()) {
+				if (!(child instanceof AbstractWidget widget) || !widget.visible) continue;
+				boolean across = widget.getX() < x2 && widget.getRight() > x1;
+				boolean down = widget.getY() < y2 && widget.getBottom() > y1;
+				if (across && down) blockedAt = Math.min(blockedAt, widget.getX());
+			}
+			if (blockedAt == Integer.MAX_VALUE) return new int[]{x1, y1, x2, y2};
+			x2 = blockedAt - 4;
+		}
+		return new int[]{x2 - width, y1, x2, y2};
 	}
 
 	private static void openSwitcher(Minecraft mc, Screen parent) {

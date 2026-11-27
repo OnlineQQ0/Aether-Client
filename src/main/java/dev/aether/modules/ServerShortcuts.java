@@ -63,6 +63,12 @@ public class ServerShortcuts extends Module {
 		/** triggerName is the menu item's own name, to tell the hub's compass from any other; empty in old shortcuts. */
 		public String name, ip, trigger, triggerName = "", icon;
 		public final List<Step> steps = new ArrayList<>();
+		/** Take the server's resource pack when joining by this shortcut; answered for you, so a route never stops on the question. */
+		public boolean serverPack = true;
+
+		public void applyTo(ServerData data) {
+			data.setResourcePackStatus(serverPack ? ServerData.ServerPackStatus.ENABLED : ServerData.ServerPackStatus.DISABLED);
+		}
 
 		public ItemStack iconStack() {
 			return new ItemStack(item(icon));
@@ -78,6 +84,8 @@ public class ServerShortcuts extends Module {
 	private final BoolSetting comeBack = bool("come_back", "Go back if sent to the hub", false);
 
 	public final List<Shortcut> shortcuts = new ArrayList<>();
+	/** Menu Navigator's route, recorded the same way and kept in the same file. */
+	public Shortcut navigatorRoute;
 
 	private Shortcut running;
 	private Stage stage = Stage.IDLE;
@@ -85,7 +93,7 @@ public class ServerShortcuts extends Module {
 	private long since;
 	private int step, originalSlot = -1;
 
-	private boolean recording;
+	private boolean recording, recordingForNavigator;
 	private long recordSince, lastMenu;
 	private final List<Step> recorded = new ArrayList<>();
 	private String recordTrigger, recordTriggerName, recordIcon;
@@ -150,6 +158,12 @@ public class ServerShortcuts extends Module {
 	// ------------------------------------------------------------------ recording
 
 	public void startRecording() {
+		startRecording(false);
+	}
+
+	/** forNavigator: the route becomes Menu Navigator's instead of a new shortcut. */
+	public void startRecording(boolean forNavigator) {
+		recordingForNavigator = forNavigator;
 		recording = true;
 		recorded.clear();
 		recordTrigger = null;
@@ -200,6 +214,12 @@ public class ServerShortcuts extends Module {
 		s.triggerName = recordTriggerName;
 		s.icon = recordIcon;
 		s.steps.addAll(recorded);
+		if (recordingForNavigator) {
+			navigatorRoute = s;
+			saveFile();
+			Chat.info(L.tr("aether.menu_navigator.saved", "Menu Navigator route saved: %s", s.name));
+			return;
+		}
 		shortcuts.add(s);
 		saveFile();
 		arrived(s);
@@ -243,6 +263,18 @@ public class ServerShortcuts extends Module {
 		lastRoute = s;
 		arrivedLevel = mc.level;
 		hubSince = 0;
+	}
+
+	/** Whether the item that opens this route's menu is in the hotbar. */
+	public boolean triggerInHotbar(Shortcut s) {
+		if (mc.player == null || item(s.trigger) == Items.AIR) return false;
+		for (int i = 0; i < 9; i++) if (isTrigger(mc.player.getInventory().getItem(i), s)) return true;
+		return false;
+	}
+
+	public void forgetNavigatorRoute() {
+		navigatorRoute = null;
+		saveFile();
 	}
 
 	private boolean isTrigger(ItemStack stack, Shortcut s) {
@@ -411,6 +443,11 @@ public class ServerShortcuts extends Module {
 		recording = false;
 	}
 
+	public void setServerPack(Shortcut s, boolean take) {
+		s.serverPack = take;
+		saveFile();
+	}
+
 	public void remove(Shortcut s) {
 		shortcuts.remove(s);
 		saveFile();
@@ -485,45 +522,55 @@ public class ServerShortcuts extends Module {
 		try {
 			JsonObject root = JsonParser.parseString(Files.readString(FILE, StandardCharsets.UTF_8)).getAsJsonObject();
 			for (JsonElement e : root.getAsJsonArray("shortcuts")) {
-				JsonObject o = e.getAsJsonObject();
-				Shortcut s = new Shortcut();
-				s.name = o.get("name").getAsString();
-				s.ip = o.get("ip").getAsString();
-				s.trigger = o.get("trigger").getAsString();
-				s.icon = o.has("icon") ? o.get("icon").getAsString() : s.trigger;
-				s.triggerName = o.has("trigger_name") ? o.get("trigger_name").getAsString() : "";
-				for (JsonElement step : o.getAsJsonArray("steps")) {
-					JsonObject j = step.getAsJsonObject();
-					s.steps.add(new Step(j.get("slot").getAsInt(), j.get("name").getAsString()));
-				}
+				Shortcut s = read(e.getAsJsonObject());
 				if (!s.steps.isEmpty()) shortcuts.add(s);
 			}
+			if (root.has("navigator")) navigatorRoute = read(root.getAsJsonObject("navigator"));
 		} catch (IOException | RuntimeException e) {
 			AetherClient.LOG.error("Could not read shortcuts", e);
 		}
 	}
 
+	private static Shortcut read(JsonObject o) {
+		Shortcut s = new Shortcut();
+		s.name = o.get("name").getAsString();
+		s.ip = o.get("ip").getAsString();
+		s.trigger = o.get("trigger").getAsString();
+		s.icon = o.has("icon") ? o.get("icon").getAsString() : s.trigger;
+		s.triggerName = o.has("trigger_name") ? o.get("trigger_name").getAsString() : "";
+		s.serverPack = !o.has("server_pack") || o.get("server_pack").getAsBoolean();
+		for (JsonElement step : o.getAsJsonArray("steps")) {
+			JsonObject j = step.getAsJsonObject();
+			s.steps.add(new Step(j.get("slot").getAsInt(), j.get("name").getAsString()));
+		}
+		return s;
+	}
+
+	private static JsonObject write(Shortcut s) {
+		JsonObject o = new JsonObject();
+		o.addProperty("name", s.name);
+		o.addProperty("ip", s.ip);
+		o.addProperty("trigger", s.trigger);
+		o.addProperty("icon", s.icon);
+		o.addProperty("trigger_name", s.triggerName);
+		o.addProperty("server_pack", s.serverPack);
+		JsonArray steps = new JsonArray();
+		for (Step step : s.steps) {
+			JsonObject j = new JsonObject();
+			j.addProperty("slot", step.slot());
+			j.addProperty("name", step.name());
+			steps.add(j);
+		}
+		o.add("steps", steps);
+		return o;
+	}
+
 	private void saveFile() {
 		JsonArray list = new JsonArray();
-		for (Shortcut s : shortcuts) {
-			JsonObject o = new JsonObject();
-			o.addProperty("name", s.name);
-			o.addProperty("ip", s.ip);
-			o.addProperty("trigger", s.trigger);
-			o.addProperty("icon", s.icon);
-			o.addProperty("trigger_name", s.triggerName);
-			JsonArray steps = new JsonArray();
-			for (Step step : s.steps) {
-				JsonObject j = new JsonObject();
-				j.addProperty("slot", step.slot());
-				j.addProperty("name", step.name());
-				steps.add(j);
-			}
-			o.add("steps", steps);
-			list.add(o);
-		}
+		for (Shortcut s : shortcuts) list.add(write(s));
 		JsonObject root = new JsonObject();
 		root.add("shortcuts", list);
+		if (navigatorRoute != null) root.add("navigator", write(navigatorRoute));
 		try {
 			Files.createDirectories(FILE.getParent());
 			Files.writeString(FILE, GSON.toJson(root), StandardCharsets.UTF_8);

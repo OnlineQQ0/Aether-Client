@@ -293,21 +293,41 @@ public class AetherScreen extends Screen {
 		hits.add(fx - 3, fy - 3, fx + 17, fy + 17, (mx, my, b) -> overlay = gg -> drawConfigDropdown(gg, px + sidebarW + 4, fy + 17));
 	}
 
-	private String railTip;
+	private String railTip, shownTip;
 	private int railTipY;
+	private long tipSince;
 
 	private void tip(String text, int centerY) {
 		railTip = text;
 		railTipY = centerY;
 	}
 
-	/** The hovered rail icon's name, to the right of the rail, above everything else. */
+	/**
+	 * The hovered rail icon's name, to the right of the rail, above everything else. It waits a moment before showing,
+	 * so moving the pointer across the rail doesn't flash names over the page.
+	 */
 	private void drawRailTip(GuiGraphics g) {
-		if (railTip == null || overlay != null) return;
+		long now = net.minecraft.util.Util.getMillis();
+		if (railTip == null || overlay != null) {
+			shownTip = null;
+			return;
+		}
+		if (!railTip.equals(shownTip)) {
+			// sliding from one icon to the next keeps the name up; coming to the rail starts the wait
+			tipSince = shownTip != null && now - tipSince >= TIP_DELAY ? now - TIP_DELAY : now;
+			shownTip = railTip;
+		}
+		float shown = Mth.clamp((now - tipSince - TIP_DELAY) / 120f, 0, 1);
+		if (shown <= 0) return;
+		float old = Draw.fade;
+		Draw.fade = old * shown;
 		int x = px + sidebarW + 6, tw = (int) (Draw.width(railTip) * 0.8f) + 12, y = railTipY - 7;
 		Draw.panel(g, x, y, x + tw, y + 14, t().radius, Draw.withAlpha(t().card(), 0xF4), t().border());
-		Draw.scaled(g, railTip, x + 6, y + 4, 0.8f, t().text(), false);
+		Draw.scaled(g, railTip, x + 6, y + 4, 0.8f, Draw.fa(t().text()), false);
+		Draw.fade = old;
 	}
+
+	private static final int TIP_DELAY = 350;
 
 	private static final int NAV_H = 20, NAV_STEP = 22, NAV_DIVIDER = 7;
 
@@ -336,7 +356,8 @@ public class AetherScreen extends Screen {
 		float hover = w.anim("side:" + page, hovered && !active);
 		if (!active && hover > 0) Draw.round(g, x1, y, x2, y + h, t().radius + 1, t().hover(hover));
 		Draw.icon(g, icon, x1 + 6, y + 6, 10, active ? t().text() : Draw.mix(t().textMuted(), t().text(), hover));
-		if (hovered) tip(title, y + h / 2);
+		// the page you are on is already named by its title
+		if (hovered && !active) tip(title, y + h / 2);
 		hits.add(x1, y, x2, y + h, (mx, my, b) -> {
 			if (!state.page.equals(page)) {
 				state.page = page;
@@ -481,7 +502,8 @@ public class AetherScreen extends Screen {
 		}
 		int expRow = expIndex < 0 ? Integer.MAX_VALUE : expIndex / cols;
 		int panelH = expIndex < 0 ? 0 : Math.round(expandH);
-		int extra = expIndex < 0 ? 0 : panelH + gap;
+		// the gap under the panel shrinks with it: a gap that vanished only at the end made the rows below jump
+		int extra = expIndex < 0 ? 0 : Math.round(expandH * (expandFullH + gap) / Math.max(1, expandFullH));
 		int contentH = rows * (CARD_H + gap) + (target != null ? expandFullH + gap : extra);
 		int viewH = gy2 - gy1;
 		gridMaxScroll = Math.max(0, contentH - viewH);
@@ -757,6 +779,9 @@ public class AetherScreen extends Screen {
 
 	private int drawSettingsExtras(GuiGraphics g, Module m, int cx1, int cx2, int y) {
 		if (m instanceof FastUse fastUse) y = drawFastUse(g, fastUse, cx1, cx2, y);
+		if (m instanceof dev.aether.modules.MenuNavigator navigator) {
+			y = drawNavigatorRoute(g, navigator, cx1, cx2, y);
+		}
 		if (m instanceof dev.aether.modules.ServerShortcuts shortcuts) {
 			y = drawShortcuts(g, shortcuts, cx1, cx2, y);
 		}
@@ -932,8 +957,11 @@ public class AetherScreen extends Screen {
 		for (var s : List.copyOf(module.shortcuts)) {
 			Draw.panel(g, x1, y, x2, y + 30, t().radius, t().card(), t().border());
 			g.renderItem(s.iconStack(), x1 + 6, y + 7);
-			Draw.bold(g, Draw.ellipsize(s.name, x2 - x1 - 46), x1 + 27, y + 5, t().text());
-			Draw.scaled(g, Draw.ellipsize(ConfigManager.UI.address(s.ip), (int) ((x2 - x1 - 46) / 0.78f), 0.78f), x1 + 27, y + 17, 0.78f, t().textDim(), false);
+			Draw.bold(g, Draw.ellipsize(s.name, x2 - x1 - 116), x1 + 27, y + 5, t().text());
+			Draw.scaled(g, Draw.ellipsize(ConfigManager.UI.address(s.ip), (int) ((x2 - x1 - 116) / 0.78f), 0.78f), x1 + 27, y + 17, 0.78f, t().textDim(), false);
+			String pack = L.ui("shortcuts.server_pack", "Server pack");
+			Draw.scaled(g, pack, x2 - 50 - Draw.width(pack) * 0.72f, y + 12, 0.72f, t().textDim(), false);
+			w.toggle(g, x2 - 46, y + 9, "shortcut-pack:" + System.identityHashCode(s), s.serverPack, () -> module.setServerPack(s, !s.serverPack));
 			boolean hover = hits.hovered(x2 - 19, y + 8, x2 - 5, y + 22);
 			Draw.icon(g, "trash-2", x2 - 17, y + 10, 10, hover ? 0xFFFF4D5E : t().textDim());
 			hits.add(x2 - 19, y + 8, x2 - 5, y + 22, (mx, my, b) -> {
@@ -943,6 +971,40 @@ public class AetherScreen extends Screen {
 			y += 34;
 		}
 		return y;
+	}
+
+	/** Menu Navigator's one route: recorded like a shortcut, shown as a row with what it clicks. */
+	private int drawNavigatorRoute(GuiGraphics g, dev.aether.modules.MenuNavigator navigator, int x1, int x2, int y) {
+		var shortcuts = dev.aether.module.ModuleManager.SERVER_SHORTCUTS;
+		var route = navigator.route();
+		y += 4;
+		boolean recording = shortcuts.recording();
+		String label = recording ? L.ui("shortcuts.cancel", "Cancel recording") : route == null ? L.ui("navigator.record", "Record the route") : L.ui("navigator.rerecord", "Record again");
+		w.button(g, x1, y, x2 - x1, 22, label, !recording && route == null, () -> {
+			if (recording) {
+				shortcuts.cancelRecording();
+			} else if (minecraft.getCurrentServer() == null || minecraft.player == null) {
+				toast(L.ui("shortcuts.need_server", "Join the server's hub first"));
+			} else {
+				if (!navigator.isEnabled()) navigator.setEnabled(true);
+				// recording and walking the route are Server Shortcuts' work
+				if (!shortcuts.isEnabled()) shortcuts.setEnabled(true);
+				shortcuts.startRecording(true);
+				onClose();
+			}
+		});
+		y += 31;
+		if (route == null) return y;
+		Draw.glassPlate(g, x1, y, x2, y + 30, 0, t().card());
+		g.renderItem(route.iconStack(), x1 + 6, y + 7);
+		Draw.bold(g, Draw.ellipsize(route.name, x2 - x1 - 46), x1 + 27, y + 5, t().text());
+		StringBuilder path = new StringBuilder();
+		for (var step : route.steps) path.append(path.isEmpty() ? "" : "  ›  ").append(step.name().trim());
+		Draw.scaled(g, Draw.ellipsize(path.toString(), (int) ((x2 - x1 - 46) / 0.78f), 0.78f), x1 + 27, y + 17, 0.78f, t().textDim(), false);
+		boolean hover = hits.hovered(x2 - 19, y + 8, x2 - 5, y + 22);
+		Draw.icon(g, "trash-2", x2 - 17, y + 10, 10, hover ? 0xFFFF4D5E : t().textDim());
+		hits.add(x2 - 19, y + 8, x2 - 5, y + 22, (mx, my, b) -> shortcuts.forgetNavigatorRoute());
+		return y + 34;
 	}
 
 	// ------------------------------------------------------------------ FastUse entries

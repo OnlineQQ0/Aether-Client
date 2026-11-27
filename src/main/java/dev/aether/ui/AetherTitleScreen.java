@@ -106,7 +106,9 @@ public class AetherTitleScreen extends Screen {
 			}
 			hits.add(rx1, ry, rx2, ry + rowH - 2, (mx, my, b) -> {
 				module.prepare(s);
-				join(s.name, s.ip);
+				ServerData data = new ServerData(s.name, s.ip, ServerData.Type.OTHER);
+				s.applyTo(data);
+				ConnectScreen.startConnecting(this, minecraft, ServerAddress.parseString(s.ip), data, false, null);
 			});
 		}
 	}
