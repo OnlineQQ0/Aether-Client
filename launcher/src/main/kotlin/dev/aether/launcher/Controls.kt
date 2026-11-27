@@ -42,6 +42,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.asComposeShader
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import org.jetbrains.skia.RuntimeEffect
+import org.jetbrains.skia.RuntimeShaderBuilder
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -69,10 +78,14 @@ import androidx.compose.ui.window.PopupProperties
 enum class Kind { Primary, Glass, Tab, Chip }
 
 private val Pill = RoundedCornerShape(50)
+private val Rounded = RoundedCornerShape(12.dp)
+private val Squared = RoundedCornerShape(3.dp)
+private val Sky = Color(0xFF4CC9F0)
 
 /**
- * A pill button. Primary is the one thing a view is for, Glass every other action (on a dark underlay so it holds its
- * own over the aurora), Tab switches a view, Chip picks one of a few things and can carry a "running" dot.
+ * Primary is the one thing a view is for: a dark button with the aurora's colours flowing around its edge. Glass is
+ * every other action: a dark underlay (so it holds its own over the sky) with two corner marks that grow into a full
+ * frame on hover. Tab switches a view, Chip picks one of a few things and can carry a "running" dot.
  */
 @Composable
 fun AetherButton(
@@ -87,29 +100,32 @@ fun AetherButton(
 	val source = remember { MutableInteractionSource() }
 	val hovered by source.collectIsHoveredAsState()
 	val pressed by source.collectIsPressedAsState()
-	val hover by animateFloatAsState(if (hovered && enabled) 1f else 0f, tween(150, easing = EaseOut))
+	val hover by animateFloatAsState(if (hovered && enabled) 1f else 0f, tween(200, easing = EaseOut))
 	val chosen by animateFloatAsState(if (selected) 1f else 0f, tween(150, easing = EaseOut))
+	val sky = LocalSky.current
+	val shape = when (kind) {
+		Kind.Primary -> Rounded
+		Kind.Glass -> Squared
+		Kind.Tab, Kind.Chip -> Pill
+	}
 	val background = when (kind) {
-		Kind.Primary -> Modifier.background(lerp(Aether.Accent, Color.White, hover * 0.14f), Pill)
-		Kind.Glass -> Modifier.background(Aether.GlassBase, Pill)
-			.background(lerp(Color.White, Aether.Accent, hover * 0.35f).copy(alpha = (14 + hover * 26) / 255f), Pill)
-			.border(1.dp, Color.White.copy(alpha = (48 + hover * 30) / 255f), Pill)
-		Kind.Tab -> Modifier.background(Color.White.copy(alpha = hover * (1 - chosen) * 16 / 255f), Pill)
-		Kind.Chip -> Modifier.background(Aether.Accent.copy(alpha = chosen * 38 / 255f), Pill)
+		Kind.Primary -> Modifier.drawBehind { auroraEdge(sky.value, hover) }
+		Kind.Glass -> Modifier.drawBehind { cornerMarks(hover) }
+		Kind.Tab -> Modifier.clip(Pill).background(Color.White.copy(alpha = hover * (1 - chosen) * 16 / 255f), Pill)
+		Kind.Chip -> Modifier.clip(Pill).background(Aether.Accent.copy(alpha = chosen * 38 / 255f), Pill)
 			.background(Color.White.copy(alpha = hover * (1 - chosen) * 16 / 255f), Pill)
 			.border(1.dp, Aether.Accent.copy(alpha = chosen * 130 / 255f), Pill)
 	}
 	val label = when (kind) {
 		Kind.Primary -> Aether.bold(15.sp)
-		Kind.Glass -> Aether.body(13.sp)
+		Kind.Glass -> Aether.body(13.sp, lerp(Aether.Log, Aether.Text, hover))
 		Kind.Tab, Kind.Chip -> Aether.bold(13.sp, lerp(lerp(Aether.Muted, Aether.Text, hover), Aether.Text, chosen))
 	}
 	Box(
 		modifier
 			.alpha(if (enabled) 1f else 0.45f)
-			.clip(Pill)
 			.then(background)
-			.then(if (pressed && enabled && (kind == Kind.Primary || kind == Kind.Glass)) Modifier.background(Color.Black.copy(alpha = 0.18f), Pill) else Modifier)
+			.then(if (pressed && enabled && (kind == Kind.Primary || kind == Kind.Glass)) Modifier.background(Color.Black.copy(alpha = 0.22f), shape) else Modifier)
 			.hoverable(source)
 			.clickable(source, indication = null, enabled = enabled, onClick = onClick)
 			.pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default),
@@ -123,6 +139,78 @@ fun AetherButton(
 			BasicText(text, style = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
 		}
 	}
+}
+
+/**
+ * The aurora's colours around the edge, by angle from the middle, turning once in six seconds of sky time. The sky
+ * clock already redraws the window 30 times a second while it has focus, so the edge costs no frames of its own.
+ */
+private val edgeEffect: RuntimeEffect by lazy {
+	RuntimeEffect.makeForShader(
+		"""
+		uniform float2 center;
+		uniform float turn;
+		uniform half4 a;
+		uniform half4 b;
+		uniform half4 c;
+
+		half4 main(float2 p) {
+			float u = fract(atan(p.y - center.y, p.x - center.x) / 6.2831853 + turn) * 3.0;
+			if (u < 1.0) return mix(a, b, half(u));
+			if (u < 2.0) return mix(b, c, half(u - 1.0));
+			return mix(c, a, half(u - 2.0));
+		}
+		""".trimIndent(),
+	)
+}
+
+private fun RuntimeShaderBuilder.color(name: String, color: Color) = uniform(name, color.red, color.green, color.blue, color.alpha)
+
+private fun DrawScope.auroraEdge(seconds: Float, hover: Float) {
+	val radius = 12.dp.toPx()
+	if (hover > 0f) {
+		val spread = 5.dp.toPx() * hover
+		drawRoundRect(
+			Aether.Accent.copy(alpha = 0.16f * hover),
+			Offset(-spread, -spread),
+			Size(size.width + spread * 2, size.height + spread * 2),
+			CornerRadius(radius + spread),
+		)
+	}
+	drawRoundRect(lerp(Color(0xFF151827), Color(0xFF231A40), hover), cornerRadius = CornerRadius(radius))
+	val shader = RuntimeShaderBuilder(edgeEffect).apply {
+		uniform("center", size.width / 2, size.height / 2)
+		uniform("turn", -seconds / 6f)
+		color("a", Aether.Accent)
+		color("b", Sky)
+		color("c", Aether.Ok)
+	}.makeShader()
+	val stroke = 1.5.dp.toPx()
+	drawRoundRect(
+		ShaderBrush(shader.asComposeShader()),
+		Offset(stroke / 2, stroke / 2),
+		Size(size.width - stroke, size.height - stroke),
+		CornerRadius(radius - stroke / 2),
+		style = Stroke(stroke),
+	)
+}
+
+/** Two corner marks, top left and bottom right; on hover they run along the edges until they meet. */
+private fun DrawScope.cornerMarks(hover: Float) {
+	val radius = CornerRadius(3.dp.toPx())
+	drawRoundRect(Aether.GlassBase, cornerRadius = radius)
+	drawRoundRect(Aether.Accent.copy(alpha = 0.10f * hover), cornerRadius = radius)
+	val line = 1.dp.toPx()
+	val mark = 9.dp.toPx()
+	val across = mark + (size.width - mark) * hover
+	val down = mark + (size.height - mark) * hover
+	val color = lerp(Aether.Accent, Sky, hover)
+	val w = size.width
+	val h = size.height
+	drawRect(color, Offset.Zero, Size(across, line))
+	drawRect(color, Offset.Zero, Size(line, down))
+	drawRect(color, Offset(w - across, h - line), Size(across, line))
+	drawRect(color, Offset(w - line, h - down), Size(line, down))
 }
 
 /** The window's minimise and close buttons, drawn rather than typed: the fonts have no glyphs for them. */

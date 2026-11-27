@@ -29,12 +29,11 @@ public final class WidgetStyle {
 		Draw.fade = 1;
 	}
 
-	public static void button(GuiGraphics g, int x, int y, int w, int h, boolean active, boolean hovered, float alpha) {
+	/** A game button with corner marks; the button itself keys its hover animation. */
+	public static void button(GuiGraphics g, Object button, int x, int y, int w, int h, boolean active, boolean hovered, float alpha) {
 		begin(alpha);
-		int r = Math.min(t().radius + 1, h / 3);
-		if (!active) Draw.panel(g, x, y, x + w, y + h, r, Draw.withAlpha(t().inset(), 0x90), Draw.alpha(t().border(), 0.6f));
-		else if (hovered) Draw.selection(g, x, y, x + w, y + h, r, Draw.withAlpha(t().inset(), 0xE0), 1.3f);
-		else Draw.panel(g, x, y, x + w, y + h, r, Draw.withAlpha(Draw.mix(t().inset(), t().card(), 0.5f), 0xD8), t().border());
+		if (active) Draw.cornerButton(g, x, y, x + w, y + h, Draw.eased(button, hovered), Draw.withAlpha(Draw.mix(t().inset(), t().card(), 0.5f), 0xD8));
+		else Draw.round(g, x, y, x + w, y + h, 2, Draw.withAlpha(t().inset(), 0x90));
 		end();
 	}
 
