@@ -29,7 +29,7 @@ To update an app that's already packaged, replacing `app/aether-launcher.jar` is
 `launcher/build/runtime` is a trimmed Java runtime made from JDK 21 (currently 21.0.10):
 
 ```bash
-jlink --module-path <jdk>/jmods --add-modules ALL-MODULE-PATH --strip-debug --no-header-files --no-man-pages --output build/runtime
+jlink --module-path <jdk>/jmods --add-modules ALL-MODULE-PATH --strip-debug --no-header-files --no-man-pages --generate-cds-archive --output build/runtime
 ```
 
 ### Installer
@@ -206,6 +206,8 @@ Animations are time-based. When the window opens there's a splash of about 1.7 s
 `-Daether.bench=<seconds>` runs ZakoOpt's "Comparison" scene and writes `AETHER BENCH avg=… low5=…` to the log; without ZakoOpt the camera spins in the world from `-Daether.world`. Runs vary by about 15%, so comparisons use several runs in A, B, B, A order.
 
 The multithreading mods C2ME and ScalableLux made no difference on this scene (271 FPS without them, 251 and 293 with them). VulkanMod doesn't work with ZakoOpt and ImmediatelyFast.
+
+Starting the game until the first resource load finishes (measured with 53 mods, 236 including nested ones, through `--run` with `-Daether.jvm`) takes about 20 s: 6 s for Fabric to read the mods, about 9 s for the game to load classes and apply mixins, and the rest for mod initialization, the window and resources. Java's own class archive (`bin/server/classes.jsa`) saves about a second; jlink only includes it with `--generate-cds-archive`, so the launcher builds it on first start (`Launcher.makeClassArchive`, `java -Xshare:dump`). A dynamic archive of the game's classes (`-XX:+AutoCreateSharedArchive`) saves another 0.8 s or so, but the run that writes it takes about 70 s and repeats after every client update, so it isn't used. Of the mods, ViaFabricPlus has a noticeable cost (about 1.5 s); Damage Tint with OneConfig makes no difference to the time to the menu. There's no ModernFix for 1.21.11.
 
 ## Debugging in the dev client
 
