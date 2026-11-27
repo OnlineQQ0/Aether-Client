@@ -3,6 +3,7 @@ package dev.aether.arena;
 import dev.aether.arena.ArenaSettings.Style;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
@@ -12,6 +13,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potion;
+import net.minecraft.world.item.component.ChargedProjectiles;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -29,8 +32,8 @@ import static net.minecraft.world.item.enchantment.Enchantments.SHARPNESS;
 import static net.minecraft.world.item.enchantment.Enchantments.UNBREAKING;
 
 /**
- * The same gear for the player and the bots, one set per style, laid out like the kits of tier tests: Axe for
- * sword and shield, Sword for spam, Crystal, Mace and Diamond Pot as there; OP as on CIS duel servers: maximum
+ * The same gear for the player and the bots, one set per style, laid out like the MCTiers tier test kits (as PvP
+ * Club shows them): Axe for sword and shield, Sword for spam, Vanilla for crystals, Mace, and Pot; OP as on CIS duel servers: maximum
  * enchantments, stacks of pearls, an inventory full of splash strength and speed, golden apples, no healing, no totems.
  *
  * <p>A kit is 41 inventory slots: 0–8 the hotbar, 9–35 the rest, 36–39 boots to helmet, 40 the off hand. The
@@ -119,8 +122,8 @@ final class Kits {
 				kit[0] = new ItemStack(Items.DIAMOND_SWORD);
 				kit[1] = new ItemStack(Items.DIAMOND_AXE);
 				kit[2] = new ItemStack(Items.BOW);
-				kit[3] = new ItemStack(Items.CROSSBOW);
-				kit[8] = new ItemStack(Items.ARROW, 6);
+				kit[3] = loadedCrossbow(new ItemStack(Items.CROSSBOW));
+				kit[8] = new ItemStack(Items.ARROW, 5);
 				kit[OFFHAND] = new ItemStack(Items.SHIELD);
 			}
 			case SPAM -> {
@@ -133,28 +136,29 @@ final class Kits {
 						gear.item(Items.NETHERITE_LEGGINGS, BLAST_PROTECTION, 4, MENDING, 1, UNBREAKING, 3),
 						gear.item(Items.NETHERITE_BOOTS, BLAST_PROTECTION, 4, FEATHER_FALLING, 4, MENDING, 1, UNBREAKING, 3));
 				kit[0] = gear.item(Items.NETHERITE_SWORD, SHARPNESS, 5, Enchantments.KNOCKBACK, 1, Enchantments.SWEEPING_EDGE, 3, MENDING, 1, UNBREAKING, 3);
-				kit[1] = new ItemStack(Items.RESPAWN_ANCHOR, 64);
-				kit[2] = new ItemStack(Items.GLOWSTONE, 64);
-				kit[3] = new ItemStack(Items.END_CRYSTAL, 64);
-				kit[4] = new ItemStack(Items.OBSIDIAN, 64);
-				kit[5] = new ItemStack(Items.ENDER_PEARL, 16);
-				kit[6] = new ItemStack(Items.GOLDEN_APPLE, 64);
-				kit[7] = new ItemStack(Items.TOTEM_OF_UNDYING);
-				kit[8] = gear.item(Items.SHIELD, MENDING, 1, UNBREAKING, 3);
-				kit[9] = gear.item(Items.NETHERITE_AXE, SHARPNESS, 5, Enchantments.EFFICIENCY, 5, Enchantments.SILK_TOUCH, 1, MENDING, 1, UNBREAKING, 3);
-				kit[10] = gear.item(Items.NETHERITE_PICKAXE, Enchantments.EFFICIENCY, 5, Enchantments.SILK_TOUCH, 1, MENDING, 1, UNBREAKING, 3);
-				kit[11] = gear.item(Items.CROSSBOW, Enchantments.MULTISHOT, 1, Enchantments.QUICK_CHARGE, 3, MENDING, 1, UNBREAKING, 3);
-				kit[12] = potion(Items.TIPPED_ARROW, Potions.SLOW_FALLING, 64);
-				kit[13] = gear.item(Items.ELYTRA, MENDING, 1, UNBREAKING, 3);
-				kit[14] = new ItemStack(Items.FIREWORK_ROCKET, 64);
-				kit[15] = gear.item(Items.MACE, Enchantments.DENSITY, 5, Enchantments.WIND_BURST, 3, MENDING, 1, UNBREAKING, 3);
-				kit[16] = new ItemStack(Items.EXPERIENCE_BOTTLE, 64);
-				kit[17] = new ItemStack(Items.EXPERIENCE_BOTTLE, 64);
-				kit[18] = new ItemStack(Items.ENDER_PEARL, 16);
-				kit[19] = new ItemStack(Items.ENDER_PEARL, 16);
-				kit[20] = new ItemStack(Items.END_CRYSTAL, 64);
-				kit[21] = new ItemStack(Items.OBSIDIAN, 64);
-				for (int slot = 22; slot < 36; slot++) kit[slot] = new ItemStack(Items.TOTEM_OF_UNDYING);
+				kit[1] = new ItemStack(Items.ENDER_PEARL, 16);
+				kit[2] = new ItemStack(Items.GOLDEN_APPLE, 64);
+				kit[3] = new ItemStack(Items.OBSIDIAN, 64);
+				kit[4] = new ItemStack(Items.END_CRYSTAL, 64);
+				kit[5] = new ItemStack(Items.RESPAWN_ANCHOR, 64);
+				kit[6] = new ItemStack(Items.GLOWSTONE, 64);
+				kit[7] = gear.item(Items.CROSSBOW, Enchantments.MULTISHOT, 1, Enchantments.QUICK_CHARGE, 3, MENDING, 1, UNBREAKING, 3);
+				kit[8] = new ItemStack(Items.TOTEM_OF_UNDYING);
+				for (int row = 9; row < 36; row += 9) {
+					kit[row] = new ItemStack(Items.ENDER_PEARL, 16);
+					kit[row + 1] = new ItemStack(Items.ENDER_PEARL, 16);
+				}
+				for (int slot = 11; slot < 17; slot++) kit[slot] = new ItemStack(Items.TOTEM_OF_UNDYING);
+				for (int slot = 20; slot < 26; slot++) kit[slot] = new ItemStack(Items.TOTEM_OF_UNDYING);
+				kit[17] = gear.item(Items.NETHERITE_AXE, SHARPNESS, 5, Enchantments.EFFICIENCY, 5, MENDING, 1, UNBREAKING, 3);
+				kit[26] = gear.item(Items.NETHERITE_PICKAXE, Enchantments.EFFICIENCY, 5, MENDING, 1, UNBREAKING, 3);
+				kit[29] = new ItemStack(Items.GOLDEN_APPLE, 64);
+				kit[30] = new ItemStack(Items.OBSIDIAN, 64);
+				kit[31] = new ItemStack(Items.END_CRYSTAL, 64);
+				kit[32] = new ItemStack(Items.EXPERIENCE_BOTTLE, 64);
+				kit[33] = new ItemStack(Items.EXPERIENCE_BOTTLE, 64);
+				kit[34] = potion(Items.TIPPED_ARROW, Potions.SLOW_FALLING, 64);
+				kit[35] = gear.item(Items.SHIELD, MENDING, 1, UNBREAKING, 3);
 				kit[OFFHAND] = new ItemStack(Items.TOTEM_OF_UNDYING);
 			}
 			case MACE -> {
@@ -164,27 +168,34 @@ final class Kits {
 				kit[1] = gear.item(Items.NETHERITE_AXE, SHARPNESS, 5, UNBREAKING, 3);
 				kit[2] = new ItemStack(Items.ENDER_PEARL, 16);
 				kit[3] = new ItemStack(Items.GOLDEN_APPLE, 64);
-				kit[4] = new ItemStack(Items.WIND_CHARGE, 64);
-				kit[5] = new ItemStack(Items.ELYTRA);
+				kit[4] = new ItemStack(Items.ELYTRA);
+				kit[5] = new ItemStack(Items.WIND_CHARGE, 64);
 				kit[6] = gear.item(Items.MACE, Enchantments.BREACH, 4, UNBREAKING, 3);
 				kit[7] = gear.item(Items.MACE, Enchantments.WIND_BURST, 1, Enchantments.DENSITY, 5, UNBREAKING, 3);
 				kit[8] = gear.item(Items.SHIELD, MENDING, 1, UNBREAKING, 3);
-				kit[9] = new ItemStack(Items.WIND_CHARGE, 64);
+				for (int row = 9; row < 36; row += 9) kit[row] = new ItemStack(Items.ENDER_PEARL, 16);
 				for (int slot = 10; slot < 17; slot++) kit[slot] = potion(Items.SPLASH_POTION, Potions.STRONG_STRENGTH, 1);
 				kit[17] = new ItemStack(Items.GOLDEN_APPLE, 64);
-				kit[18] = new ItemStack(Items.ENDER_PEARL, 16);
 				for (int slot = 19; slot < 26; slot++) kit[slot] = potion(Items.SPLASH_POTION, Potions.STRONG_SWIFTNESS, 1);
-				kit[26] = new ItemStack(Items.TOTEM_OF_UNDYING);
+				kit[26] = potionShulker();
+				for (int slot = 28; slot < 31; slot++) kit[slot] = potion(Items.SPLASH_POTION, Potions.STRONG_STRENGTH, 1);
+				for (int slot = 31; slot < 34; slot++) kit[slot] = potion(Items.SPLASH_POTION, Potions.STRONG_SWIFTNESS, 1);
+				kit[34] = new ItemStack(Items.WIND_CHARGE, 64);
+				kit[35] = new ItemStack(Items.TOTEM_OF_UNDYING);
 				kit[OFFHAND] = new ItemStack(Items.TOTEM_OF_UNDYING);
 			}
 			case POTION -> {
 				armor(kit, gear.item(Items.DIAMOND_HELMET, PROTECTION, 4, UNBREAKING, 3), gear.item(Items.DIAMOND_CHESTPLATE, PROTECTION, 4, UNBREAKING, 3),
 						gear.item(Items.DIAMOND_LEGGINGS, PROTECTION, 4, UNBREAKING, 3), gear.item(Items.DIAMOND_BOOTS, PROTECTION, 4, UNBREAKING, 3));
 				kit[0] = gear.item(Items.DIAMOND_SWORD, SHARPNESS, 5, Enchantments.SWEEPING_EDGE, 3, UNBREAKING, 3);
-				for (int slot = 1; slot < 27; slot++) kit[slot] = potion(Items.SPLASH_POTION, Potions.STRONG_HEALING, 1);
-				for (int slot = 27; slot < 30; slot++) kit[slot] = potion(Items.SPLASH_POTION, Potions.STRONG_SWIFTNESS, 1);
-				for (int slot = 30; slot < 33; slot++) kit[slot] = potion(Items.SPLASH_POTION, Potions.STRONG_STRENGTH, 1);
-				for (int slot = 33; slot < 36; slot++) kit[slot] = potion(Items.SPLASH_POTION, Potions.LONG_REGENERATION, 1);
+				for (int slot = 1; slot < 9; slot++) kit[slot] = potion(Items.SPLASH_POTION, Potions.STRONG_HEALING, 1);
+				// each inventory row: six healing, then strength, speed and regeneration
+				for (int row = 9; row < 36; row += 9) {
+					for (int slot = row; slot < row + 6; slot++) kit[slot] = potion(Items.SPLASH_POTION, Potions.STRONG_HEALING, 1);
+					kit[row + 6] = potion(Items.SPLASH_POTION, Potions.STRONG_STRENGTH, 1);
+					kit[row + 7] = potion(Items.SPLASH_POTION, Potions.STRONG_SWIFTNESS, 1);
+					kit[row + 8] = potion(Items.SPLASH_POTION, Potions.LONG_REGENERATION, 1);
+				}
 				kit[OFFHAND] = new ItemStack(Items.COOKED_BEEF, 5);
 			}
 			case OP -> {
@@ -206,6 +217,21 @@ final class Kits {
 			}
 		}
 		return kit;
+	}
+
+	private static ItemStack loadedCrossbow(ItemStack crossbow) {
+		crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.of(new ItemStack(Items.ARROW)));
+		return crossbow;
+	}
+
+	/** The refill box of the mace kit: more strength and speed to splash once the inventory runs out. */
+	private static ItemStack potionShulker() {
+		List<ItemStack> potions = new ArrayList<>();
+		for (int i = 0; i < 13; i++) potions.add(potion(Items.SPLASH_POTION, Potions.STRONG_STRENGTH, 1));
+		for (int i = 0; i < 14; i++) potions.add(potion(Items.SPLASH_POTION, Potions.STRONG_SWIFTNESS, 1));
+		ItemStack box = new ItemStack(Items.SHULKER_BOX);
+		box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(potions));
+		return box;
 	}
 
 	private static void armor(ItemStack[] kit, ItemStack head, ItemStack chest, ItemStack legs, ItemStack feet) {
