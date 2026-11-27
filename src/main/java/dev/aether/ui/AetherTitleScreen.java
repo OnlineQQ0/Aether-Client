@@ -143,7 +143,7 @@ public class AetherTitleScreen extends Screen {
 	/** Gets the menu's fonts and icons ready off the render thread, see Tex.warmUp. */
 	public static void warmUp() {
 		Tex.warmUp(List.of(MEDIUM, SEMIBOLD, "space_grotesk_bold.ttf"),
-				List.of("arrow-up-right", "globe", "log-out", "logo", "logo-inner", "package", "sliders-horizontal", "user", "users"));
+				List.of("arrow-up-right", "globe", "log-out", "logo", "logo-inner", "package", "sliders-horizontal", "swords", "user", "users"));
 	}
 	private static final float LABEL_EM = 7.6f;
 
@@ -237,6 +237,7 @@ public class AetherTitleScreen extends Screen {
 		List<Object[]> icons = new java.util.ArrayList<>();
 		icons.add(new Object[]{"sliders-horizontal", L.tr("menu.options", "Options..."), (Runnable) () -> minecraft.setScreen(new OptionsScreen(this, minecraft.options))});
 		icons.add(new Object[]{"logo", L.ui("title.client", "Client menu"), (Runnable) () -> minecraft.setScreen(new AetherScreen())});
+		icons.add(new Object[]{"swords", L.ui("arena", "Arena"), (Runnable) () -> minecraft.setScreen(new ArenaScreen(this))});
 		if (mods) icons.add(new Object[]{"package", L.tr("aether.title.mods", "Mods (%d)", net.fabricmc.loader.api.FabricLoader.getInstance().getAllMods().size()), (Runnable) () -> {
 			Screen s = external("com.terraformersmc.modmenu.gui.ModsScreen");
 			if (s != null) minecraft.setScreen(s);
