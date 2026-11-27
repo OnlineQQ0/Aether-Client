@@ -21,7 +21,7 @@ public abstract class AbstractButtonMixin extends AbstractWidget {
 	@Inject(method = "renderDefaultSprite", at = @At("HEAD"), cancellable = true)
 	private void aether$sprite(GuiGraphics g, CallbackInfo ci) {
 		if (!WidgetStyle.on()) return;
-		WidgetStyle.button(g, getX(), getY(), getWidth(), getHeight(), active, isHoveredOrFocused(), alpha);
+		WidgetStyle.button(g, this, getX(), getY(), getWidth(), getHeight(), active, isHoveredOrFocused(), alpha);
 		ci.cancel();
 	}
 

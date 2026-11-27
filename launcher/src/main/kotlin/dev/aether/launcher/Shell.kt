@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -93,6 +94,7 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 		val settle = part(0, 2000)
 		// the clock is read inside the drawing: only the sky redraws every frame, nothing is composed again
 		val sky = skyClock()
+		CompositionLocalProvider(LocalSky provides sky) {
 		Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = 1.06f - 0.06f * settle; scaleY = scaleX }) { night(sky.value) }
 		Box(Modifier.at(SIDE, 0, PW, H).background(Color(8, 9, 14).copy(alpha = dim)))
 		// the sky is brightest along the top, where the tabs and the profile row are: darkened there so the words read
@@ -126,6 +128,7 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 		if (state.busy) AetherButton("Отменить", Kind.Glass, Modifier.at(W - 28 - 92, H - 42, 92, 26)) { state.cancel() }
 		val splash = 1 - part(SPLASH_MS - 200, 320)
 		if (splash > 0) Splash(opening.value, splash)
+		}
 	}
 }
 

@@ -272,6 +272,101 @@ public final class Draw {
 		round(g, x1, y1, x2, y2, r, mix(under | 0xFF000000, t.accent(), Math.min(0.32f, 0.17f * strength)));
 	}
 
+	private static final int MINT = 0xFF5FE0B8;
+	private static final java.util.Map<Object, Ease> EASED = new java.util.WeakHashMap<>();
+	private static final java.util.Map<Object, Ease> EASED_BY_NAME = new java.util.HashMap<>();
+
+	private static final class Ease {
+		float value;
+		long at;
+	}
+
+	/**
+	 * A value from 0 to 1 that follows on and off over 200 ms, kept per key: a widget, or the name of a button drawn
+	 * by hand. Widgets are held weakly, so screens that come and go leave nothing behind.
+	 */
+	public static float eased(Object key, boolean on) {
+		long now = net.minecraft.util.Util.getMillis();
+		Ease ease = (key instanceof String ? EASED_BY_NAME : EASED).computeIfAbsent(key, k -> {
+			Ease fresh = new Ease();
+			fresh.value = on ? 1 : 0;
+			fresh.at = now;
+			return fresh;
+		});
+		float step = Math.min(1, (now - ease.at) / 200f);
+		ease.at = now;
+		ease.value = on ? Math.min(1, ease.value + step) : Math.max(0, ease.value - step);
+		float t = ease.value;
+		return 1 - (1 - t) * (1 - t);
+	}
+
+	private static int auroraAt(double turn) {
+		dev.aether.config.Theme t = dev.aether.config.ConfigManager.THEME;
+		int[] colors = {t.accent(), t.accent2(), MINT};
+		double k = (turn - Math.floor(turn)) * 3;
+		int i = Math.min(2, (int) k);
+		return mix(colors[i], colors[(i + 1) % 3], (float) (k - i));
+	}
+
+	/**
+	 * The main action: a dark button with the aurora's colours flowing around its edge, once in six seconds; the colour
+	 * of a point is its angle from the middle. The edge is drawn in real pixels as short gradient pieces, and each
+	 * corner takes the colour of its middle.
+	 */
+	public static void auroraButton(GuiGraphics g, int x1, int y1, int x2, int y2, int r, float hover) {
+		dev.aether.config.Theme theme = dev.aether.config.ConfigManager.THEME;
+		if (hover > 0) glow(g, (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2 + 12, (y2 - y1) / 2 + 12, withAlpha(theme.accent(), Math.round(0x48 * hover)));
+		round(g, x1, y1, x2, y2, r, mix(0xFF151827, 0xFF231A40, hover));
+		float s = pixelScale;
+		int left = Math.round(x1 * s), top = Math.round(y1 * s), right = Math.round(x2 * s), bottom = Math.round(y2 * s);
+		int radius = Math.min(Math.round(r * s), Math.min((right - left) / 2, (bottom - top) / 2));
+		int line = Math.max(1, Math.round(s * 0.75f));
+		double cx = (left + right) / 2.0, cy = (top + bottom) / 2.0;
+		double turn = net.minecraft.util.Util.getMillis() / 6000.0;
+		java.util.function.DoubleBinaryOperator angle = (x, y) -> Math.atan2(y - cy, x - cx) / (2 * Math.PI);
+		g.fill(x1 - 1, y1 - 1, x2 + 1, y2 + 1, 0);
+		g.pose().pushMatrix();
+		g.pose().scale(1 / s, 1 / s);
+		int pieces = Math.max(2, (right - left - 2 * radius) / Math.max(1, Math.round(8 * s)));
+		for (int i = 0; i < pieces; i++) {
+			int a = left + radius + (right - left - 2 * radius) * i / pieces, b = left + radius + (right - left - 2 * radius) * (i + 1) / pieces;
+			hquad(g, a, top, b, top + line, fa(auroraAt(angle.applyAsDouble(a, top) - turn)), fa(auroraAt(angle.applyAsDouble(b, top) - turn)));
+			hquad(g, a, bottom - line, b, bottom, fa(auroraAt(angle.applyAsDouble(a, bottom) - turn)), fa(auroraAt(angle.applyAsDouble(b, bottom) - turn)));
+		}
+		int rows = Math.max(1, (bottom - top - 2 * radius) / Math.max(1, Math.round(8 * s)));
+		for (int i = 0; i < rows; i++) {
+			int a = top + radius + (bottom - top - 2 * radius) * i / rows, b = top + radius + (bottom - top - 2 * radius) * (i + 1) / rows;
+			g.fillGradient(left, a, left + line, b, fa(auroraAt(angle.applyAsDouble(left, a) - turn)), fa(auroraAt(angle.applyAsDouble(left, b) - turn)));
+			g.fillGradient(right - line, a, right, b, fa(auroraAt(angle.applyAsDouble(right, a) - turn)), fa(auroraAt(angle.applyAsDouble(right, b) - turn)));
+		}
+		if (radius > 0) {
+			Identifier ring = Tex.ring(radius * 2, line);
+			int d = radius * 2;
+			g.blit(RenderPipelines.GUI_TEXTURED, ring, left, top, 0, 0, radius, radius, radius, radius, d, d, fa(auroraAt(angle.applyAsDouble(left, top) - turn)));
+			g.blit(RenderPipelines.GUI_TEXTURED, ring, right - radius, top, radius, 0, radius, radius, radius, radius, d, d, fa(auroraAt(angle.applyAsDouble(right, top) - turn)));
+			g.blit(RenderPipelines.GUI_TEXTURED, ring, left, bottom - radius, 0, radius, radius, radius, radius, radius, d, d, fa(auroraAt(angle.applyAsDouble(left, bottom) - turn)));
+			g.blit(RenderPipelines.GUI_TEXTURED, ring, right - radius, bottom - radius, radius, radius, radius, radius, radius, radius, d, d, fa(auroraAt(angle.applyAsDouble(right, bottom) - turn)));
+		}
+		g.pose().popMatrix();
+	}
+
+	/**
+	 * Every other action: a dark underlay with two corner marks, top left and bottom right, that run along the edges
+	 * into a full frame on hover.
+	 */
+	public static void cornerButton(GuiGraphics g, int x1, int y1, int x2, int y2, float hover, int under) {
+		dev.aether.config.Theme theme = dev.aether.config.ConfigManager.THEME;
+		round(g, x1, y1, x2, y2, 2, under);
+		if (hover > 0) round(g, x1, y1, x2, y2, 2, withAlpha(theme.accent(), Math.round(0x1C * hover)));
+		int color = fa(mix(theme.accent(), theme.accent2(), hover));
+		float line = 1 / pixelScale, mark = Math.min(5, Math.min(x2 - x1, y2 - y1) / 2f);
+		float across = mark + (x2 - x1 - mark) * hover, down = mark + (y2 - y1 - mark) * hover;
+		pxFill(g, x1, y1, x1 + across, y1 + line, color);
+		pxFill(g, x1, y1, x1 + line, y1 + down, color);
+		pxFill(g, x2 - across, y2 - line, x2, y2, color);
+		pxFill(g, x2 - line, y2 - down, x2, y2, color);
+	}
+
 	public static void panel(GuiGraphics g, int x1, int y1, int x2, int y2, int r, int fill, int border) {
 		round(g, x1, y1, x2, y2, r, fill);
 		if ((border >>> 24) != 0) outline(g, x1, y1, x2, y2, r, border);

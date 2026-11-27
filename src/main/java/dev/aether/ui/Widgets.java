@@ -116,12 +116,9 @@ public final class Widgets {
 	}
 
 	public void button(GuiGraphics g, int x, int y, int w, int h, String label, boolean primary, Runnable onClick) {
-		boolean hover = hits.hovered(x, y, x + w, y + h);
-		if (primary) {
-			Draw.selection(g, x, y, x + w, y + h, t().radius, t().inset(), hover ? 1.25f : 1f);
-		} else {
-			Draw.panel(g, x, y, x + w, y + h, t().radius, Draw.mix(Draw.mix(t().inset(), t().card(), 0.7f), t().border(), hover ? 0.6f : 0), t().border());
-		}
+		float hover = Draw.eased("widgets:" + label, hits.hovered(x, y, x + w, y + h));
+		if (primary) Draw.auroraButton(g, x, y, x + w, y + h, t().radius, hover);
+		else Draw.cornerButton(g, x, y, x + w, y + h, hover, Draw.mix(t().inset(), t().card(), 0.7f));
 		Draw.textCenterScaled(g, label, x + w / 2f, y + (h - 7) / 2f, 0.9f, t().text());
 		hits.add(x, y, x + w, y + h, (mx, my, b) -> onClick.run());
 	}

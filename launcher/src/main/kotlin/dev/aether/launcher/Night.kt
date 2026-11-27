@@ -3,6 +3,7 @@ package dev.aether.launcher
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.State
@@ -81,6 +82,9 @@ private object Night {
 		drawImage(layer, (width - w) / 2, height - h, w, h, null)
 	}
 }
+
+/** The window's sky clock, for anything else that moves with the sky, like the edge of the main button. */
+val LocalSky = compositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
 
 /**
  * Seconds of sky time, for the slow movements of the sky; read it inside drawing, so only drawing repeats. The sky
