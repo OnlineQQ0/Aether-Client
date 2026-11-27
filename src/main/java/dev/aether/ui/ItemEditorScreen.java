@@ -284,7 +284,7 @@ public class ItemEditorScreen extends Screen {
 		setters.put(id, set);
 		TextField f = fields.computeIfAbsent(id, k -> new TextField(max, allowed, s -> setters.get(k).accept(s)));
 		if (!f.focused) f.value = current;
-		Draw.cornerButton(g, x, y, x + width, y + 18, Draw.eased(f, f.focused), t().card());
+		Draw.glassPlate(g, x, y, x + width, y + 18, Draw.eased(f, f.focused), t().card());
 		f.render(g, x + 5, y + 5, width - 8, hint, t().text(), t().textMuted(), t().accent(), TEXT);
 		hits.add(x, y, x + width, y + 18, (mx, my, b) -> {
 			remember();

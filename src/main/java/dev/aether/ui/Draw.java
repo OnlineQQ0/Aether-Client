@@ -272,7 +272,8 @@ public final class Draw {
 		round(g, x1, y1, x2, y2, r, mix(under | 0xFF000000, t.accent(), Math.min(0.32f, 0.17f * strength)));
 	}
 
-	private static final int MINT = 0xFF5FE0B8;
+	/** The violets beside the accent in edges and knobs: a light lilac and a deep violet, so nothing turns blue. */
+	public static final int LILAC = 0xFFB79BFF, DEEP_VIOLET = 0xFF5B34C9;
 	private static final java.util.Map<Object, Ease> EASED = new java.util.WeakHashMap<>();
 	private static final java.util.Map<Object, Ease> EASED_BY_NAME = new java.util.HashMap<>();
 
@@ -302,7 +303,7 @@ public final class Draw {
 
 	private static int auroraAt(double turn) {
 		dev.aether.config.Theme t = dev.aether.config.ConfigManager.THEME;
-		int[] colors = {t.accent(), t.accent2(), MINT};
+		int[] colors = {t.accent(), LILAC, DEEP_VIOLET};
 		double k = (turn - Math.floor(turn)) * 3;
 		int i = Math.min(2, (int) k);
 		return mix(colors[i], colors[(i + 1) % 3], (float) (k - i));
@@ -378,7 +379,19 @@ public final class Draw {
 		glow(g, (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2 + 8, (y2 - y1) / 2 + 8, withAlpha(theme.accent(), 0x1A));
 		round(g, x1, y1, x2, y2, r, 0xFF110F1F);
 		sheen(g, x1, y1, x2, y2, r, 0x09);
-		int strong = withAlpha(theme.accent(), 0x99), faint = withAlpha(theme.accent2(), 0x24), none = withAlpha(theme.accent2(), 0), back = withAlpha(theme.accent(), 0x40);
+		fadingEdge(g, x1, y1, x2, y2, r, 1);
+		fade = old;
+	}
+
+	/**
+	 * A thin edge, violet at the top left, fading out toward the bottom right and coming back faintly at the bottom
+	 * right corner: how plates show that something is chosen, on, under the pointer or being typed into.
+	 */
+	private static void fadingEdge(GuiGraphics g, int x1, int y1, int x2, int y2, int r, float strength) {
+		if (strength <= 0) return;
+		int accent = dev.aether.config.ConfigManager.THEME.accent();
+		int strong = withAlpha(accent, Math.round(0x99 * strength)), faint = withAlpha(LILAC, Math.round(0x24 * strength)),
+				none = withAlpha(LILAC, 0), back = withAlpha(accent, Math.round(0x40 * strength));
 		float s = pixelScale;
 		double ox = x1 * s, oy = y1 * s, span = (x2 - x1) * s + (y2 - y1) * s;
 		gradientEdge(g, x1, y1, x2, y2, r, (x, y) -> {
@@ -387,38 +400,22 @@ public final class Draw {
 			if (t < 0.7) return mix(faint, none, (float) ((t - 0.45) / 0.25));
 			return mix(none, back, (float) ((t - 0.7) / 0.3));
 		});
-		fade = old;
 	}
 
 	/**
-	 * Every other action, and fields and switches: glass (a dark underlay, a light wash, a sheen across the top half and
-	 * a hairline outline), rounded. Two corner marks in the accent follow the rounded outline from the top left and
-	 * bottom right corners; at hover 1 (or focus, or on) they have run along the edges until they meet.
+	 * Every other action, and fields and switches: dark glass (a dense dark underlay, a faint light wash, a sheen across
+	 * the top half and a hairline), rounded. lit (hover, focus) brightens the wash, tints it violet and brings in the
+	 * fading edge of the selected plate.
 	 */
-	public static void cornerButton(GuiGraphics g, int x1, int y1, int x2, int y2, float hover, int under) {
+	public static void glassPlate(GuiGraphics g, int x1, int y1, int x2, int y2, float lit, int under) {
 		dev.aether.config.Theme theme = dev.aether.config.ConfigManager.THEME;
 		int r = Math.max(2, Math.min(6, (y2 - y1) / 3));
 		// one fill: rounded corners are pieced together, and at a fractional scale stacked translucent layers show the seams
-		int wash = over(over(under, 0x66050509), withAlpha(0xFFFFFF, Math.round(0x06 + 0x0A * hover)));
-		round(g, x1, y1, x2, y2, r, over(wash, withAlpha(theme.accent(), Math.round(0x16 * hover))));
+		int wash = over(over(under, 0x66050509), withAlpha(0xFFFFFF, Math.round(0x06 + 0x09 * lit)));
+		round(g, x1, y1, x2, y2, r, over(wash, withAlpha(theme.accent(), Math.round(0x12 * lit))));
 		sheen(g, x1, y1, x2, y2, r, 0x0D);
-		outline(g, x1, y1, x2, y2, r, 0x12FFFFFF);
-		int color = fa(withAlpha(mix(theme.accent(), theme.accent2(), hover), Math.round(0xB4 + 0x4B * hover)));
-		// each mark is its corner's arc and two straight arms; the other two arcs show up as the arms meet them
-		float line = 1 / pixelScale, mark = Math.min(5, Math.min(x2 - x1, y2 - y1) / 2f);
-		float armX = mark + (x2 - x1 - 2 * r - mark) * hover, armY = Math.min(mark, y2 - y1 - 2 * r) + (y2 - y1 - 2 * r - Math.min(mark, y2 - y1 - 2 * r)) * hover;
-		ringCorner(g, x1, y1, x2, y2, r, 0, color);
-		ringCorner(g, x1, y1, x2, y2, r, 3, color);
-		pxFill(g, x1 + r, y1, x1 + r + armX, y1 + line, color);
-		pxFill(g, x1, y1 + r, x1 + line, y1 + r + armY, color);
-		pxFill(g, x2 - r - armX, y2 - line, x2 - r, y2, color);
-		pxFill(g, x2 - line, y2 - r - armY, x2, y2 - r, color);
-		float meet = hover * hover * hover;
-		if (meet > 0.02f) {
-			int far = withAlpha(color, Math.round((color >>> 24) * meet));
-			ringCorner(g, x1, y1, x2, y2, r, 1, far);
-			ringCorner(g, x1, y1, x2, y2, r, 2, far);
-		}
+		outline(g, x1, y1, x2, y2, r, withAlpha(0xFFFFFF, Math.round(0x12 * (1 - lit))));
+		fadingEdge(g, x1, y1, x2, y2, r, lit * 0.85f);
 	}
 
 	/**
@@ -451,14 +448,6 @@ public final class Draw {
 		return Math.round(a * 255) << 24 | r << 16 | gr << 8 | b;
 	}
 
-	/** One corner of a 1px rounded outline: 0 top left, 1 top right, 2 bottom left, 3 bottom right. */
-	private static void ringCorner(GuiGraphics g, int x1, int y1, int x2, int y2, int r, int corner, int color) {
-		if (r <= 0 || (color >>> 24) == 0) return;
-		int half = px(r), d = half * 2;
-		Identifier tex = Tex.ring(d, 1f);
-		int x = (corner & 1) == 0 ? x1 : x2 - r, y = corner < 2 ? y1 : y2 - r;
-		g.blit(RenderPipelines.GUI_TEXTURED, tex, x, y, (corner & 1) * half, corner < 2 ? 0 : half, r, r, half, half, d, d, color);
-	}
 
 	public static void panel(GuiGraphics g, int x1, int y1, int x2, int y2, int r, int fill, int border) {
 		round(g, x1, y1, x2, y2, r, fill);
