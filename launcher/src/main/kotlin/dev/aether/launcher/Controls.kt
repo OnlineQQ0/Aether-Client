@@ -50,7 +50,6 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.asComposeShader
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import org.jetbrains.skia.RuntimeEffect
 import org.jetbrains.skia.RuntimeShaderBuilder
 import androidx.compose.ui.geometry.Offset
@@ -82,7 +81,9 @@ enum class Kind { Primary, Glass, Tab, Chip }
 private val Pill = RoundedCornerShape(50)
 private val Rounded = RoundedCornerShape(12.dp)
 private val Squared = RoundedCornerShape(10.dp)
-private val Sky = Color(0xFF4CC9F0)
+/** The violets of the edges: a light lilac and a deep violet beside the accent, so nothing turns blue. */
+private val Lilac = Color(0xFFB79BFF)
+private val DeepViolet = Color(0xFF5B34C9)
 /** Darker and denser than the old glass underlay, so the plates read as dark glass rather than grey. */
 private val PlateBase = Color(6, 6, 12, 225)
 
@@ -114,12 +115,12 @@ fun AetherButton(
 	}
 	val background = when (kind) {
 		Kind.Primary -> Modifier.drawBehind { auroraEdge(sky.value, hover) }
-		Kind.Glass -> Modifier.drawBehind { cornerMarks(hover) }
+		Kind.Glass -> Modifier.drawBehind { glassPlate(maxOf(hover, chosen)) }
 		// a tab's chosen plate is drawn by the tab bar, which slides it from tab to tab; here only the hover
-		Kind.Tab -> Modifier.drawBehind { if (hover * (1 - chosen) > 0f) cornerMarks(0f, fade = hover * (1 - chosen)) }
+		Kind.Tab -> Modifier.drawBehind { if (hover * (1 - chosen) > 0f) glassPlate(0f, fade = hover * (1 - chosen)) }
 		Kind.Chip -> Modifier.drawBehind {
 			val glass = hover * 0.8f * (1 - chosen)
-			if (glass > 0f) cornerMarks(0f, fade = glass)
+			if (glass > 0f) glassPlate(0f, fade = glass)
 			if (chosen > 0f) selectedPlate(chosen)
 		}
 	}
@@ -190,8 +191,8 @@ private fun DrawScope.auroraEdge(seconds: Float, hover: Float) {
 		uniform("center", size.width / 2, size.height / 2)
 		uniform("turn", -seconds / 6f)
 		color("a", Aether.Accent)
-		color("b", Sky)
-		color("c", Aether.Ok)
+		color("b", Lilac)
+		color("c", DeepViolet)
 	}.makeShader()
 	val stroke = 1.5.dp.toPx()
 	drawRoundRect(
@@ -209,51 +210,54 @@ private fun DrawScope.auroraEdge(seconds: Float, hover: Float) {
  * along the edges until they meet.
  */
 /**
- * Something chosen or on (a tab, a profile, a switch): a deep violet plate whose thin edge is violet at the top left and
- * fades out toward the bottom right, with a soft violet glow around it. Quieter than a frame, so a row of them stays calm.
+ * A thin edge that is violet at the top left and fades out toward the bottom right, coming back faintly at the bottom
+ * right corner: how the plates show that something is chosen, on, under the pointer or being typed into.
  */
+private fun DrawScope.fadingEdge(r: Float, strength: Float) {
+	if (strength <= 0f) return
+	val line = 1.dp.toPx()
+	val edge = Brush.linearGradient(
+		0f to Aether.Accent.copy(alpha = 0.6f * strength),
+		0.45f to Lilac.copy(alpha = 0.14f * strength),
+		0.7f to Lilac.copy(alpha = 0f),
+		1f to Aether.Accent.copy(alpha = 0.25f * strength),
+		start = Offset.Zero,
+		end = Offset(size.width, size.height),
+	)
+	drawRoundRect(edge, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius(r - line / 2), style = Stroke(line))
+}
+
+private fun DrawScope.plateRadius() = minOf(10.dp.toPx(), size.height / 2.6f)
+
+/** Something chosen or on (a tab, a profile, a switch): a deep violet plate with the fading edge and a soft glow. */
 internal fun DrawScope.selectedPlate(shown: Float = 1f) {
 	val w = size.width
 	val h = size.height
-	val r = minOf(10.dp.toPx(), h / 2.6f)
+	val r = plateRadius()
 	for (step in 1..3) {
 		val spread = 2.dp.toPx() * step
 		drawRoundRect(Aether.Accent.copy(alpha = 0.03f * shown), Offset(-spread, -spread), Size(w + spread * 2, h + spread * 2), CornerRadius(r + spread))
 	}
 	drawRoundRect(Color(0xFF110F1F).copy(alpha = shown), cornerRadius = CornerRadius(r))
 	drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.04f * shown), 0.5f to Color.Transparent, endY = h), cornerRadius = CornerRadius(r))
-	val line = 1.dp.toPx()
-	val edge = Brush.linearGradient(
-		0f to Aether.Accent.copy(alpha = 0.6f * shown),
-		0.45f to Sky.copy(alpha = 0.14f * shown),
-		0.7f to Sky.copy(alpha = 0f),
-		1f to Aether.Accent.copy(alpha = 0.25f * shown),
-		start = Offset.Zero,
-		end = Offset(w, h),
-	)
-	drawRoundRect(edge, Offset(line / 2, line / 2), Size(w - line, h - line), CornerRadius(r - line / 2), style = Stroke(line))
+	fadingEdge(r, shown)
 }
 
-internal fun DrawScope.cornerMarks(hover: Float, mark: Float = 9.dp.toPx(), fade: Float = 1f) {
+/**
+ * Dark glass: a dense dark underlay, a faint light wash, a sheen across the top half and a hairline. lit (hover, focus)
+ * brightens the wash, tints it violet and brings in the fading edge.
+ */
+internal fun DrawScope.glassPlate(lit: Float, fade: Float = 1f) {
 	fun Color.faded() = copy(alpha = alpha * fade)
-	val w = size.width
-	val h = size.height
-	val r = minOf(10.dp.toPx(), h / 2.6f)
+	val r = plateRadius()
 	val radius = CornerRadius(r)
 	drawRoundRect(PlateBase.faded(), cornerRadius = radius)
-	drawRoundRect(Color.White.copy(alpha = 0.025f + 0.04f * hover).faded(), cornerRadius = radius)
-	drawRoundRect(Aether.Accent.copy(alpha = 0.08f * hover).faded(), cornerRadius = radius)
-	drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.05f).faded(), 0.5f to Color.Transparent, endY = h), cornerRadius = radius)
+	drawRoundRect(Color.White.copy(alpha = 0.025f + 0.035f * lit).faded(), cornerRadius = radius)
+	drawRoundRect(Aether.Accent.copy(alpha = 0.07f * lit).faded(), cornerRadius = radius)
+	drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.05f).faded(), 0.5f to Color.Transparent, endY = size.height), cornerRadius = radius)
 	val line = 1.dp.toPx()
-	val inset = Offset(line / 2, line / 2)
-	val inner = Size(w - line, h - line)
-	val innerRadius = CornerRadius(r - line / 2)
-	drawRoundRect(Color.White.copy(alpha = 0.07f).faded(), inset, inner, innerRadius, style = Stroke(line))
-	val color = lerp(Aether.Accent, Sky, hover).copy(alpha = 0.7f + 0.3f * hover).faded()
-	val across = mark + r + (w - mark - r) * hover
-	val down = mark + r + (h - mark - r) * hover
-	clipRect(0f, 0f, across, down) { drawRoundRect(color, inset, inner, innerRadius, style = Stroke(line)) }
-	clipRect(w - across, h - down, w, h) { drawRoundRect(color, inset, inner, innerRadius, style = Stroke(line)) }
+	drawRoundRect(Color.White.copy(alpha = 0.07f * (1 - lit)).faded(), Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius(r - line / 2), style = Stroke(line))
+	fadingEdge(r, lit * 0.85f * fade)
 }
 
 /** The window's minimise and close buttons, drawn rather than typed: the fonts have no glyphs for them. */
@@ -287,13 +291,13 @@ fun Toggle(on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Un
 	Box(
 		modifier.size(34.dp, 20.dp)
 			.drawBehind {
-				// the corner marks of a glass button, a full frame when on; the knob slides over and lights up
-				if (position < 1f) cornerMarks(0f, mark = 6.dp.toPx(), fade = 1 - position)
+				// dark glass when off, the selected plate when on; the knob slides over and lights up
+				if (position < 1f) glassPlate(0f, fade = 1 - position)
 				if (position > 0f) selectedPlate(position)
 				val knob = 12.dp.toPx()
 				val inset = 4.dp.toPx()
 				drawRoundRect(
-					Brush.horizontalGradient(listOf(lerp(Aether.Dim, Aether.Accent, position), lerp(Aether.Dim, Sky, position))),
+					Brush.horizontalGradient(listOf(lerp(Aether.Dim, Aether.Accent, position), lerp(Aether.Dim, Lilac, position))),
 					Offset(inset + (size.width - knob - inset * 2) * position, inset),
 					Size(knob, knob),
 					CornerRadius(4.dp.toPx()),
@@ -330,9 +334,9 @@ fun Field(
 			} else false
 		},
 		decorationBox = { inner ->
-			// the corner marks of a glass button; typing into the field grows them into a frame
+			// dark glass; while typing it lights up like a hovered button
 			Box(
-				Modifier.drawBehind { cornerMarks(focus) }.padding(horizontal = 12.dp),
+				Modifier.drawBehind { glassPlate(focus) }.padding(horizontal = 12.dp),
 				contentAlignment = Alignment.CenterStart,
 			) {
 				if (value.isEmpty()) BasicText(placeholder, style = Aether.body(color = Aether.Dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -427,7 +431,7 @@ fun MenuButton(text: String, items: () -> List<MenuItem>, modifier: Modifier = M
 	// a press on the button itself first closes the list as a click outside; the click that follows mustn't reopen it
 	var closedAt by remember { mutableLongStateOf(0L) }
 	Box(modifier) {
-		AetherButton(text, Kind.Glass, Modifier.matchParentSize(), enabled) {
+		AetherButton(text, Kind.Glass, Modifier.matchParentSize(), enabled, selected = open) {
 			if (System.currentTimeMillis() - closedAt > 250) open = !open
 		}
 		if (open) {
@@ -442,8 +446,7 @@ fun MenuButton(text: String, items: () -> List<MenuItem>, modifier: Modifier = M
 				properties = PopupProperties(focusable = true),
 			) {
 				Column(
-					Modifier.wrapContentWidth().clip(RoundedCornerShape(6.dp)).background(Aether.Card.copy(alpha = 250 / 255f))
-						.border(1.dp, Color.White.copy(alpha = 34 / 255f), RoundedCornerShape(6.dp)).padding(4.dp),
+					Modifier.wrapContentWidth().drawBehind { menuPanel() }.padding(5.dp),
 				) {
 					shown.forEach { item -> MenuRow(item) { open = false; item.action() } }
 				}
@@ -452,13 +455,23 @@ fun MenuButton(text: String, items: () -> List<MenuItem>, modifier: Modifier = M
 	}
 }
 
+/** The open menu: the dark glass of the buttons, opaque enough to read over anything, with a hairline. */
+private fun DrawScope.menuPanel() {
+	val radius = CornerRadius(12.dp.toPx())
+	drawRoundRect(Color(0xF20A0A12), cornerRadius = radius)
+	drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.05f), 0.4f to Color.Transparent, endY = size.height), cornerRadius = radius)
+	val line = 1.dp.toPx()
+	drawRoundRect(Color.White.copy(alpha = 0.08f), Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius(radius.x - line / 2), style = Stroke(line))
+}
+
 @Composable
 private fun MenuRow(item: MenuItem, onPick: () -> Unit) {
 	val source = remember { MutableInteractionSource() }
 	val hovered by source.collectIsHoveredAsState()
+	val hover by animateFloatAsState(if (hovered && item.enabled) 1f else 0f, tween(150, easing = EaseOut))
 	Box(
-		Modifier.height(32.dp).clip(RoundedCornerShape(4.dp))
-			.background(if (hovered && item.enabled) Color.White.copy(alpha = 18 / 255f) else Color.Transparent)
+		Modifier.height(32.dp)
+			.drawBehind { if (hover > 0f) selectedPlate(hover) }
 			.hoverable(source)
 			.clickable(source, indication = null, enabled = item.enabled, onClick = onPick)
 			.pointerHoverIcon(PointerIcon.Hand)

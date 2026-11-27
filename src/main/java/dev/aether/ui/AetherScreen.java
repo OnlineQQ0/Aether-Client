@@ -410,7 +410,7 @@ public class AetherScreen extends Screen {
 
 		// search box
 		int sw = Math.min(110, (x2 - x1) / 3), sx = x2 - pad - sw, sy = y1 + 8, sh = 16;
-		Draw.cornerButton(g, sx, sy, sx + sw, sy + sh, Draw.eased(search, search.focused), Draw.withAlpha(t().inset(), 0xC0));
+		Draw.glassPlate(g, sx, sy, sx + sw, sy + sh, Draw.eased(search, search.focused), Draw.withAlpha(t().inset(), 0xC0));
 		Draw.icon(g, "search", sx + 6, sy + 4, 9, t().textMuted());
 		search.render(g, sx + 19, sy + 5, sw - 44, L.ui("search", "Search"), t().text(), t().textMuted(), t().accent(), 0.8f);
 		if (!search.value.isEmpty()) {
@@ -427,7 +427,7 @@ public class AetherScreen extends Screen {
 		for (String f : FILTERS) {
 			int cw = (int) (Draw.width(filterLabel(f)) * 0.8f) + 14;
 			if (f.equals(state.filter)) chipHighlight = new float[]{w.follow("chip:x", ax, 10), w.follow("chip:w", cw, 10)};
-			else if (hits.hovered(ax, cy, ax + cw, cy + chipH)) Draw.cornerButton(g, ax, cy, ax + cw, cy + chipH, 0, Draw.withAlpha(t().inset(), 0x90));
+			else if (hits.hovered(ax, cy, ax + cw, cy + chipH)) Draw.glassPlate(g, ax, cy, ax + cw, cy + chipH, 0, Draw.withAlpha(t().inset(), 0x90));
 			ax += cw + 2;
 		}
 		if (chipHighlight != null) {
@@ -867,7 +867,7 @@ public class AetherScreen extends Screen {
 			});
 			if (!field.focused) field.set(str.get());
 			y += (Draw.wrapped(g, name, x1, y, x2 - x1, LABEL, t().textDim()) - 1) * 9;
-			Draw.cornerButton(g, x1, y + 13, x2, y + 33, Draw.eased(field, field.focused), t().inset());
+			Draw.glassPlate(g, x1, y + 13, x2, y + 33, Draw.eased(field, field.focused), t().inset());
 			field.render(g, x1 + 6, y + 19, x2 - x1 - 12, str.placeholder, t().text(), t().textMuted(), t().accent());
 			hits.add(x1, y + 13, x2, y + 33, (mx, my, b) -> focus(field));
 			return y + 42;
@@ -1045,7 +1045,7 @@ public class AetherScreen extends Screen {
 		header(g, x1 + pad, y1 + 14, L.ui("configs", "Configs"), L.ui("configs.desc", "Create, switch, save and delete setups."));
 
 		int fy = y1 + 54, fx2 = x2 - pad - 224;
-		Draw.cornerButton(g, x1 + pad, fy, fx2, fy + 20, Draw.eased(configName, configName.focused), t().card());
+		Draw.glassPlate(g, x1 + pad, fy, fx2, fy + 20, Draw.eased(configName, configName.focused), t().card());
 		configName.render(g, x1 + pad + 6, fy + 6, fx2 - x1 - pad - 12, L.ui("configs.name", "New config name..."), t().text(), t().textMuted(), t().accent());
 		hits.add(x1 + pad, fy, fx2, fy + 20, (mx, my, b) -> focus(configName));
 		w.button(g, fx2 + 6, fy, 70, 20, L.ui("configs.create", "Create"), true, () -> createConfig(configName.value));
@@ -1164,7 +1164,7 @@ public class AetherScreen extends Screen {
 		});
 		boolean chatOnly = "Chat".equals(packetFilter);
 		int sw = Math.min(140, (x2 - x1) / 4), sx = x2 - pad - sw;
-		Draw.cornerButton(g, sx, fy, sx + sw, fy + fh, Draw.eased(packetSearch, packetSearch.focused), Draw.withAlpha(t().inset(), 0xC0));
+		Draw.glassPlate(g, sx, fy, sx + sw, fy + fh, Draw.eased(packetSearch, packetSearch.focused), Draw.withAlpha(t().inset(), 0xC0));
 		Draw.icon(g, "search", sx + 7, fy + 5, 10, t().textDim());
 		packetSearch.render(g, sx + 21, fy + 7, sw - 36, L.ui("packets.search", "Search..."), t().text(), t().textMuted(), t().accent(), 0.8f);
 		if (!packetSearch.value.isEmpty()) {
@@ -1541,7 +1541,7 @@ public class AetherScreen extends Screen {
 
 		// search
 		int sw = Math.min(153, (x2 - x1) / 3), sx = x2 - pad - sw, sy = y1 + 23, sh = 24;
-		Draw.cornerButton(g, sx, sy, sx + sw, sy + sh, Draw.eased(friendSearch, friendSearch.focused), Draw.withAlpha(t().inset(), 0xC0));
+		Draw.glassPlate(g, sx, sy, sx + sw, sy + sh, Draw.eased(friendSearch, friendSearch.focused), Draw.withAlpha(t().inset(), 0xC0));
 		Draw.icon(g, "search", sx + 8, sy + 7, 11, t().textDim());
 		friendSearch.render(g, sx + 24, sy + 9, sw - 40, L.ui("friends.search", "Find a friend..."), t().text(), t().textMuted(), t().accent(), 0.82f);
 		if (!friendSearch.value.isEmpty()) {

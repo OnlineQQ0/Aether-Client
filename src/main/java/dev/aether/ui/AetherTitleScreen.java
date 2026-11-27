@@ -121,11 +121,11 @@ public class AetherTitleScreen extends Screen {
 		ModuleManager.SERVER_SHORTCUTS.stopStatus();
 	}
 
-	/** The main action with the aurora flowing around its edge, the others with corner marks (see Draw). */
+	/** The main action with the aurora flowing around its edge, the others dark glass (see Draw). */
 	private void pill(GuiGraphics g, int x, int y, int w, int h, String icon, String label, boolean primary, Runnable onClick) {
 		float hover = Draw.eased("title:" + icon, hits.hovered(x, y, x + w, y + h));
 		if (primary) Draw.auroraButton(g, x, y, x + w, y + h, 7, hover);
-		else Draw.cornerButton(g, x, y, x + w, y + h, hover, glass(false));
+		else Draw.glassPlate(g, x, y, x + w, y + h, hover, glass(false));
 		int color = primary ? 0xFFFFFFFF : t().text();
 		String font = primary ? SEMIBOLD : MEDIUM;
 		String text = label;
@@ -248,7 +248,7 @@ public class AetherTitleScreen extends Screen {
 		String tip = null;
 		for (Object[] ic : icons) {
 			boolean hover = hits.hovered(ix, y, ix + d, y + d);
-			Draw.cornerButton(g, ix, y, ix + d, y + d, Draw.eased("title:" + ic[0], hover), glass(false));
+			Draw.glassPlate(g, ix, y, ix + d, y + d, Draw.eased("title:" + ic[0], hover), glass(false));
 			Draw.icon(g, (String) ic[0], ix + 7, y + 7, 10, t().text());
 			Runnable run = (Runnable) ic[2];
 			hits.add(ix, y, ix + d, y + d, (mx, my, b) -> run.run());

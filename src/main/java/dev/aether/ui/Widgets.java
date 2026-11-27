@@ -76,14 +76,14 @@ public final class Widgets {
 	public void toggle(GuiGraphics g, int x, int y, String id, boolean on, Runnable onClick) {
 		float a = anim("tg:" + id, on);
 		int w = 22, h = 12;
-		// the corner marks of a glass button, a full frame when on; the knob slides over and lights up
+		// dark glass when off, the selected plate when on; the knob slides over and lights up
 		float old = Draw.fade;
 		Draw.fade = old * (1 - a);
-		Draw.cornerButton(g, x, y, x + w, y + h, 0, Draw.withAlpha(t().inset(), 0xD0));
+		Draw.glassPlate(g, x, y, x + w, y + h, 0, Draw.withAlpha(t().inset(), 0xD0));
 		Draw.fade = old;
 		Draw.selectedPlate(g, x, y, x + w, y + h, a);
 		int knobX = Math.round(x + 2 + a * (w - 12));
-		Draw.hgradient(g, knobX, y + 2, knobX + 8, y + 10, 3, Draw.mix(t().textMuted(), t().accent(), a), Draw.mix(t().textMuted(), t().accent2(), a));
+		Draw.hgradient(g, knobX, y + 2, knobX + 8, y + 10, 3, Draw.mix(t().textMuted(), t().accent(), a), Draw.mix(t().textMuted(), Draw.LILAC, a));
 		hits.add(x - 2, y - 2, x + w + 2, y + h + 2, (mx, my, b) -> onClick.run());
 	}
 
@@ -122,7 +122,7 @@ public final class Widgets {
 	public void button(GuiGraphics g, int x, int y, int w, int h, String label, boolean primary, Runnable onClick) {
 		float hover = Draw.eased("widgets:" + label, hits.hovered(x, y, x + w, y + h));
 		if (primary) Draw.auroraButton(g, x, y, x + w, y + h, t().radius, hover);
-		else Draw.cornerButton(g, x, y, x + w, y + h, hover, Draw.mix(t().inset(), t().card(), 0.7f));
+		else Draw.glassPlate(g, x, y, x + w, y + h, hover, Draw.mix(t().inset(), t().card(), 0.7f));
 		Draw.textCenterScaled(g, label, x + w / 2f, y + (h - 7) / 2f, 0.9f, t().text());
 		hits.add(x, y, x + w, y + h, (mx, my, b) -> onClick.run());
 	}
