@@ -113,7 +113,12 @@ public class ServerShortcuts extends Module {
 	 */
 	private Shortcut lastRoute;
 	private Object arrivedLevel;
-	private long hubSince;
+	private long hubSince, arrivedAt;
+	/**
+	 * Still in the hub's world this long after a route, with the hub's item in hand: the mode didn't let us in, and the
+	 * hub said so in words not recognised as a refusal (a restart, an update). Going again beats standing there.
+	 */
+	private static final long STILL_IN_HUB = 20_000;
 
 	public ServerShortcuts() {
 		super("server_shortcuts", "Server Shortcuts", "One click onto a server and the right place in it", Category.CHAT, "chevrons-right");
@@ -262,6 +267,7 @@ public class ServerShortcuts extends Module {
 	private void arrived(Shortcut s) {
 		lastRoute = s;
 		arrivedLevel = mc.level;
+		arrivedAt = System.currentTimeMillis();
 		hubSince = 0;
 	}
 
@@ -291,7 +297,7 @@ public class ServerShortcuts extends Module {
 		if (!comeBack.get() || lastRoute == null || stage != Stage.IDLE || recording || retryAt != 0 || mc.player == null) return;
 		var server = mc.getCurrentServer();
 		if (server == null || !ConfigManager.serverKey(server.ip).equals(ConfigManager.serverKey(lastRoute.ip))) return;
-		boolean inHub = mc.level != arrivedLevel && mc.screen == null;
+		boolean inHub = (mc.level != arrivedLevel || now - arrivedAt > STILL_IN_HUB) && mc.screen == null;
 		if (inHub) {
 			inHub = false;
 			for (int i = 0; i < 9 && !inHub; i++) inHub = isTrigger(mc.player.getInventory().getItem(i), lastRoute);

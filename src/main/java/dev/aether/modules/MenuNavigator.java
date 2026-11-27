@@ -22,7 +22,7 @@ import java.util.Locale;
 public class MenuNavigator extends Module {
 	/** The world has just changed: the inventory and the hub's plugins need a moment. */
 	private static final long SETTLE_AFTER_WORLD = 2000;
-	private static final java.util.regex.Pattern REFUSAL = java.util.regex.Pattern.compile("не удалось подключиться|переполнен|заполнен|сервер полон|нет мест|на сервер заходит|server is full|could not connect|couldn't connect|unable to connect|failed to connect");
+	private static final java.util.regex.Pattern REFUSAL = java.util.regex.Pattern.compile("не удалось подключиться|переполнен|заполнен|сервер полон|нет мест|на сервер заходит|перезагру|перезапуск|рестарт|недоступен|выключен|server is full|could not connect|couldn't connect|unable to connect|failed to connect|restart|unavailable|offline");
 	/** The hub asking us to slow down ("wait a few seconds before reconnecting"). */
 	private static final java.util.regex.Pattern SLOW_DOWN = java.util.regex.Pattern.compile("подождите|повторн|повторым|please wait|wait a|too fast|too many|too quickly");
 	private static final long MAX_BACKOFF = 10_000;
