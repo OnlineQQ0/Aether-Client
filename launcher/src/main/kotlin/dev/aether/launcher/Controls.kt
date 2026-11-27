@@ -261,6 +261,7 @@ fun Field(
 ) {
 	val source = remember { MutableInteractionSource() }
 	val focused by source.collectIsFocusedAsState()
+	val focus by animateFloatAsState(if (focused) 1f else 0f, tween(200, easing = EaseOut))
 	BasicTextField(
 		value = value,
 		onValueChange = onValueChange,
@@ -275,10 +276,9 @@ fun Field(
 			} else false
 		},
 		decorationBox = { inner ->
+			// the corner marks of a glass button; typing into the field grows them into a frame
 			Box(
-				Modifier.clip(Pill).background(Aether.Bg.copy(alpha = 170 / 255f), Pill)
-					.border(1.dp, Color.White.copy(alpha = if (focused) 70 / 255f else 34 / 255f), Pill)
-					.padding(horizontal = 16.dp),
+				Modifier.drawBehind { cornerMarks(focus) }.padding(horizontal = 12.dp),
 				contentAlignment = Alignment.CenterStart,
 			) {
 				if (value.isEmpty()) BasicText(placeholder, style = Aether.body(color = Aether.Dim), maxLines = 1, overflow = TextOverflow.Ellipsis)

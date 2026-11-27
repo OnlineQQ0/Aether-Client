@@ -51,10 +51,10 @@ public final class WidgetStyle {
 		end();
 	}
 
-	public static void textField(GuiGraphics g, int x, int y, int w, int h, boolean active, boolean focused) {
+	/** A game text field with corner marks that grow into a frame while it has the focus. */
+	public static void textField(GuiGraphics g, Object field, int x, int y, int w, int h, boolean active, boolean focused) {
 		begin(1);
-		int r = Math.min(t().radius, h / 3);
-		Draw.panel(g, x, y, x + w, y + h, r, Draw.withAlpha(t().inset(), active ? 0xE8 : 0xA0), focused ? t().accent() : t().border());
+		Draw.cornerButton(g, x, y, x + w, y + h, Draw.eased(field, focused), Draw.withAlpha(t().inset(), active ? 0xE8 : 0xA0));
 		end();
 	}
 
