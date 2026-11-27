@@ -71,6 +71,11 @@ final class BotBrain {
 			idle();
 			return;
 		}
+		if (session.settings().preset == ArenaSettings.Preset.DUMMY) {
+			idle();
+			lookStraightAt(target.getEyePosition());
+			return;
+		}
 		Seen seen = perceive(target);
 		if (seen == null) return;
 		double distance = bot.position().distanceTo(target.position());
@@ -295,14 +300,18 @@ final class BotBrain {
 		if (skill.heal <= 0 || itemCooldown > 0 || bot.isUsingItem()) return false;
 		float healAt = 4 + skill.heal * 8;
 		if (bot.getHealth() + bot.getAbsorptionAmount() >= healAt) return false;
-		if (style == Style.POTION || style == Style.OP) return throwPotion(s -> isPotion(s, MobEffects.INSTANT_HEALTH));
+		if (style == Style.POTION) return throwPotion(s -> isPotion(s, MobEffects.INSTANT_HEALTH));
 		// the enchanted apple is kept for when it's close
 		boolean critical = bot.getHealth() + bot.getAbsorptionAmount() < healAt * 0.6f;
 		int apple = critical ? hotbar(s -> s.is(Items.ENCHANTED_GOLDEN_APPLE)) : -1;
 		if (apple < 0) apple = hotbar(s -> s.is(Items.GOLDEN_APPLE) || s.is(Items.ENCHANTED_GOLDEN_APPLE));
-		if (apple < 0 || bot.hasEffect(MobEffects.REGENERATION)) return false;
-		select(apple);
-		useItem(InteractionHand.MAIN_HAND);
+		boolean offhand = apple < 0 && bot.getOffhandItem().is(Items.GOLDEN_APPLE);
+		if (apple < 0 && !offhand || bot.hasEffect(MobEffects.REGENERATION)) return false;
+		if (offhand) useItem(InteractionHand.OFF_HAND);
+		else {
+			select(apple);
+			useItem(InteractionHand.MAIN_HAND);
+		}
 		eating = bot.isUsingItem();
 		// a careful bot backs off to eat
 		if (eating && random.nextFloat() < skill.dodge) retreatTicks = 25;

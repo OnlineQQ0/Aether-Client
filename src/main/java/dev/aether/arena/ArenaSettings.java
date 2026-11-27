@@ -10,6 +10,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * What the arena plays: the style, the map, how many bots and how well they fight. Kept in
@@ -38,6 +41,8 @@ public final class ArenaSettings {
 	}
 
 	public enum Preset {
+		/** Stands and takes hits: something to practise combos on. */
+		DUMMY("Dummy", null),
 		EASY("Easy", new Skill(450, 0.35f, 0.4f, 0.1f, 0, 0.15f, 0.2f, 0.05f)),
 		MEDIUM("Medium", new Skill(300, 0.6f, 0.65f, 0.4f, 0.3f, 0.45f, 0.55f, 0.3f)),
 		HARD("Hard", new Skill(200, 0.8f, 0.85f, 0.7f, 0.65f, 0.7f, 0.8f, 0.55f)),
@@ -93,6 +98,8 @@ public final class ArenaSettings {
 	public int bots = 1;
 	public Preset preset = Preset.MEDIUM;
 	public Skill skill = Preset.MEDIUM.skill.copy();
+	/** The player's arrangement of each style's kit, see {@link Kits}. */
+	public Map<String, List<int[]>> layouts = new HashMap<>();
 
 	public static ArenaSettings get() {
 		if (current == null) current = load();
@@ -108,6 +115,7 @@ public final class ArenaSettings {
 			if (loaded.map == null) loaded.map = MapKind.FLAT;
 			if (loaded.preset == null) loaded.preset = Preset.MEDIUM;
 			if (loaded.skill == null) loaded.skill = Preset.MEDIUM.skill.copy();
+			if (loaded.layouts == null) loaded.layouts = new HashMap<>();
 			loaded.bots = Math.clamp(loaded.bots, 1, MAX_BOTS);
 			return loaded;
 		} catch (IOException | JsonParseException e) {
@@ -140,6 +148,7 @@ public final class ArenaSettings {
 		copy.bots = bots;
 		copy.preset = preset;
 		copy.skill = skill.copy();
+		copy.layouts = new HashMap<>(layouts);
 		return copy;
 	}
 }

@@ -109,6 +109,8 @@ Opens with I. Sections on the left, the section's content in the middle, the ite
 
 Separate from the Training Bot module (a dummy that only exists on the client), the arena is its own single-player world, `saves/aether-arena` (flat, no structures), where bots fight like real players. It opens from the crossed swords icon in the main menu, the Arena button in the pause menu while inside, and the `/arena` command. `ui/ArenaScreen` picks the style, map, number of bots (1–4) and difficulty; settings are in `config/aether/arena.json` (`arena/ArenaSettings`). Inside the arena, Apply starts a new round with the new settings, and the score resets when the style or map changes.
 
+**Kit layout.** The Layout button (outside the arena it opens the world first) hands out the chosen style's kit and opens the inventory; while it's open there's no damage and the bots stand still. When you close it, `Kits.layoutOf` records which kit slot each of your stacks came from (`{to, from, count}`, so split and merged stacks are remembered too), the layout is saved in `arena.json` per style, and the round starts. `Kits.give` lays the kit out accordingly; anything the layout doesn't cover (the kit changed) goes to its own slot or a free one. Bots get the kit in the default order. The client opens the inventory itself (`Arena.tickLayout`), and closing it is sent to the server, which waits two ticks so the window close and the cursor stack both arrive.
+
 The code is in `src/main/java/dev/aether/arena`:
 
 | File | Responsible for |
@@ -124,7 +126,7 @@ The code is in `src/main/java/dev/aether/arena`:
 
 **Death.** The killing blow is caught in `ALLOW_DEATH`. A totem in hand works as usual. The player gets their health back at once and the round is lost. A bot stays at zero health: the client plays the death animation, `ArenaBot.tickDeath` keeps the body for 20 ticks, then a puff of smoke and the bot disappears from clients (`ServerChunkCache.removeEntity`). Next round it's back at the start and tracked again, so the client gets a fresh entity with no leftover animation. During the countdown and the results there's no damage. Hunger stays full without saturation, so health regenerates slowly.
 
-**Behavior (`BotBrain`).** The bot sees the player with a reaction delay (a queue of snapshots `reactionMs / 50` ticks long), turns toward them at a limited speed with a wandering aim error, and only hits if its line of sight crosses the player's hitbox within reach, so poor aim really misses. Difficulty is set by `ArenaSettings.Skill` (presets Easy, Medium, Hard and Master; moving a slider switches to Custom):
+**Behavior (`BotBrain`).** The bot sees the player with a reaction delay (a queue of snapshots `reactionMs / 50` ticks long), turns toward them at a limited speed with a wandering aim error, and only hits if its line of sight crosses the player's hitbox within reach, so poor aim really misses. Difficulty is set by `ArenaSettings.Skill`: presets Easy, Medium, Hard and Master, and moving a slider switches to Custom. The Dummy preset turns behavior off: the bot stands still and only turns to face the player, but takes damage, armor and knockback as usual.
 
 | Setting | What it changes |
 |---|---|
@@ -137,14 +139,14 @@ The code is in `src/main/java/dev/aether/arena`:
 | Healing | the health threshold, 4–12 points, for a golden apple or healing potion (it saves enchanted apples for really low health), and the time to move potions into the hotbar |
 | Dodging | chance of backing off from a charged player, a player falling from above with a mace, or crystals nearby; backing off while eating; using fewer crystals near itself at low health |
 
-Styles and kits (`Kits`). The kits follow the tier-test kits: "Sword and shield" is the Axe kit, "Spam" is Sword, "Crystals" is Crystal, "Mace" is Mace, "Potions" is Diamond Pot; "OP" is the netherite OP kit of servers.
+Styles and kits (`Kits`). The kits follow the tier-test kits: "Sword and shield" is the Axe kit, "Spam" is Sword, "Crystals" is Crystal, "Mace" is Mace, "Potions" is Diamond Pot; "OP" is the OP kit of duel servers.
 
 - "Sword and shield": unenchanted diamond armor, a diamond sword and axe, a bow, a crossbow, 6 arrows and a shield. Against a raised shield the bot switches to the axe, which disables it.
 - "Spam": diamond armor (Protection IV/IV/III/III, Unbreaking III) and a diamond sword. Base attack speed is 1024, so hits don't charge, like before 1.9; other styles set it back to 4.
 - "Crystals": netherite armor with Blast Protection IV on the leggings and boots, a Sharpness V sword, respawn anchors and glowstone, crystals, obsidian, pearls, golden apples, a shield and totems; in the inventory an axe, a pickaxe, a Multishot crossbow, slow falling arrows, elytra with fireworks, a mace, XP bottles, and spare crystals, obsidian and totems. The bot places a crystal on obsidian or bedrock at the player's feet and hits it; if there's no such block, it places obsidian next to the player.
 - "Mace": netherite armor with Protection IV, boots with Feather Falling IV, a sword and axe with Sharpness V, two maces (Breach IV; Density V and Wind Burst), wind charges, elytra, pearls, golden apples, a shield, and splash Strength II and Speed II potions. The bot jumps, throws a wind charge under itself, hovers over the player in the air and hits with the Density mace on the way down.
 - "Potions": diamond armor with Protection IV, a Sharpness V sword, 26 splash Healing II potions, three each of Strength II, Speed II and long Regeneration, and 5 steaks in the off hand. The bot throws potions at its feet and refills the hotbar from the inventory.
-- "OP": netherite armor with Protection IV, Mending and Unbreaking III, a Sharpness V netherite sword (no Fire Aspect), splash Healing II, Strength II and Speed II potions, ender pearls, totems, golden apples and XP bottles. The bot keeps Strength and Speed up, heals with potions and puts a totem back in the off hand.
+- "OP": fully enchanted netherite armor (Protection IV, Mending, Unbreaking III and the slot's own enchantments), a Sharpness V netherite sword without Fire Aspect, 5 stacks of ender pearls, golden apples in the off hand and inventory, and every other slot alternating splash Strength II and Speed II. No healing potions and no totems. The bot keeps Strength and Speed up and eats apples from the off hand.
 
 In every style with pearls the bot throws one in an arc when the player is more than 10 blocks away. In styles with totems, after one pops the bot takes a new one into the off hand after its reaction time.
 

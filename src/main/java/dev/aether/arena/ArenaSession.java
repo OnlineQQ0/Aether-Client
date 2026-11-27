@@ -30,7 +30,7 @@ import java.util.Set;
  * down for its death animation and comes back next round.
  */
 final class ArenaSession {
-	enum Phase {WAITING, COUNTDOWN, FIGHT, END}
+	enum Phase {WAITING, EDIT, COUNTDOWN, FIGHT, END}
 
 	private static final int COUNTDOWN_TICKS = 60, END_TICKS = 50;
 
@@ -42,7 +42,8 @@ final class ArenaSession {
 	private ArenaSettings pending;
 	private ServerPlayer player;
 	private Phase phase = Phase.WAITING;
-	private int phaseTicks;
+	private int phaseTicks, layoutSaveTicks;
+	private boolean editRequested;
 	volatile int wins, losses;
 
 	ArenaSession(MinecraftServer server) {
@@ -73,6 +74,16 @@ final class ArenaSession {
 		pending = next;
 	}
 
+	/** Gives the player the kit to lay out in peace: no damage, bots standing, until the inventory closes. */
+	void editLayout() {
+		editRequested = true;
+	}
+
+	void finishLayout() {
+		// a tick for the close of the inventory to reach the server and drop the stack held on the cursor back in
+		if (phase == Phase.EDIT) layoutSaveTicks = 2;
+	}
+
 	private void setRules() {
 		GameRules rules = level.getGameRules();
 		for (GameRule<Boolean> off : List.of(GameRules.ADVANCE_TIME, GameRules.ADVANCE_WEATHER, GameRules.SPAWN_MOBS, GameRules.SPAWN_MONSTERS,
@@ -94,7 +105,9 @@ final class ArenaSession {
 			if (player == null) return;
 		}
 		if (phase == Phase.WAITING) {
-			if (player.connection.hasClientLoaded()) reset();
+			if (!player.connection.hasClientLoaded()) return;
+			reset();
+			if (Arena.takeEditOnJoin()) phase = Phase.EDIT;
 			return;
 		}
 		if (pending != null) {
@@ -105,6 +118,13 @@ final class ArenaSession {
 			settings = pending;
 			pending = null;
 			reset();
+			return;
+		}
+		if (editRequested) {
+			editRequested = false;
+			reset();
+			phase = Phase.EDIT;
+			player.connection.send(new ClientboundClearTitlesPacket(true));
 			return;
 		}
 		feed(player);
@@ -123,6 +143,9 @@ final class ArenaSession {
 			}
 			case END -> {
 				if (--phaseTicks == 0) reset();
+			}
+			case EDIT -> {
+				if (layoutSaveTicks > 0 && --layoutSaveTicks == 0) saveLayout();
 			}
 			case FIGHT, WAITING -> {
 			}
@@ -161,6 +184,13 @@ final class ArenaSession {
 		phaseTicks = COUNTDOWN_TICKS;
 	}
 
+	private void saveLayout() {
+		var layout = Kits.layoutOf(player, settings.style);
+		settings.layouts.put(settings.style.name(), layout);
+		Arena.storeLayout(settings.style, layout);
+		reset();
+	}
+
 	private void restore(ServerPlayer who, Vec3 at, float yaw) {
 		who.stopUsingItem();
 		who.removeAllEffects();
@@ -170,7 +200,7 @@ final class ArenaSession {
 		who.resetFallDistance();
 		who.setDeltaMovement(Vec3.ZERO);
 		feed(who);
-		Kits.give(who, settings.style);
+		Kits.give(who, settings.style, who == player ? settings.layouts.get(settings.style.name()) : null);
 		who.teleportTo(level, at.x, at.y, at.z, Set.of(), yaw, 0, true);
 	}
 
