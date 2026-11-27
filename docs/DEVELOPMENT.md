@@ -105,6 +105,51 @@ Opens with I. Sections on the left, the section's content in the middle, the ite
 - In creative mode the item is applied with a creative inventory packet; in survival the editor shows the data and copies a `/give` command.
 - `util/ColorText` parses colored text (`&c`, `&l`, `&#rrggbb`, gradients); the collection is kept in `config/aether/items.json` as `/give` commands.
 
+### Training arena
+
+Separate from the Training Bot module (a dummy that only exists on the client), the arena is its own single-player world, `saves/aether-arena` (flat, no structures), where bots fight like real players. It opens from the crossed swords icon in the main menu, the Arena button in the pause menu while inside, and the `/arena` command. `ui/ArenaScreen` picks the style, map, number of bots (1–4) and difficulty; settings are in `config/aether/arena.json` (`arena/ArenaSettings`). Inside the arena, Apply starts a new round with the new settings, and the score resets when the style or map changes.
+
+The code is in `src/main/java/dev/aether/arena`:
+
+| File | Responsible for |
+|---|---|
+| `Arena` | integrated server events (tick, `ALLOW_DAMAGE`, `ALLOW_DEATH`, stop), creating and opening the world, the pause menu button, `/arena` |
+| `ArenaSession` | rounds on the world's server: game rules, a 3 s countdown, the fight, 2.5 s of results, then rebuilding the arena and handing out gear |
+| `ArenaMaps` | a 29×29 arena at the origin, rebuilt every round; a barrier up to height 26 sits over the walls |
+| `Kits` | identical gear for the player and the bots, per style |
+| `ArenaBot` | a bot: a `ServerPlayer` on a connection that goes nowhere |
+| `BotBrain` | the bot's behavior on every server tick |
+
+**The bot.** `ArenaBot.join` creates a `ServerPlayer` and calls the normal `PlayerList.placeNewPlayer` with a `Nowhere` connection that drops everything sent to it. So the client sees the bot as a player with a skin (the default skin for its UUID; each slot has a fixed UUID), in the player list, with real damage, armor, shields and totems. Nobody sends the bot's movement, so it calls `doTick()` after `tick()` itself, the way the network handler does for a real player, and `BotBrain` sets `xxa`, `zza`, jumping, sprinting and rotation. Three mixins: `ServerGamePacketListenerInvoker` marks the bot's "client" as having loaded the world (otherwise it can't be hurt for the first 3 s); `ArenaKnockbackMixin` keeps the player's knockback on the bot (vanilla `causeExtraKnockback` sends it to the player's client and resets the velocity on the server); `ArenaJoinMessageMixin` hides "Bot1 joined the game" from the chat.
+
+**Death.** The killing blow is caught in `ALLOW_DEATH`. A totem in hand works as usual. The player gets their health back at once and the round is lost. A bot stays at zero health: the client plays the death animation, `ArenaBot.tickDeath` keeps the body for 20 ticks, then a puff of smoke and the bot disappears from clients (`ServerChunkCache.removeEntity`). Next round it's back at the start and tracked again, so the client gets a fresh entity with no leftover animation. During the countdown and the results there's no damage. Hunger stays full without saturation, so health regenerates slowly.
+
+**Behavior (`BotBrain`).** The bot sees the player with a reaction delay (a queue of snapshots `reactionMs / 50` ticks long), turns toward them at a limited speed with a wandering aim error, and only hits if its line of sight crosses the player's hitbox within reach, so poor aim really misses. Difficulty is set by `ArenaSettings.Skill` (presets Easy, Medium, Hard and Master; moving a slider switches to Custom):
+
+| Setting | What it changes |
+|---|---|
+| Reaction | perception delay, 50–600 ms; it's also how fast the bot puts a totem back in the off hand |
+| Aim | error spread and turn speed (12–60° per tick), leading the player's movement |
+| Hit timing | how charged a hit it waits for (0.5–1.0), chance of jump crits; in spam style, 5–14 clicks per second; how fast it uses crystals and mace launches |
+| Strafing | strength and unpredictability of sideways movement, jumps when closing in |
+| W-tap | chance of letting go of forward for 1–2 ticks after a hit, so the next one is a sprint hit again |
+| Shield | chance of raising the shield when the player is close with a full charge and its own hit isn't ready |
+| Healing | the health threshold, 4–12 points, for a golden apple or healing potion (it saves enchanted apples for really low health), and the time to move potions into the hotbar |
+| Dodging | chance of backing off from a charged player, a player falling from above with a mace, or crystals nearby; backing off while eating; using fewer crystals near itself at low health |
+
+Styles and kits (`Kits`). The kits follow the tier-test kits: "Sword and shield" is the Axe kit, "Spam" is Sword, "Crystals" is Crystal, "Mace" is Mace, "Potions" is Diamond Pot; "OP" is the netherite OP kit of servers.
+
+- "Sword and shield": unenchanted diamond armor, a diamond sword and axe, a bow, a crossbow, 6 arrows and a shield. Against a raised shield the bot switches to the axe, which disables it.
+- "Spam": diamond armor (Protection IV/IV/III/III, Unbreaking III) and a diamond sword. Base attack speed is 1024, so hits don't charge, like before 1.9; other styles set it back to 4.
+- "Crystals": netherite armor with Blast Protection IV on the leggings and boots, a Sharpness V sword, respawn anchors and glowstone, crystals, obsidian, pearls, golden apples, a shield and totems; in the inventory an axe, a pickaxe, a Multishot crossbow, slow falling arrows, elytra with fireworks, a mace, XP bottles, and spare crystals, obsidian and totems. The bot places a crystal on obsidian or bedrock at the player's feet and hits it; if there's no such block, it places obsidian next to the player.
+- "Mace": netherite armor with Protection IV, boots with Feather Falling IV, a sword and axe with Sharpness V, two maces (Breach IV; Density V and Wind Burst), wind charges, elytra, pearls, golden apples, a shield, and splash Strength II and Speed II potions. The bot jumps, throws a wind charge under itself, hovers over the player in the air and hits with the Density mace on the way down.
+- "Potions": diamond armor with Protection IV, a Sharpness V sword, 26 splash Healing II potions, three each of Strength II, Speed II and long Regeneration, and 5 steaks in the off hand. The bot throws potions at its feet and refills the hotbar from the inventory.
+- "OP": netherite armor with Protection IV, Mending and Unbreaking III, a Sharpness V netherite sword (no Fire Aspect), splash Healing II, Strength II and Speed II potions, ender pearls, totems, golden apples and XP bottles. The bot keeps Strength and Speed up, heals with potions and puts a totem back in the off hand.
+
+In every style with pearls the bot throws one in an arc when the player is more than 10 blocks away. In styles with totems, after one pops the bot takes a new one into the off hand after its reaction time.
+
+Maps: "Platform", "Pillars" (four 2×2 pillars and a low block in the middle), "Obsidian" (obsidian floor and walls for crystals) and "Steps" (a three-level hill for the mace).
+
 ## The launcher
 
 The launcher is all Kotlin, with the interface in Compose Multiplatform (drawn with Skia on the GPU). The code is in `launcher/src/main/kotlin/dev/aether/launcher`:

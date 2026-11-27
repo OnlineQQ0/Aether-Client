@@ -43,6 +43,8 @@ public class AetherClient implements ClientModInitializer {
 		warmUp.setDaemon(true);
 		warmUp.start();
 		dev.aether.ui.AccountChip.register();
+		dev.aether.arena.Arena.register();
+		dev.aether.arena.Arena.registerClient();
 		ModuleManager.init();
 		ConfigManager.init();
 		Friends.load();

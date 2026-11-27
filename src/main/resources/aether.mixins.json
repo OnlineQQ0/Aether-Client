@@ -5,6 +5,9 @@
 	"compatibilityLevel": "JAVA_21",
 	"client": [
 		"PlayerTabOverlayMixin",
+		"ServerGamePacketListenerInvoker",
+		"ArenaKnockbackMixin",
+		"ArenaJoinMessageMixin",
 		"WindowMixin",
 		"AbstractContainerScreenAccessor",
 		"AnvilScreenAccessor",
