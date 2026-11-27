@@ -267,9 +267,20 @@ public final class Draw {
 	}
 
 	/** The highlighted look of selected items and primary buttons: a flat, quiet accent tint. */
+	/** The chosen one of several: the selected plate, whatever the old arguments asked for. */
 	public static void selection(GuiGraphics g, int x1, int y1, int x2, int y2, int r, int under, float strength) {
-		dev.aether.config.Theme t = dev.aether.config.ConfigManager.THEME;
-		round(g, x1, y1, x2, y2, r, mix(under | 0xFF000000, t.accent(), Math.min(0.32f, 0.17f * strength)));
+		selectedPlate(g, x1, y1, x2, y2, 1);
+	}
+
+	/**
+	 * Anything that floats over the page (an open list, a menu, a tooltip, a toast): dark glass dense enough to read
+	 * over anything, a sheen across the top and a hairline.
+	 */
+	public static void menuPanel(GuiGraphics g, int x1, int y1, int x2, int y2) {
+		int r = Math.max(2, Math.min(6, (y2 - y1) / 3));
+		round(g, x1, y1, x2, y2, r, 0xF20A0A12);
+		sheen(g, x1, y1, x2, y2, r, 0x0D);
+		outline(g, x1, y1, x2, y2, r, 0x16FFFFFF);
 	}
 
 	/** The violets beside the accent in edges and knobs: a light lilac and a deep violet, so nothing turns blue. */

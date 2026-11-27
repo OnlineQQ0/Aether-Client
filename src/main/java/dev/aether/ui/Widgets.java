@@ -90,12 +90,13 @@ public final class Widgets {
 	/** Slider; {@code set} receives a 0..1 fraction. */
 	public void slider(GuiGraphics g, int x, int y, int w, double fraction, DoubleConsumer set) {
 		fraction = Mth.clamp(fraction, 0, 1);
-		Draw.round(g, x, y, x + w, y + 3, 1, t().border());
+		// a dark groove, the filled part in the violets of the controls, and a small rounded knob
+		Draw.round(g, x, y, x + w, y + 3, 1, 0xA0050509);
 		int fill = (int) (w * fraction);
-		Draw.round(g, x, y, x + Math.max(3, fill), y + 3, 1, t().accent());
+		if (fill > 1) Draw.hgradient(g, x, y, x + fill, y + 3, 1, t().accent(), Draw.mix(t().accent(), Draw.LILAC, (float) fraction));
 		int kx = x + fill;
-		Draw.circle(g, kx, y + 1, 4, t().accent());
-		Draw.circle(g, kx, y + 1, 2, 0xFFFFFFFF);
+		Draw.glow(g, kx, y + 1, 7, 6, t().accent(0x40));
+		Draw.round(g, kx - 3, y - 3, kx + 3, y + 5, 2, 0xFFEDE7FF);
 		DragHandler drag = (mx, my) -> set.accept(Mth.clamp((mx - x) / (double) w, 0, 1));
 		hits.add(x - 4, y - 5, x + w + 5, y + 8, (mx, my, b) -> {
 			drag.drag(mx, my);
@@ -131,7 +132,7 @@ public final class Widgets {
 	public void bindBox(GuiGraphics g, int x, int y, int w, int h, String id, int bind, IntConsumer set) {
 		boolean listening = id.equals(capturingBind);
 		boolean hover = hits.hovered(x, y, x + w, y + h);
-		Draw.panel(g, x, y, x + w, y + h, t().radius, listening ? Draw.mix(t().inset(), t().accent(), 0.2f) : t().inset(), listening || hover ? t().accent() : t().border());
+		Draw.glassPlate(g, x, y, x + w, y + h, Draw.eased("bind:" + id, listening || hover), t().inset());
 		String text = listening ? L.ui("bind.listening", "Press a key...") : bind == Bind.NONE ? L.ui("bind.none", "Click to bind") : Bind.name(bind);
 		int color = listening ? t().text() : bind == Bind.NONE ? t().textMuted() : t().text();
 		Draw.icon(g, "keyboard", x + 5, y + (h - 10) / 2, 10, listening ? t().accent() : t().textMuted());
@@ -235,12 +236,12 @@ public final class Widgets {
 		String[] parts = {"R " + r, "G " + gr, "B " + b};
 		for (int i = 0; i < 3; i++) {
 			int bx = x + 18 + i * (boxW + 2);
-			Draw.panel(g, bx, ay, bx + boxW, ay + 14, t().radius, t().card(), t().border());
+			Draw.glassPlate(g, bx, ay, bx + boxW, ay + 14, 0, t().card());
 			Draw.scaled(g, parts[i], bx + 4, ay + 4, 0.75f, t().textDim(), false);
 		}
 		int hxBox = x + w - 48;
 		boolean editing = hexField.focused && id.equals(hexOwner);
-		Draw.panel(g, hxBox, ay, x + w, ay + 14, t().radius, t().card(), editing ? t().accent() : t().border());
+		Draw.glassPlate(g, hxBox, ay, x + w, ay + 14, Draw.eased("hex:" + id, editing), t().card());
 		if (editing) {
 			hexField.render(g, hxBox + 4, ay + 3, 44, "", t().text(), t().textMuted(), t().accent());
 		} else {

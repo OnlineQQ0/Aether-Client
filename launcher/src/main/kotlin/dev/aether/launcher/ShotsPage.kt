@@ -1,5 +1,8 @@
 package dev.aether.launcher
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalScrollbarStyle
 import androidx.compose.foundation.VerticalScrollbar
@@ -79,7 +82,8 @@ private fun Shot(state: LauncherState, file: Path) {
 	val over by source.collectIsHoveredAsState()
 	val shape = RoundedCornerShape(7.dp)
 	val picture = remoteBitmap(file.toUri().toString(), SHOT_W, SHOT_H)
-	Column(Modifier.fillMaxWidth().clip(shape).background(Color.White.copy(alpha = if (over) 26 / 255f else 12 / 255f)).hoverable(source)) {
+	val lit by animateFloatAsState(if (over) 0.7f else 0f, tween(150, easing = EaseOut))
+	Column(Modifier.fillMaxWidth().drawBehind { glassPlate(lit) }.clip(shape).hoverable(source)) {
 		Box(
 			Modifier.fillMaxWidth().height(SHOT_H.dp).clip(shape).pointerHoverIcon(PointerIcon.Hand)
 				.clickable(source, indication = null) {

@@ -295,7 +295,7 @@ public class ItemEditorScreen extends Screen {
 
 	private void chip(GuiGraphics g, int x, int y, int width, String text, Runnable onClick, Runnable onRightClick) {
 		boolean hover = hits.hovered(x, y, x + width, y + 18);
-		Draw.panel(g, x, y, x + width, y + 18, t().radius, hover ? t().border() : t().card(), t().border());
+		Draw.glassPlate(g, x, y, x + width, y + 18, hover ? 0.7f : 0, t().card());
 		Draw.textCenterScaled(g, Draw.ellipsize(text, width - 6, TEXT), x + width / 2f, y + 5.5f, TEXT, t().text());
 		hits.add(x, y, x + width, y + 18, (mx, my, b) -> edit(b == 1 && onRightClick != null ? onRightClick : onClick));
 	}
@@ -405,7 +405,8 @@ public class ItemEditorScreen extends Screen {
 			int id = SOURCES[i] < 0 ? handSlot : SOURCES[i], bx = sx + i * 20;
 			ItemStack there = minecraft.player.inventoryMenu.getSlot(id).getItem();
 			boolean on = id == slot, hover = hits.hovered(bx, y1, bx + 18, y1 + 18);
-			Draw.panel(g, bx, y1, bx + 18, y1 + 18, 3, on ? t().accent(0x50) : hover ? t().border() : t().card(), on ? t().accent() : t().border());
+			if (on) Draw.selectedPlate(g, bx, y1, bx + 18, y1 + 18, 1);
+			else Draw.glassPlate(g, bx, y1, bx + 18, y1 + 18, hover ? 0.7f : 0, t().card());
 			g.renderItem(on ? work : there, bx + 1, y1 + 1);
 			if (hover) g.setTooltipForNextFrame(Draw.font(), Draw.c(L.ui("ed.source_" + i, SOURCE_NAMES[i])), (int) (hits.mouseX * scale), (int) (hits.mouseY * scale));
 			if (!there.isEmpty() && !on) hits.add(bx, y1, bx + 18, y1 + 18, (mx, my, b) -> take(id));
@@ -438,7 +439,7 @@ public class ItemEditorScreen extends Screen {
 		if (canApply()) {
 			w.button(g, x1, by, x2 - x1, 20, L.ui("ed.apply", "Apply"), true, this::apply);
 		} else {
-			Draw.panel(g, x1, by, x2, by + 20, t().radius, t().card(), t().border());
+			Draw.glassPlate(g, x1, by, x2, by + 20, 0, t().card());
 			Draw.textCenterScaled(g, L.ui("ed.apply", "Apply"), (x1 + x2) / 2f, by + 6.5f, 0.9f, t().textMuted());
 			Draw.wrapped(g, L.ui("ed.creative_only", "Creative mode only"), x1, by + 24, x2 - x1, 0.68f, t().textDim());
 		}
@@ -474,7 +475,7 @@ public class ItemEditorScreen extends Screen {
 		Draw.title(g, pickerTitle, cx1, top, 1.2f, t().text());
 		w.button(g, cx2 - 70, top - 4, 70, 18, L.ui("picker.cancel", "Cancel"), false, () -> picker = null);
 		int y1 = top + 20;
-		Draw.panel(g, cx1, y1, cx2, y1 + 18, t().radius, t().card(), search.focused ? t().accent() : t().border());
+		Draw.glassPlate(g, cx1, y1, cx2, y1 + 18, Draw.eased(search, search.focused), t().card());
 		Draw.icon(g, "search", cx1 + 6, y1 + 4, 10, t().textDim());
 		search.render(g, cx1 + 20, y1 + 5, cx2 - cx1 - 26, L.ui("ed.search", "Search..."), t().text(), t().textMuted(), t().accent(), TEXT);
 		hits.add(cx1, y1, cx2, y1 + 18, (mx, my, b) -> search.focused = true);
@@ -1404,7 +1405,7 @@ public class ItemEditorScreen extends Screen {
 
 	private void slot(GuiGraphics g, int x, int y, ItemStack stack, Runnable onRightClick) {
 		boolean hover = hits.hovered(x, y, x + 18, y + 18);
-		Draw.panel(g, x, y, x + 18, y + 18, 3, hover ? t().border() : t().card(), t().border());
+		Draw.glassPlate(g, x, y, x + 18, y + 18, hover ? 0.7f : 0, t().card());
 		g.renderItem(stack, x + 1, y + 1);
 		g.renderItemDecorations(Draw.font(), stack, x + 1, y + 1);
 		if (hover) g.setTooltipForNextFrame(Draw.font(), stack, (int) (hits.mouseX * scale), (int) (hits.mouseY * scale));
@@ -1462,7 +1463,8 @@ public class ItemEditorScreen extends Screen {
 					cy += 20;
 				}
 				boolean on = java.util.Objects.equals(f, folderShown), hover = hits.hovered(fx, cy, fx + fw, cy + 16);
-				Draw.panel(g, fx, cy, fx + fw, cy + 16, t().radius, on ? t().accent(0x50) : hover ? t().border() : t().card(), on ? t().accent() : t().border());
+				if (on) Draw.selectedPlate(g, fx, cy, fx + fw, cy + 16, 1);
+				else Draw.glassPlate(g, fx, cy, fx + fw, cy + 16, hover ? 0.7f : 0, t().card());
 				Draw.textCenterScaled(g, label, fx + fw / 2f, cy + 4.5f, TEXT, t().text());
 				hits.add(fx, cy, fx + fw, cy + 16, (mx, my, b) -> folderShown = f);
 				fx += fw + 4;

@@ -322,7 +322,7 @@ public class AetherScreen extends Screen {
 		float old = Draw.fade;
 		Draw.fade = old * shown;
 		int x = px + sidebarW + 6, tw = (int) (Draw.width(railTip) * 0.8f) + 12, y = railTipY - 7;
-		Draw.panel(g, x, y, x + tw, y + 14, t().radius, Draw.withAlpha(t().card(), 0xF4), t().border());
+		Draw.menuPanel(g, x, y, x + tw, y + 14);
 		Draw.scaled(g, railTip, x + 6, y + 4, 0.8f, Draw.fa(t().text()), false);
 		Draw.fade = old;
 	}
@@ -634,8 +634,9 @@ public class AetherScreen extends Screen {
 			}
 		});
 
-		// a soft surface, no frame; the open one takes a hint of the accent
-		Draw.round(g, x1, y1, x2, y2, t().radius + 4, selected ? t().accent(0x22) : t().hover(0.55f + hover * 0.7f));
+		// dark glass that lights up under the pointer; the open one is the selected plate
+		if (selected) Draw.selectedPlate(g, x1, y1, x2, y2, 1);
+		else Draw.glassPlate(g, x1, y1, x2, y2, hover * 0.6f, t().hover(0.55f));
 		int mid = y1 + (y2 - y1) / 2;
 		Draw.icon(g, moduleIcon(m.icon), x1 + 10, mid - 5, 10, m.isEnabled() ? t().accent() : t().textMuted());
 
@@ -912,7 +913,7 @@ public class AetherScreen extends Screen {
 	}
 
 	private void dropdown(GuiGraphics g, int x, int y, int width, ModeSetting mode) {
-		Draw.panel(g, x, y, x + width, y + 16, t().radius, t().inset(), t().border());
+		Draw.glassPlate(g, x, y, x + width, y + 16, Draw.eased("dropdown:" + mode.id, hits.hovered(x, y, x + width, y + 16)), t().inset());
 		Draw.text(g, L.mode(mode.get()), x + 6, y + 4, t().text());
 		Draw.icon(g, "chevron-down", x + width - 13, y + 3, 10, t().textDim());
 		hits.add(x, y, x + width, y + 16, (mx, my, b) -> overlay = og -> dropdownList(og, x, y, width, mode));
@@ -921,7 +922,7 @@ public class AetherScreen extends Screen {
 	private void dropdownList(GuiGraphics g, int x, int y, int width, ModeSetting mode) {
 		{
 			int oy = y + 18;
-			Draw.panel(g, x, oy, x + width, oy + mode.modes.size() * 14 + 4, t().radius, t().card(), t().accent(0x99));
+			Draw.menuPanel(g, x, oy, x + width, oy + mode.modes.size() * 14 + 4);
 			for (int i = 0; i < mode.modes.size(); i++) {
 				String opt = mode.modes.get(i);
 				int ry = oy + 2 + i * 14;
@@ -955,7 +956,7 @@ public class AetherScreen extends Screen {
 		y += 27;
 		y += 4;
 		for (var s : List.copyOf(module.shortcuts)) {
-			Draw.panel(g, x1, y, x2, y + 30, t().radius, t().card(), t().border());
+			Draw.glassPlate(g, x1, y, x2, y + 30, 0, t().card());
 			g.renderItem(s.iconStack(), x1 + 6, y + 7);
 			Draw.bold(g, Draw.ellipsize(s.name, x2 - x1 - 116), x1 + 27, y + 5, t().text());
 			Draw.scaled(g, Draw.ellipsize(ConfigManager.UI.address(s.ip), (int) ((x2 - x1 - 116) / 0.78f), 0.78f), x1 + 27, y + 17, 0.78f, t().textDim(), false);
@@ -1027,7 +1028,7 @@ public class AetherScreen extends Screen {
 			FastUse.Entry e = module.entries.get(i);
 			int rowH = 84;
 			String key = String.valueOf(System.identityHashCode(e));
-			Draw.panel(g, x1, y, x2, y + rowH, t().radius, e.enabled ? t().card() : Draw.alpha(t().card(), 0.5f), t().border());
+			Draw.glassPlate(g, x1, y, x2, y + rowH, 0, e.enabled ? t().card() : Draw.alpha(t().card(), 0.5f));
 			ItemStack shown = e.display();
 			g.renderItem(shown, x1 + 4, y + 4);
 			if (hits.hovered(x1 + 4, y + 4, x1 + 20, y + 20)) g.setTooltipForNextFrame(Draw.font(), shown, (int) (hits.mouseX * scale), (int) (hits.mouseY * scale));
@@ -1052,7 +1053,7 @@ public class AetherScreen extends Screen {
 	/** Action / hand / shift / return / bind controls of one FastUse rule. Shared look with the item picker. */
 	private int drawEntryOptions(GuiGraphics g, FastUse.Entry e, String key, int x1, int x2, int y) {
 		// action: click cycles, right-click goes back
-		Draw.panel(g, x1, y, x2, y + 16, t().radius, t().bg(), t().border());
+		Draw.glassPlate(g, x1, y, x2, y + 16, 0, t().bg());
 		Draw.text(g, Draw.ellipsize(actionLabel(e.action), x2 - x1 - 20), x1 + 5, y + 4, t().text());
 		Draw.icon(g, "chevron-down", x2 - 13, y + 3, 10, t().textDim());
 		hits.add(x1, y, x2, y + 16, (mx, my, b) -> {
@@ -1083,8 +1084,8 @@ public class AetherScreen extends Screen {
 	}
 
 	private void chip(GuiGraphics g, int x, int y, int width, String text, boolean available, boolean on, Runnable flip) {
-		int fill = !available ? Draw.alpha(t().card(), 0.4f) : on ? t().accent(0x45) : t().bg();
-		Draw.panel(g, x, y, x + width, y + 16, t().radius, fill, on && available ? t().accent(0xAA) : t().border());
+		if (on && available) Draw.selectedPlate(g, x, y, x + width, y + 16, 1);
+		else Draw.glassPlate(g, x, y, x + width, y + 16, 0, !available ? Draw.alpha(t().card(), 0.4f) : t().bg());
 		Draw.textCenter(g, Draw.ellipsize(text, width - 4), x + width / 2, y + 4, !available ? t().textMuted() : on ? t().text() : t().textDim());
 		if (available) hits.add(x, y, x + width, y + 16, (mx, my, b) -> {
 			flip.run();
@@ -1124,7 +1125,8 @@ public class AetherScreen extends Screen {
 		int y = ly1 - (int) state.gridScroll;
 		for (String name : names) {
 			boolean active = name.equals(ConfigManager.active());
-			Draw.panel(g, x1 + pad, y, x2 - pad, y + 30, t().radius + 1, active ? Draw.mix(t().card(), t().accent(), 0.14f) : t().card(), active ? t().accent(0xAA) : t().border());
+			if (active) Draw.selectedPlate(g, x1 + pad, y, x2 - pad, y + 30, 1);
+			else Draw.glassPlate(g, x1 + pad, y, x2 - pad, y + 30, Draw.eased("config:" + name, hits.hovered(x1 + pad, y, x2 - pad, y + 30)) * 0.7f, t().card());
 			Draw.icon(g, "folder", x1 + pad + 9, y + 9, 12, active ? t().accent() : t().textDim());
 			Draw.bold(g, name, x1 + pad + 28, y + 6, t().text());
 			List<String> bound = new ArrayList<>();
@@ -1263,7 +1265,7 @@ public class AetherScreen extends Screen {
 			if (shifted < rows.size()) packetScroll += shifted * rowH;
 		}
 		packetTop = rows.isEmpty() ? null : rows.get(0);
-		Draw.panel(g, lx1, ly1, lx2, ly2, t().radius + 1, Draw.withAlpha(t().inset(), 0x90), Draw.alpha(t().border(), 0.8f));
+		Draw.glassPlate(g, lx1, ly1, lx2, ly2, 0, Draw.withAlpha(t().inset(), 0x90));
 		int view = ly2 - ly1 - 6, max = Math.max(0, rows.size() * rowH - view);
 		packetScroll = Mth.clamp(packetScroll, 0, max);
 		g.enableScissor(lx1 + 1, ly1 + 3, lx2 - 1, ly2 - 3);
@@ -1303,7 +1305,7 @@ public class AetherScreen extends Screen {
 
 		// sending: a command with a slash, a chat message without
 		int ix2 = lx2 - 26;
-		Draw.panel(g, lx1, iy, ix2, iy + ih, t().radius + 1, Draw.withAlpha(t().inset(), 0x90), packetInput.focused ? t().accent() : Draw.alpha(t().border(), 0.8f));
+		Draw.glassPlate(g, lx1, iy, ix2, iy + ih, Draw.eased(packetInput, packetInput.focused), Draw.withAlpha(t().inset(), 0x90));
 		packetInput.render(g, lx1 + 9, iy + 8, ix2 - lx1 - 14, L.ui("packets.input", "/command or message"), t().text(), t().textMuted(), t().accent(), 0.82f);
 		hits.add(lx1, iy, ix2, iy + ih, (mx, my, b) -> focus(packetInput));
 		boolean sendHover = hits.hovered(lx2 - 22, iy, lx2, iy + ih);
@@ -1439,7 +1441,7 @@ public class AetherScreen extends Screen {
 
 	/** Draws a card and returns the y below it. */
 	private int earthCard(GuiGraphics g, int x, int y, int w, int h) {
-		Draw.panel(g, x, y, x + w, y + h, t().radius + 1, t().card(), t().border());
+		Draw.glassPlate(g, x, y, x + w, y + h, 0, t().card());
 		return y + h + 6;
 	}
 
@@ -1569,7 +1571,7 @@ public class AetherScreen extends Screen {
 			Draw.scaled(g, first.substring(typed.length()), x1 + 24 + Draw.width(typed) * 0.82f, y - 2 - 24 + 9, 0.82f, Draw.alpha(t().textMuted(), 0.8f), false);
 		}
 		int rowH = 17, h = names.size() * rowH + 4;
-		Draw.panel(g, x1, y, x2, y + h, t().radius + 1, Draw.withAlpha(t().card(), 0xF4), t().accent(0x80));
+		Draw.menuPanel(g, x1, y, x2, y + h);
 		for (int i = 0; i < names.size(); i++) {
 			String n = names.get(i);
 			int ry = y + 2 + i * rowH;
@@ -1615,7 +1617,7 @@ public class AetherScreen extends Screen {
 		// add by name
 		int ay = y1 + 62, ah = 24, bw1 = 92, bw2 = 104;
 		int fx1 = x1 + pad, fx2 = x2 - pad - bw1 - bw2 - 10;
-		Draw.panel(g, fx1, ay, fx2, ay + ah, t().radius + 1, Draw.withAlpha(t().inset(), 0x90), friendName.focused ? t().accent() : Draw.alpha(t().border(), 0.8f));
+		Draw.glassPlate(g, fx1, ay, fx2, ay + ah, Draw.eased(friendName, friendName.focused), Draw.withAlpha(t().inset(), 0x90));
 		Draw.icon(g, "user-plus", fx1 + 8, ay + 7, 11, t().textDim());
 		friendName.render(g, fx1 + 24, ay + 9, fx2 - fx1 - 30, L.ui("friends.name", "Player name..."), t().text(), t().textMuted(), t().accent(), 0.82f);
 		hits.add(fx1, ay, fx2, ay + ah, (mx, my, b) -> focus(friendName));
@@ -1645,7 +1647,7 @@ public class AetherScreen extends Screen {
 			int cw = (int) (Draw.width(n) * 0.82f) + 26;
 			if (cx + cw > chipsEnd) break;
 			boolean hover = hits.hovered(cx, cy, cx + cw, cy + chipH);
-			Draw.panel(g, cx, cy, cx + cw, cy + chipH, t().radius, Draw.withAlpha(hover ? t().border() : t().card(), 0x90), hover ? t().accent(0x78) : t().border());
+			Draw.glassPlate(g, cx, cy, cx + cw, cy + chipH, Draw.eased("friend-chip:" + n, hover), Draw.withAlpha(t().card(), 0x90));
 			Draw.icon(g, "plus", cx + 6, cy + 5, 8, hover ? t().accent() : t().textDim());
 			Draw.scaled(g, n, cx + 17, cy + 6, 0.82f, hover ? t().text() : t().textDim(), false);
 			hits.add(cx, cy, cx + cw, cy + chipH, (mx, my, b) -> addFriend(n, b == 1));
@@ -1919,7 +1921,7 @@ public class AetherScreen extends Screen {
 		int rowH = 14, width = 130;
 		int h = names.size() * rowH + 4 + 16;
 		int y = barY - h - 2;
-		Draw.panel(g, x, y, x + width, barY - 2, t().radius, t().card(), t().accent(0x99));
+		Draw.menuPanel(g, x, y, x + width, barY - 2);
 		for (int i = 0; i < names.size(); i++) {
 			String n = names.get(i);
 			int ry = y + 2 + i * rowH;
@@ -1955,7 +1957,10 @@ public class AetherScreen extends Screen {
 		float a = age > 1900 ? (2200 - age) / 300f : 1;
 		int tw = Draw.width(toast) + 20;
 		int x = vw / 2 - tw / 2, y = py + ph - 26 + Math.round((1 - ease(toastAt, 0, 360)) * 5);
-		Draw.panel(g, x, y, x + tw, y + 18, t().radius, Draw.alpha(t().card(), a), Draw.alpha(t().accent(), a));
+		float old = Draw.fade;
+		Draw.fade = old * a;
+		Draw.menuPanel(g, x, y, x + tw, y + 18);
+		Draw.fade = old;
 		Draw.textCenter(g, toast, vw / 2, y + 5, Draw.alpha(t().text(), Math.max(0.05f, a)));
 	}
 

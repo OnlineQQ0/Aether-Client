@@ -111,7 +111,7 @@ public class ItemPickerScreen extends Screen {
 		});
 		if (allTab) {
 			int sx = x1 + 194, sw = x2 - 16 - sx;
-			Draw.panel(g, sx, ty, sx + sw, ty + 18, t().radius, t().card(), search.focused ? t().accent() : t().border());
+			Draw.glassPlate(g, sx, ty, sx + sw, ty + 18, Draw.eased(search, search.focused), t().card());
 			Draw.icon(g, "search", sx + 6, ty + 4, 10, t().textDim());
 			search.render(g, sx + 20, ty + 5, sw - 26, L.ui("picker.search", "Search items..."), t().text(), t().textMuted(), t().accent());
 			hits.add(sx, ty, sx + sw, ty + 18, (mx, my, b) -> search.focused = true);
@@ -130,7 +130,8 @@ public class ItemPickerScreen extends Screen {
 		boolean hover = hits.hovered(x, y, x + SLOT - 2, y + SLOT - 2);
 		ItemStack template = entry.template();
 		boolean selected = !stack.isEmpty() && (template != null && !allTab ? FastUse.sameItem(stack, template) : stack.is(entry.item));
-		Draw.panel(g, x, y, x + SLOT - 2, y + SLOT - 2, 3, selected ? t().accent(0x50) : hover ? t().border() : t().card(), selected ? t().accent() : t().border());
+		if (selected) Draw.selectedPlate(g, x, y, x + SLOT - 2, y + SLOT - 2, 1);
+		else Draw.glassPlate(g, x, y, x + SLOT - 2, y + SLOT - 2, hover ? 0.7f : 0, t().card());
 		if (stack.isEmpty()) {
 			if (emptyHint != null) Draw.icon(g, emptyHint, x + 4, y + 4, 10, t().textMuted());
 			return;
@@ -234,7 +235,7 @@ public class ItemPickerScreen extends Screen {
 			boolean sel = a == entry.action;
 			boolean hover = hits.hovered(bx, y, bx + bw, y + 18);
 			if (sel) Draw.selection(g, bx, y, bx + bw, y + 18, t().radius, t().card(), 1.1f);
-			else Draw.panel(g, bx, y, bx + bw, y + 18, t().radius, hover ? t().border() : t().card(), t().border());
+			else Draw.glassPlate(g, bx, y, bx + bw, y + 18, hover ? 0.7f : 0, t().card());
 			Draw.textCenter(g, Draw.ellipsize(AetherScreen.actionLabel(a), bw - 6), bx + bw / 2, y + 5, sel ? t().text() : t().textDim());
 			hits.add(bx, y, bx + bw, y + 18, (mx, my, b) -> entry.action = a);
 		}
@@ -262,7 +263,7 @@ public class ItemPickerScreen extends Screen {
 		if (ready) {
 			w.button(g, x2 - 78, ky, 78, 20, add, true, this::add);
 		} else {
-			Draw.panel(g, x2 - 78, ky, x2, ky + 20, t().radius, t().card(), t().border());
+			Draw.glassPlate(g, x2 - 78, ky, x2, ky + 20, 0, t().card());
 			Draw.textCenter(g, add, x2 - 39, ky + 6, t().textMuted());
 		}
 	}
@@ -270,7 +271,7 @@ public class ItemPickerScreen extends Screen {
 	private void smallChip(GuiGraphics g, int x, int y, int width, String text, boolean available, boolean on, Runnable flip) {
 		boolean hover = available && hits.hovered(x, y, x + width, y + 16);
 		if (on && available) Draw.selection(g, x, y, x + width, y + 16, t().radius, t().card(), 1f);
-		else Draw.panel(g, x, y, x + width, y + 16, t().radius, !available ? Draw.alpha(t().card(), 0.4f) : hover ? t().border() : t().card(), t().border());
+		else Draw.glassPlate(g, x, y, x + width, y + 16, hover && available ? 0.7f : 0, !available ? Draw.alpha(t().card(), 0.4f) : t().card());
 		int color = !available ? t().textMuted() : on ? t().text() : t().textDim();
 		Draw.icon(g, on ? "check" : "x", x + 5, y + 3, 10, color);
 		Draw.text(g, Draw.ellipsize(text, width - 22), x + 18, y + 4, color);
@@ -281,7 +282,7 @@ public class ItemPickerScreen extends Screen {
 	private void option(GuiGraphics g, int x, int y, int width, String icon, String text, boolean available, boolean on, Runnable flip) {
 		boolean hover = available && hits.hovered(x, y, x + width, y + 20);
 		if (on && available) Draw.selection(g, x, y, x + width, y + 20, t().radius, t().card(), 1f);
-		else Draw.panel(g, x, y, x + width, y + 20, t().radius, !available ? Draw.alpha(t().card(), 0.4f) : hover ? t().border() : t().card(), t().border());
+		else Draw.glassPlate(g, x, y, x + width, y + 20, hover && available ? 0.7f : 0, !available ? Draw.alpha(t().card(), 0.4f) : t().card());
 		int color = !available ? t().textMuted() : on ? t().text() : t().textDim();
 		Draw.icon(g, icon, x + 6, y + 5, 10, color);
 		Draw.text(g, Draw.ellipsize(text, width - 24), x + 20, y + 6, color);
