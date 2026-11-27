@@ -21,6 +21,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.PlayerSkin;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -186,18 +187,34 @@ public class TrainingBot extends Module {
 			mc.level.playLocalSound(bot.getX(), bot.getY(), bot.getZ(), charge > 0.9f ? SoundEvents.PLAYER_ATTACK_STRONG : SoundEvents.PLAYER_ATTACK_WEAK, SoundSource.PLAYERS, 1, 1, false);
 		}
 		if (knockback.get() && ticksSince >= 10) {
-			// vanilla: 0.4 away from the attacker, more when sprinting, and a little hop off the ground
+			// as the game does it: every hit pushes 0.4 away from where the attacker stands, then a sprinting full hit
+			// and the Knockback enchantment push again, 0.5 a level, the way the attacker faces
 			Vec3 away = new Vec3(bot.getX() - player.getX(), 0, bot.getZ() - player.getZ());
 			if (away.lengthSqr() < 1.0E-4) away = player.getLookAngle().multiply(1, 0, 1);
-			double strength = 0.4 + (player.isSprinting() && charge > 0.9f ? 0.5 : 0);
-			Vec3 push = away.normalize().scale(strength);
-			bot.motion = new Vec3(bot.motion.x / 2 + push.x, bot.onGround() ? Math.min(0.4, bot.motion.y / 2 + 0.4) : bot.motion.y, bot.motion.z / 2 + push.z);
+			push(bot, 0.4, away);
+			int extra = (player.isSprinting() && charge > 0.9f ? 1 : 0) + knockbackLevel(weapon);
+			if (extra > 0) {
+				float yaw = player.getYRot() * Mth.DEG_TO_RAD;
+				push(bot, extra * 0.5, new Vec3(-Mth.sin(yaw), 0, Mth.cos(yaw)));
+			}
 		}
 		if (bot.getHealth() <= 0) {
 			mc.level.playLocalSound(bot.getX(), bot.getY(), bot.getZ(), SoundEvents.PLAYER_DEATH, SoundSource.PLAYERS, 1, 1, false);
 			ModuleManager.KILL_EFFECT.play(bot.position());
 			finishCombo(bot, true);
 		}
+	}
+
+	/** LivingEntity.knockback: half the motion so far plus the push, and a hop of up to 0.4 from the ground. */
+	private static void push(Bot bot, double strength, Vec3 direction) {
+		Vec3 along = direction.normalize().scale(strength);
+		double up = bot.onGround() ? Math.min(0.4, bot.motion.y / 2 + strength) : bot.motion.y;
+		bot.motion = new Vec3(bot.motion.x / 2 + along.x, up, bot.motion.z / 2 + along.z);
+	}
+
+	private int knockbackLevel(ItemStack weapon) {
+		var enchantment = mc.level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(Enchantments.KNOCKBACK);
+		return enchantment.map(e -> EnchantmentHelper.getItemEnchantmentLevel(e, weapon)).orElse(0);
 	}
 
 	private void finishCombo(Bot bot, boolean killed) {

@@ -1,6 +1,7 @@
 package dev.aether.util;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import dev.aether.AetherClient;
 import com.mojang.blaze3d.platform.Window;
 import com.sun.jna.platform.win32.Kernel32;
 import com.sun.jna.platform.win32.Kernel32Util;
@@ -42,6 +43,7 @@ public final class GameWindow {
 	private static boolean minimizesItself;
 	private static WinDef.HWND checkedFront;
 	private static boolean frontIsCaptureTool;
+	private static boolean wasActive = true;
 
 	private GameWindow() {
 	}
@@ -59,8 +61,23 @@ public final class GameWindow {
 			mc.getWindow().setTitle(title());
 		}
 		Window window = mc.getWindow();
-		if (!minimizesItself || !window.isFullscreen() || mc.isWindowActive() || window.isMinimized()) return;
-		if (!captureToolInFront()) GLFW.glfwIconifyWindow(window.handle());
+		boolean active = mc.isWindowActive();
+		if (minimizesItself && window.isFullscreen() && wasActive && !active) {
+			// written down so a report of the game hiding or not hiding can be traced to who did it
+			AetherClient.LOG.info("Aether window: focus lost in fullscreen, minimized already {}, in front {}", window.isMinimized(), frontName());
+		}
+		wasActive = active;
+		if (!minimizesItself || !window.isFullscreen() || active || window.isMinimized()) {
+			return;
+		}
+		if (captureToolInFront()) return;
+		AetherClient.LOG.info("Aether window: minimizing, in front {}", frontName());
+		GLFW.glfwIconifyWindow(window.handle());
+	}
+
+	private static String frontName() {
+		WinDef.HWND front = User32.INSTANCE.GetForegroundWindow();
+		return front == null ? "nothing" : processName(front);
 	}
 
 	public static void keepUpForScreenshots(long window) {

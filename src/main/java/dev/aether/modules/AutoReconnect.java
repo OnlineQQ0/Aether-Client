@@ -37,14 +37,20 @@ public class AutoReconnect extends Module {
 	/** Called on every join: remember the server, and count it as a real visit once it lasts a while. */
 	public void onJoin() {
 		ServerData data = mc.getCurrentServer();
-		if (data != null && !mc.isLocalServer()) last = new ServerData(data.name, data.ip, ServerData.Type.OTHER);
+		if (data == null || mc.isLocalServer()) return;
+		last = new ServerData(data.name, data.ip, ServerData.Type.OTHER);
+		// the answer to the server's resource pack carries over, or reconnecting would stop on the question
+		last.setResourcePackStatus(data.getResourcePackStatus());
 	}
 
 	private void reconnect() {
 		if (last == null) return;
 		// back to the place in the server too: the shortcut that last got somewhere here waits for the hub's item
 		var shortcut = route.get() ? dev.aether.module.ModuleManager.SERVER_SHORTCUTS.routeFor(last.ip) : null;
-		if (shortcut != null && dev.aether.module.ModuleManager.SERVER_SHORTCUTS.isEnabled()) dev.aether.module.ModuleManager.SERVER_SHORTCUTS.prepare(shortcut);
+		if (shortcut != null && dev.aether.module.ModuleManager.SERVER_SHORTCUTS.isEnabled()) {
+			dev.aether.module.ModuleManager.SERVER_SHORTCUTS.prepare(shortcut);
+			shortcut.applyTo(last);
+		}
 		ConnectScreen.startConnecting(new JoinMultiplayerScreen(new TitleScreen()), mc, ServerAddress.parseString(last.ip), last, false, null);
 	}
 
