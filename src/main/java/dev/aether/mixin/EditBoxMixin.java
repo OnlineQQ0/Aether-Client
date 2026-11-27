@@ -21,7 +21,7 @@ public abstract class EditBoxMixin extends AbstractWidget {
 
 	@WrapOperation(method = "renderWidget", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;blitSprite(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
 	private void aether$frame(GuiGraphics g, RenderPipeline pipeline, Identifier sprite, int x, int y, int w, int h, Operation<Void> original) {
-		if (WidgetStyle.on()) WidgetStyle.textField(g, x, y, w, h, active, isFocused());
+		if (WidgetStyle.on()) WidgetStyle.textField(g, this, x, y, w, h, active, isFocused());
 		else original.call(g, pipeline, sprite, x, y, w, h);
 	}
 }
