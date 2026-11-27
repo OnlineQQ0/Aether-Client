@@ -1,5 +1,6 @@
 package dev.aether.launcher
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
@@ -269,8 +270,8 @@ private fun Sidebar(state: LauncherState) {
 
 	val installed = state.installed
 	Box(
-		Modifier.at(14, 112, SIDE - 28, 56).clip(RoundedCornerShape(8.dp)).background(Aether.Accent.copy(alpha = 38 / 255f))
-			.border(1.dp, Aether.Accent.copy(alpha = 130 / 255f), RoundedCornerShape(8.dp)),
+		// the one version there is, shown as chosen
+		Modifier.at(14, 112, SIDE - 28, 56).drawBehind { selectedPlate() },
 	) {
 		Text(state.ver.mc, Aether.bold(15.sp), Modifier.at(14, 10))
 		Row(Modifier.at(14, 33), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

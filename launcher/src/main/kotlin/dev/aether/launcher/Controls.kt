@@ -392,12 +392,10 @@ fun ListRow(
 ) {
 	val source = remember { MutableInteractionSource() }
 	val hovered by source.collectIsHoveredAsState()
-	val over = hovered && onClick != null
-	val shape = RoundedCornerShape(7.dp)
+	val lit by animateFloatAsState(if (hovered && onClick != null) 0.7f else 0f, tween(150, easing = EaseOut))
 	Row(
-		Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape)
-			.background(if (over) Color(0x1C, 0x20, 0x30, 210) else Aether.Bg.copy(alpha = 150 / 255f), shape)
-			.border(1.dp, Color.White.copy(alpha = if (over) 40 / 255f else 14 / 255f), shape)
+		Modifier.fillMaxWidth().heightIn(min = 52.dp)
+			.drawBehind { glassPlate(lit) }
 			.hoverable(source)
 			.then(if (onClick != null) Modifier.clickable(source, indication = null, onClick = onClick).pointerHoverIcon(PointerIcon.Hand) else Modifier)
 			.padding(start = if (icon != null) 10.dp else 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),

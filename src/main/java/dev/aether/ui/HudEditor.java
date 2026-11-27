@@ -188,7 +188,7 @@ public final class HudEditor {
 		if (inside(helpRect, mx, my) && !showHints) {
 			String tip = L.ui("hud.help", "How to move the HUD");
 			int tw = (int) (Draw.width(tip) * 0.85f) + 12;
-			Draw.panel(g, helpRect[0] - tw - 4, y + 3, helpRect[0] - 4, y + 17, 3, Draw.withAlpha(t().bg(), 0xE8), t().border());
+			Draw.menuPanel(g, helpRect[0] - tw - 4, y + 3, helpRect[0] - 4, y + 17);
 			Draw.scaled(g, tip, helpRect[0] - tw + 2, y + 7, 0.85f, t().textDim(), false);
 		}
 		if (showHints) {
@@ -202,7 +202,7 @@ public final class HudEditor {
 			int w = 0;
 			for (String l : lines) w = Math.max(w, (int) (Draw.width(l) * 0.85f));
 			int px2 = helpRect[0] + h, px1 = px2 - w - 20, py1 = y + h + 4, py2 = py1 + lines.length * 12 + 10;
-			Draw.panel(g, px1, py1, px2, py2, 4, Draw.withAlpha(t().bg(), 0xEC), t().accent(0x80));
+			Draw.menuPanel(g, px1, py1, px2, py2);
 			for (int i = 0; i < lines.length; i++) Draw.scaled(g, lines[i], px1 + 10, py1 + 7 + i * 12, 0.85f, t().textDim(), false);
 		}
 	}
@@ -237,7 +237,7 @@ public final class HudEditor {
 		int h = rows.size() * ROW + 4;
 		menuX = Math.min(menuX, width - MENU_W - 2);
 		menuY = Math.min(menuY, height - h - 2);
-		Draw.panel(g, menuX, menuY, menuX + MENU_W, menuY + h, 4, Draw.withAlpha(t().card(), 0xF0), t().accent(0x99));
+		Draw.menuPanel(g, menuX, menuY, menuX + MENU_W, menuY + h);
 		for (int i = 0; i < rows.size(); i++) {
 			int ry = menuY + 2 + i * ROW;
 			boolean hover = mx >= menuX && mx < menuX + MENU_W && my >= ry && my < ry + ROW;
