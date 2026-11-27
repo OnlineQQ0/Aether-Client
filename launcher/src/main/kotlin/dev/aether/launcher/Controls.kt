@@ -83,6 +83,8 @@ private val Pill = RoundedCornerShape(50)
 private val Rounded = RoundedCornerShape(12.dp)
 private val Squared = RoundedCornerShape(10.dp)
 private val Sky = Color(0xFF4CC9F0)
+/** Darker and denser than the old glass underlay, so the plates read as dark glass rather than grey. */
+private val PlateBase = Color(6, 6, 12, 225)
 
 /**
  * Primary is the one thing a view is for: a dark button with the aurora's colours flowing around its edge. Glass is
@@ -108,15 +110,18 @@ fun AetherButton(
 	val shape = when (kind) {
 		Kind.Primary -> Rounded
 		Kind.Glass -> Squared
-		Kind.Tab, Kind.Chip -> Pill
+		Kind.Tab, Kind.Chip -> Squared
 	}
 	val background = when (kind) {
 		Kind.Primary -> Modifier.drawBehind { auroraEdge(sky.value, hover) }
 		Kind.Glass -> Modifier.drawBehind { cornerMarks(hover) }
-		Kind.Tab -> Modifier.clip(Pill).background(Color.White.copy(alpha = hover * (1 - chosen) * 16 / 255f), Pill)
-		Kind.Chip -> Modifier.clip(Pill).background(Aether.Accent.copy(alpha = chosen * 38 / 255f), Pill)
-			.background(Color.White.copy(alpha = hover * (1 - chosen) * 16 / 255f), Pill)
-			.border(1.dp, Aether.Accent.copy(alpha = chosen * 130 / 255f), Pill)
+		// a tab's chosen plate is drawn by the tab bar, which slides it from tab to tab; here only the hover
+		Kind.Tab -> Modifier.drawBehind { if (hover * (1 - chosen) > 0f) cornerMarks(0f, fade = hover * (1 - chosen)) }
+		Kind.Chip -> Modifier.drawBehind {
+			val glass = hover * 0.8f * (1 - chosen)
+			if (glass > 0f) cornerMarks(0f, fade = glass)
+			if (chosen > 0f) selectedPlate(chosen)
+		}
 	}
 	val label = when (kind) {
 		Kind.Primary -> Aether.bold(15.sp)
@@ -179,8 +184,8 @@ private fun DrawScope.auroraEdge(seconds: Float, hover: Float) {
 			CornerRadius(radius + spread),
 		)
 	}
-	drawRoundRect(lerp(Color(0xFF151827), Color(0xFF231A40), hover), cornerRadius = CornerRadius(radius))
-	drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.08f), 0.5f to Color.Transparent, endY = size.height), cornerRadius = CornerRadius(radius))
+	drawRoundRect(lerp(Color(0xFF0F111B), Color(0xFF1A1433), hover), cornerRadius = CornerRadius(radius))
+	drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.05f), 0.5f to Color.Transparent, endY = size.height), cornerRadius = CornerRadius(radius))
 	val shader = RuntimeShaderBuilder(edgeEffect).apply {
 		uniform("center", size.width / 2, size.height / 2)
 		uniform("turn", -seconds / 6f)
@@ -203,21 +208,48 @@ private fun DrawScope.auroraEdge(seconds: Float, hover: Float) {
  * the accent follow the rounded outline from the top left and bottom right corners; on hover (or focus, or on) they run
  * along the edges until they meet.
  */
-private fun DrawScope.cornerMarks(hover: Float, mark: Float = 9.dp.toPx()) {
+/**
+ * Something chosen or on (a tab, a profile, a switch): a deep violet plate whose thin edge is violet at the top left and
+ * fades out toward the bottom right, with a soft violet glow around it. Quieter than a frame, so a row of them stays calm.
+ */
+internal fun DrawScope.selectedPlate(shown: Float = 1f) {
+	val w = size.width
+	val h = size.height
+	val r = minOf(10.dp.toPx(), h / 2.6f)
+	for (step in 1..3) {
+		val spread = 2.dp.toPx() * step
+		drawRoundRect(Aether.Accent.copy(alpha = 0.03f * shown), Offset(-spread, -spread), Size(w + spread * 2, h + spread * 2), CornerRadius(r + spread))
+	}
+	drawRoundRect(Color(0xFF110F1F).copy(alpha = shown), cornerRadius = CornerRadius(r))
+	drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.04f * shown), 0.5f to Color.Transparent, endY = h), cornerRadius = CornerRadius(r))
+	val line = 1.dp.toPx()
+	val edge = Brush.linearGradient(
+		0f to Aether.Accent.copy(alpha = 0.6f * shown),
+		0.45f to Sky.copy(alpha = 0.14f * shown),
+		0.7f to Sky.copy(alpha = 0f),
+		1f to Aether.Accent.copy(alpha = 0.25f * shown),
+		start = Offset.Zero,
+		end = Offset(w, h),
+	)
+	drawRoundRect(edge, Offset(line / 2, line / 2), Size(w - line, h - line), CornerRadius(r - line / 2), style = Stroke(line))
+}
+
+internal fun DrawScope.cornerMarks(hover: Float, mark: Float = 9.dp.toPx(), fade: Float = 1f) {
+	fun Color.faded() = copy(alpha = alpha * fade)
 	val w = size.width
 	val h = size.height
 	val r = minOf(10.dp.toPx(), h / 2.6f)
 	val radius = CornerRadius(r)
-	drawRoundRect(Aether.GlassBase, cornerRadius = radius)
-	drawRoundRect(Color.White.copy(alpha = 0.06f + 0.05f * hover), cornerRadius = radius)
-	drawRoundRect(Aether.Accent.copy(alpha = 0.10f * hover), cornerRadius = radius)
-	drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.10f), 0.5f to Color.Transparent, endY = h), cornerRadius = radius)
+	drawRoundRect(PlateBase.faded(), cornerRadius = radius)
+	drawRoundRect(Color.White.copy(alpha = 0.025f + 0.04f * hover).faded(), cornerRadius = radius)
+	drawRoundRect(Aether.Accent.copy(alpha = 0.08f * hover).faded(), cornerRadius = radius)
+	drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.05f).faded(), 0.5f to Color.Transparent, endY = h), cornerRadius = radius)
 	val line = 1.dp.toPx()
 	val inset = Offset(line / 2, line / 2)
 	val inner = Size(w - line, h - line)
 	val innerRadius = CornerRadius(r - line / 2)
-	drawRoundRect(Color.White.copy(alpha = 0.13f), inset, inner, innerRadius, style = Stroke(line))
-	val color = lerp(Aether.Accent, Sky, hover)
+	drawRoundRect(Color.White.copy(alpha = 0.07f).faded(), inset, inner, innerRadius, style = Stroke(line))
+	val color = lerp(Aether.Accent, Sky, hover).copy(alpha = 0.7f + 0.3f * hover).faded()
 	val across = mark + r + (w - mark - r) * hover
 	val down = mark + r + (h - mark - r) * hover
 	clipRect(0f, 0f, across, down) { drawRoundRect(color, inset, inner, innerRadius, style = Stroke(line)) }
@@ -256,7 +288,8 @@ fun Toggle(on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Un
 		modifier.size(34.dp, 20.dp)
 			.drawBehind {
 				// the corner marks of a glass button, a full frame when on; the knob slides over and lights up
-				cornerMarks(position, mark = 6.dp.toPx())
+				if (position < 1f) cornerMarks(0f, mark = 6.dp.toPx(), fade = 1 - position)
+				if (position > 0f) selectedPlate(position)
 				val knob = 12.dp.toPx()
 				val inset = 4.dp.toPx()
 				drawRoundRect(

@@ -77,7 +77,11 @@ public final class Widgets {
 		float a = anim("tg:" + id, on);
 		int w = 22, h = 12;
 		// the corner marks of a glass button, a full frame when on; the knob slides over and lights up
-		Draw.cornerButton(g, x, y, x + w, y + h, a, Draw.withAlpha(t().inset(), 0xD0));
+		float old = Draw.fade;
+		Draw.fade = old * (1 - a);
+		Draw.cornerButton(g, x, y, x + w, y + h, 0, Draw.withAlpha(t().inset(), 0xD0));
+		Draw.fade = old;
+		Draw.selectedPlate(g, x, y, x + w, y + h, a);
 		int knobX = Math.round(x + 2 + a * (w - 12));
 		Draw.hgradient(g, knobX, y + 2, knobX + 8, y + 10, 3, Draw.mix(t().textMuted(), t().accent(), a), Draw.mix(t().textMuted(), t().accent2(), a));
 		hits.add(x - 2, y - 2, x + w + 2, y + h + 2, (mx, my, b) -> onClick.run());
@@ -101,14 +105,14 @@ public final class Widgets {
 
 	/** Segmented control. */
 	public void segmented(GuiGraphics g, int x, int y, int w, int h, java.util.List<String> options, String selected, java.util.function.Consumer<String> set) {
-		Draw.panel(g, x, y, x + w, y + h, t().radius, t().inset(), t().border());
+		Draw.round(g, x, y, x + w, y + h, Math.max(2, Math.min(6, h / 3)), Draw.withAlpha(t().inset(), 0xC0));
 		int n = options.size();
 		for (int i = 0; i < n; i++) {
 			int sx = x + 2 + (w - 4) * i / n;
 			int ex = x + 2 + (w - 4) * (i + 1) / n;
 			String opt = options.get(i);
 			boolean sel = opt.equals(selected);
-			if (sel) Draw.selection(g, sx, y + 2, ex, y + h - 2, Math.max(0, t().radius - 1), t().inset(), 1.1f);
+			if (sel) Draw.selectedPlate(g, sx, y + 2, ex, y + h - 2, 1);
 			String label = Draw.ellipsize(L.mode(opt), ex - sx - 4, 0.88f);
 			Draw.textCenterScaled(g, label, (sx + ex) / 2f, y + (h - 7) / 2f, 0.88f, sel ? t().text() : t().textDim());
 			hits.add(sx, y, ex, y + h, (mx, my, b) -> set.accept(opt));
