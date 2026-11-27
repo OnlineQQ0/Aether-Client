@@ -11,6 +11,8 @@ import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -34,6 +36,9 @@ import java.nio.file.Path;
 public final class Arena {
 	public static final String FOLDER = "aether-arena";
 	private static volatile ArenaSession session;
+	private static volatile boolean editOnJoin;
+	/** The inventory for the layout is open; once it closes, the layout is taken as done. */
+	private static boolean layoutOpen, layoutDone;
 
 	private Arena() {
 	}
@@ -66,12 +71,65 @@ public final class Arena {
 			Screens.getButtons(screen).add(Button.builder(Component.translatable("aether.ui.arena"), b -> client.setScreen(new ArenaScreen(screen)))
 					.bounds(width / 2 - 50, height - 30, 100, 20).build());
 		});
+		ClientTickEvents.END_CLIENT_TICK.register(Arena::tickLayout);
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registries) -> dispatcher.register(ClientCommandManager.literal("arena").executes(ctx -> {
 			Minecraft mc = Minecraft.getInstance();
 			// the chat screen closes after the command runs, so the arena screen opens on the next tick
 			mc.schedule(() -> mc.setScreen(new ArenaScreen(null)));
 			return 1;
 		})));
+	}
+
+	private static void tickLayout(Minecraft mc) {
+		if (!editing()) {
+			layoutOpen = false;
+			layoutDone = false;
+			return;
+		}
+		if (layoutDone || mc.screen != null || mc.player == null) return;
+		if (!layoutOpen) {
+			mc.setScreen(new InventoryScreen(mc.player));
+			layoutOpen = true;
+			return;
+		}
+		layoutOpen = false;
+		layoutDone = true;
+		ArenaSession running = session;
+		running.server.execute(running::finishLayout);
+	}
+
+	static boolean takeEditOnJoin() {
+		boolean wanted = editOnJoin;
+		editOnJoin = false;
+		return wanted;
+	}
+
+	/** True while the player lays out their kit before a round. */
+	public static boolean editing() {
+		ArenaSession running = session;
+		return active() && running.phase() == ArenaSession.Phase.EDIT;
+	}
+
+	/** Opens the kit of the chosen style in the inventory to arrange; closing it saves the layout and starts the round. */
+	public static void editLayout(Minecraft mc, Screen back) {
+		ArenaSession running = session;
+		if (!active()) {
+			editOnJoin = true;
+			enter(mc, back);
+			return;
+		}
+		apply();
+		running.server.execute(running::editLayout);
+		mc.setScreen(null);
+	}
+
+	/** Keeps a layout read on the arena's server, on the client thread where the settings live. */
+	static void storeLayout(ArenaSettings.Style style, java.util.List<int[]> layout) {
+		Minecraft.getInstance().execute(() -> {
+			ArenaSettings settings = ArenaSettings.get();
+			settings.layouts.put(style.name(), layout);
+			settings.save();
+		});
 	}
 
 	private static boolean isArenaWorld(MinecraftServer server) {

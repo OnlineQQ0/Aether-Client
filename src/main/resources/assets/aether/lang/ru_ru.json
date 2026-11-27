@@ -1017,6 +1017,7 @@
 	"aether.arena.map.pillars": "Колонны",
 	"aether.arena.map.obsidian": "Обсидиан",
 	"aether.arena.map.terraces": "Ступени",
+	"aether.arena.preset.dummy": "Пустышка",
 	"aether.arena.preset.easy": "Лёгкий",
 	"aether.arena.preset.medium": "Средний",
 	"aether.arena.preset.hard": "Сложный",
@@ -1032,6 +1033,7 @@
 	"aether.arena.skill.dodge": "Уклонение",
 	"aether.arena.play": "Играть",
 	"aether.arena.apply": "Применить",
+	"aether.arena.layout": "Раскладка",
 	"aether.arena.won": "Победа",
 	"aether.arena.lost": "Поражение"
 }

@@ -16,6 +16,7 @@
 	"aether.arena.map.pillars": "Pillars",
 	"aether.arena.map.obsidian": "Obsidian",
 	"aether.arena.map.terraces": "Terraces",
+	"aether.arena.preset.dummy": "Dummy",
 	"aether.arena.preset.easy": "Easy",
 	"aether.arena.preset.medium": "Medium",
 	"aether.arena.preset.hard": "Hard",
@@ -31,6 +32,7 @@
 	"aether.arena.skill.dodge": "Dodging",
 	"aether.arena.play": "Play",
 	"aether.arena.apply": "Apply",
+	"aether.arena.layout": "Layout",
 	"aether.arena.won": "Victory",
 	"aether.arena.lost": "Defeat"
 }
