@@ -52,6 +52,7 @@ object Launcher {
 		Thread.setDefaultUncaughtExceptionHandler { _, e -> LauncherState.record(e) }
 		if (tool(args)) return
 		if (args.isEmpty() && !single()) return
+		makeClassArchive()
 		val state = LauncherState()
 		Thread.setDefaultUncaughtExceptionHandler { _, e ->
 			LauncherState.record(e)
@@ -104,6 +105,23 @@ object Launcher {
 			}
 			if (window.placement == WindowPlacement.Maximized) window.placement = WindowPlacement.Floating
 		}
+	}
+
+	/**
+	 * Java's archive of its own classes, which the game's Java maps instead of loading them one by one: about a second off
+	 * every game start. jlink leaves it out of the bundled Java, so it is made once, in the background, where it is missing.
+	 */
+	private fun makeClassArchive() {
+		val home = Path.of(System.getProperty("java.home"))
+		if (Files.exists(home.resolve("bin").resolve("server").resolve("classes.jsa"))) return
+		Thread({
+			try {
+				ProcessBuilder(home.resolve("bin").resolve("java.exe").toString(), "-Xshare:dump")
+					.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor()
+			} catch (e: IOException) {
+				// without it the game starts as before
+			}
+		}, "class-archive").apply { isDaemon = true }.start()
 	}
 
 	private interface Dwm : com.sun.jna.Library {
@@ -203,7 +221,8 @@ object Launcher {
 		val game = Game(ver.mc, ver.loader, Installer.home(), installer.game())
 		val ready = game.prepare { println(it) }
 		val bench = System.getProperty("aether.bench")
-		val jvm = Installer.DEFAULT_JVM + if (bench == null) "" else " -Daether.bench=$bench"
+		// -Daether.jvm adds Java arguments, for measuring what a flag changes
+		val jvm = Installer.DEFAULT_JVM + (if (bench == null) "" else " -Daether.bench=$bench") + System.getProperty("aether.jvm", "").let { if (it.isBlank()) "" else " $it" }
 		val options = Game.Options(
 			args.getOrElse(1) { "Player" }, Installer.defaultMemoryMb(), jvm, "1280", "720", false, true,
 			args.getOrNull(2)?.let { Path.of(it) }, System.getProperty("aether.world"), installer.profile,
