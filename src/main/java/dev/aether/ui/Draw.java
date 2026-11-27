@@ -317,7 +317,7 @@ public final class Draw {
 		dev.aether.config.Theme theme = dev.aether.config.ConfigManager.THEME;
 		if (hover > 0) glow(g, (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2 + 12, (y2 - y1) / 2 + 12, withAlpha(theme.accent(), Math.round(0x48 * hover)));
 		round(g, x1, y1, x2, y2, r, mix(0xFF151827, 0xFF231A40, hover));
-		vgradient(g, x1, y1, x2, y1 + (y2 - y1) / 2, Math.min(r, (y2 - y1) / 2), 0x14FFFFFF, 0x00FFFFFF, true, true);
+		sheen(g, x1, y1, x2, y2, r, 0x14);
 		float s = pixelScale;
 		int left = Math.round(x1 * s), top = Math.round(y1 * s), right = Math.round(x2 * s), bottom = Math.round(y2 * s);
 		int radius = Math.min(Math.round(r * s), Math.min((right - left) / 2, (bottom - top) / 2));
@@ -359,10 +359,10 @@ public final class Draw {
 	public static void cornerButton(GuiGraphics g, int x1, int y1, int x2, int y2, float hover, int under) {
 		dev.aether.config.Theme theme = dev.aether.config.ConfigManager.THEME;
 		int r = Math.max(2, Math.min(6, (y2 - y1) / 3));
-		round(g, x1, y1, x2, y2, r, under);
-		round(g, x1, y1, x2, y2, r, withAlpha(0xFFFFFF, Math.round(0x10 + 0x0C * hover)));
-		if (hover > 0) round(g, x1, y1, x2, y2, r, withAlpha(theme.accent(), Math.round(0x1C * hover)));
-		vgradient(g, x1, y1, x2, y1 + (y2 - y1) / 2, r, 0x1AFFFFFF, 0x00FFFFFF, true, true);
+		// one fill: rounded corners are pieced together, and at a fractional scale stacked translucent layers show the seams
+		int wash = over(under, withAlpha(0xFFFFFF, Math.round(0x10 + 0x0C * hover)));
+		round(g, x1, y1, x2, y2, r, over(wash, withAlpha(theme.accent(), Math.round(0x1C * hover))));
+		sheen(g, x1, y1, x2, y2, r, 0x1A);
 		outline(g, x1, y1, x2, y2, r, 0x22FFFFFF);
 		int color = fa(mix(theme.accent(), theme.accent2(), hover));
 		// each mark is its corner's arc and two straight arms; the other two arcs show up as the arms meet them
@@ -380,6 +380,36 @@ public final class Draw {
 			ringCorner(g, x1, y1, x2, y2, r, 1, far);
 			ringCorner(g, x1, y1, x2, y2, r, 2, far);
 		}
+	}
+
+	/**
+	 * Light across the top half, fading out, one row of real pixels at a time: each row is inset to follow the rounded
+	 * corners, so the sheen fits the shape with no corner pieces to overlap.
+	 */
+	private static void sheen(GuiGraphics g, int x1, int y1, int x2, int y2, int r, int alpha) {
+		float s = pixelScale;
+		int left = Math.round(x1 * s), right = Math.round(x2 * s), top = Math.round(y1 * s) + 1, rows = Math.round((y2 - y1) * s / 2);
+		float radius = r * s;
+		g.fill(x1 - 1, y1 - 1, x2 + 1, y1 + (y2 - y1) / 2 + 1, 0);
+		g.pose().pushMatrix();
+		g.pose().scale(1 / s, 1 / s);
+		for (int row = 0; row < rows; row++) {
+			float fromCorner = radius - (row + 1.5f);
+			int inset = fromCorner > 0 ? Math.round(radius - (float) Math.sqrt(radius * radius - fromCorner * fromCorner)) : 0;
+			int a = Math.round(alpha * (1 - row / (float) rows));
+			if (a > 0) g.fill(left + inset, top + row, right - inset, top + row + 1, fa(a << 24 | 0xFFFFFF));
+		}
+		g.pose().popMatrix();
+	}
+
+	/** src drawn over dst, both ARGB with straight alpha. */
+	public static int over(int dst, int src) {
+		float sa = (src >>> 24) / 255f, da = (dst >>> 24) / 255f, a = sa + da * (1 - sa);
+		if (a <= 0) return 0;
+		int r = Math.round(((src >> 16 & 255) * sa + (dst >> 16 & 255) * da * (1 - sa)) / a);
+		int gr = Math.round(((src >> 8 & 255) * sa + (dst >> 8 & 255) * da * (1 - sa)) / a);
+		int b = Math.round(((src & 255) * sa + (dst & 255) * da * (1 - sa)) / a);
+		return Math.round(a * 255) << 24 | r << 16 | gr << 8 | b;
 	}
 
 	/** One corner of a 1px rounded outline: 0 top left, 1 top right, 2 bottom left, 3 bottom right. */
