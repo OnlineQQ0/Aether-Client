@@ -45,10 +45,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.asComposeShader
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import org.jetbrains.skia.RuntimeEffect
 import org.jetbrains.skia.RuntimeShaderBuilder
 import androidx.compose.ui.geometry.Offset
@@ -79,7 +81,7 @@ enum class Kind { Primary, Glass, Tab, Chip }
 
 private val Pill = RoundedCornerShape(50)
 private val Rounded = RoundedCornerShape(12.dp)
-private val Squared = RoundedCornerShape(3.dp)
+private val Squared = RoundedCornerShape(10.dp)
 private val Sky = Color(0xFF4CC9F0)
 
 /**
@@ -178,6 +180,7 @@ private fun DrawScope.auroraEdge(seconds: Float, hover: Float) {
 		)
 	}
 	drawRoundRect(lerp(Color(0xFF151827), Color(0xFF231A40), hover), cornerRadius = CornerRadius(radius))
+	drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.08f), 0.5f to Color.Transparent, endY = size.height), cornerRadius = CornerRadius(radius))
 	val shader = RuntimeShaderBuilder(edgeEffect).apply {
 		uniform("center", size.width / 2, size.height / 2)
 		uniform("turn", -seconds / 6f)
@@ -195,22 +198,30 @@ private fun DrawScope.auroraEdge(seconds: Float, hover: Float) {
 	)
 }
 
-/** Two corner marks, top left and bottom right; on hover they run along the edges until they meet. */
-private fun DrawScope.cornerMarks(hover: Float) {
-	val radius = CornerRadius(3.dp.toPx())
-	drawRoundRect(Aether.GlassBase, cornerRadius = radius)
-	drawRoundRect(Aether.Accent.copy(alpha = 0.10f * hover), cornerRadius = radius)
-	val line = 1.dp.toPx()
-	val mark = 9.dp.toPx()
-	val across = mark + (size.width - mark) * hover
-	val down = mark + (size.height - mark) * hover
-	val color = lerp(Aether.Accent, Sky, hover)
+/**
+ * Glass: a dark underlay, a light wash, a sheen across the top half and a hairline outline, rounded. Two corner marks in
+ * the accent follow the rounded outline from the top left and bottom right corners; on hover (or focus, or on) they run
+ * along the edges until they meet.
+ */
+private fun DrawScope.cornerMarks(hover: Float, mark: Float = 9.dp.toPx()) {
 	val w = size.width
 	val h = size.height
-	drawRect(color, Offset.Zero, Size(across, line))
-	drawRect(color, Offset.Zero, Size(line, down))
-	drawRect(color, Offset(w - across, h - line), Size(across, line))
-	drawRect(color, Offset(w - line, h - down), Size(line, down))
+	val r = minOf(10.dp.toPx(), h / 2.6f)
+	val radius = CornerRadius(r)
+	drawRoundRect(Aether.GlassBase, cornerRadius = radius)
+	drawRoundRect(Color.White.copy(alpha = 0.06f + 0.05f * hover), cornerRadius = radius)
+	drawRoundRect(Aether.Accent.copy(alpha = 0.10f * hover), cornerRadius = radius)
+	drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.10f), 0.5f to Color.Transparent, endY = h), cornerRadius = radius)
+	val line = 1.dp.toPx()
+	val inset = Offset(line / 2, line / 2)
+	val inner = Size(w - line, h - line)
+	val innerRadius = CornerRadius(r - line / 2)
+	drawRoundRect(Color.White.copy(alpha = 0.13f), inset, inner, innerRadius, style = Stroke(line))
+	val color = lerp(Aether.Accent, Sky, hover)
+	val across = mark + r + (w - mark - r) * hover
+	val down = mark + r + (h - mark - r) * hover
+	clipRect(0f, 0f, across, down) { drawRoundRect(color, inset, inner, innerRadius, style = Stroke(line)) }
+	clipRect(w - across, h - down, w, h) { drawRoundRect(color, inset, inner, innerRadius, style = Stroke(line)) }
 }
 
 /** The window's minimise and close buttons, drawn rather than typed: the fonts have no glyphs for them. */
@@ -240,14 +251,24 @@ fun WindowButton(close: Boolean, onClick: () -> Unit) {
 /** A 34 x 20 switch: the accent track with the knob at the right when on. */
 @Composable
 fun Toggle(on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
-	val position by animateFloatAsState(if (on) 1f else 0f, tween(150, easing = EaseOut))
+	val position by animateFloatAsState(if (on) 1f else 0f, tween(200, easing = EaseOut))
 	Box(
-		modifier.size(34.dp, 20.dp).clip(Pill).background(lerp(Aether.TrackOff, Aether.Accent, position))
+		modifier.size(34.dp, 20.dp)
+			.drawBehind {
+				// the corner marks of a glass button, a full frame when on; the knob slides over and lights up
+				cornerMarks(position, mark = 6.dp.toPx())
+				val knob = 12.dp.toPx()
+				val inset = 4.dp.toPx()
+				drawRoundRect(
+					Brush.horizontalGradient(listOf(lerp(Aether.Dim, Aether.Accent, position), lerp(Aether.Dim, Sky, position))),
+					Offset(inset + (size.width - knob - inset * 2) * position, inset),
+					Size(knob, knob),
+					CornerRadius(4.dp.toPx()),
+				)
+			}
 			.clickable(remember { MutableInteractionSource() }, indication = null) { onChange(!on) }
 			.pointerHoverIcon(PointerIcon.Hand),
-	) {
-		Box(Modifier.offset(x = 3.dp + 14.dp * position, y = 3.dp).size(14.dp).background(Color.White, CircleShape))
-	}
+	)
 }
 
 /** A pill text field on a sunken ground; the outline brightens while typing. */

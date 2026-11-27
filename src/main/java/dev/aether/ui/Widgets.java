@@ -76,10 +76,10 @@ public final class Widgets {
 	public void toggle(GuiGraphics g, int x, int y, String id, boolean on, Runnable onClick) {
 		float a = anim("tg:" + id, on);
 		int w = 22, h = 12;
-		int track = Draw.mix(Draw.mix(t().border(), t().text(), 0.05f), t().accent(), a);
-		Draw.round(g, x, y, x + w, y + h, 6, track);
-		int knobX = (int) (x + 2 + a * (w - 12));
-		Draw.round(g, knobX, y + 2, knobX + 8, y + 10, 4, Draw.mix(t().textDim(), 0xFFFFFFFF, a));
+		// the corner marks of a glass button, a full frame when on; the knob slides over and lights up
+		Draw.cornerButton(g, x, y, x + w, y + h, a, Draw.withAlpha(t().inset(), 0xD0));
+		int knobX = Math.round(x + 2 + a * (w - 12));
+		Draw.hgradient(g, knobX, y + 2, knobX + 8, y + 10, 3, Draw.mix(t().textMuted(), t().accent(), a), Draw.mix(t().textMuted(), t().accent2(), a));
 		hits.add(x - 2, y - 2, x + w + 2, y + h + 2, (mx, my, b) -> onClick.run());
 	}
 
