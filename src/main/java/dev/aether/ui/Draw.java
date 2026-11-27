@@ -317,6 +317,7 @@ public final class Draw {
 		dev.aether.config.Theme theme = dev.aether.config.ConfigManager.THEME;
 		if (hover > 0) glow(g, (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2 + 12, (y2 - y1) / 2 + 12, withAlpha(theme.accent(), Math.round(0x48 * hover)));
 		round(g, x1, y1, x2, y2, r, mix(0xFF151827, 0xFF231A40, hover));
+		vgradient(g, x1, y1, x2, y1 + (y2 - y1) / 2, Math.min(r, (y2 - y1) / 2), 0x14FFFFFF, 0x00FFFFFF, true, true);
 		float s = pixelScale;
 		int left = Math.round(x1 * s), top = Math.round(y1 * s), right = Math.round(x2 * s), bottom = Math.round(y2 * s);
 		int radius = Math.min(Math.round(r * s), Math.min((right - left) / 2, (bottom - top) / 2));
@@ -351,20 +352,43 @@ public final class Draw {
 	}
 
 	/**
-	 * Every other action: a dark underlay with two corner marks, top left and bottom right, that run along the edges
-	 * into a full frame on hover.
+	 * Every other action, and fields and switches: glass (a dark underlay, a light wash, a sheen across the top half and
+	 * a hairline outline), rounded. Two corner marks in the accent follow the rounded outline from the top left and
+	 * bottom right corners; at hover 1 (or focus, or on) they have run along the edges until they meet.
 	 */
 	public static void cornerButton(GuiGraphics g, int x1, int y1, int x2, int y2, float hover, int under) {
 		dev.aether.config.Theme theme = dev.aether.config.ConfigManager.THEME;
-		round(g, x1, y1, x2, y2, 2, under);
-		if (hover > 0) round(g, x1, y1, x2, y2, 2, withAlpha(theme.accent(), Math.round(0x1C * hover)));
+		int r = Math.max(2, Math.min(6, (y2 - y1) / 3));
+		round(g, x1, y1, x2, y2, r, under);
+		round(g, x1, y1, x2, y2, r, withAlpha(0xFFFFFF, Math.round(0x10 + 0x0C * hover)));
+		if (hover > 0) round(g, x1, y1, x2, y2, r, withAlpha(theme.accent(), Math.round(0x1C * hover)));
+		vgradient(g, x1, y1, x2, y1 + (y2 - y1) / 2, r, 0x1AFFFFFF, 0x00FFFFFF, true, true);
+		outline(g, x1, y1, x2, y2, r, 0x22FFFFFF);
 		int color = fa(mix(theme.accent(), theme.accent2(), hover));
+		// each mark is its corner's arc and two straight arms; the other two arcs show up as the arms meet them
 		float line = 1 / pixelScale, mark = Math.min(5, Math.min(x2 - x1, y2 - y1) / 2f);
-		float across = mark + (x2 - x1 - mark) * hover, down = mark + (y2 - y1 - mark) * hover;
-		pxFill(g, x1, y1, x1 + across, y1 + line, color);
-		pxFill(g, x1, y1, x1 + line, y1 + down, color);
-		pxFill(g, x2 - across, y2 - line, x2, y2, color);
-		pxFill(g, x2 - line, y2 - down, x2, y2, color);
+		float armX = mark + (x2 - x1 - 2 * r - mark) * hover, armY = Math.min(mark, y2 - y1 - 2 * r) + (y2 - y1 - 2 * r - Math.min(mark, y2 - y1 - 2 * r)) * hover;
+		ringCorner(g, x1, y1, x2, y2, r, 0, color);
+		ringCorner(g, x1, y1, x2, y2, r, 3, color);
+		pxFill(g, x1 + r, y1, x1 + r + armX, y1 + line, color);
+		pxFill(g, x1, y1 + r, x1 + line, y1 + r + armY, color);
+		pxFill(g, x2 - r - armX, y2 - line, x2 - r, y2, color);
+		pxFill(g, x2 - line, y2 - r - armY, x2, y2 - r, color);
+		float meet = hover * hover * hover;
+		if (meet > 0.02f) {
+			int far = withAlpha(color, Math.round((color >>> 24) * meet));
+			ringCorner(g, x1, y1, x2, y2, r, 1, far);
+			ringCorner(g, x1, y1, x2, y2, r, 2, far);
+		}
+	}
+
+	/** One corner of a 1px rounded outline: 0 top left, 1 top right, 2 bottom left, 3 bottom right. */
+	private static void ringCorner(GuiGraphics g, int x1, int y1, int x2, int y2, int r, int corner, int color) {
+		if (r <= 0 || (color >>> 24) == 0) return;
+		int half = px(r), d = half * 2;
+		Identifier tex = Tex.ring(d, 1f);
+		int x = (corner & 1) == 0 ? x1 : x2 - r, y = corner < 2 ? y1 : y2 - r;
+		g.blit(RenderPipelines.GUI_TEXTURED, tex, x, y, (corner & 1) * half, corner < 2 ? 0 : half, r, r, half, half, d, d, color);
 	}
 
 	public static void panel(GuiGraphics g, int x1, int y1, int x2, int y2, int r, int fill, int border) {
