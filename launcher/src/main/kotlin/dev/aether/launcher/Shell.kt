@@ -242,7 +242,8 @@ private fun Tabs(state: LauncherState) {
 	Box(Modifier.at(SIDE + 14, 18, null, 30)) {
 		if (x.value >= 0) {
 			with(density) {
-				Box(Modifier.offset(x.value.toDp()).size(width.value.toDp(), 30.dp).background(Color.White.copy(alpha = 30 / 255f), RoundedCornerShape(50)))
+				// the chosen tab's glass plate, its frame closed, sliding from tab to tab
+				Canvas(Modifier.offset(x.value.toDp()).size(width.value.toDp(), 30.dp)) { selectedPlate() }
 			}
 		}
 		Row {

@@ -427,14 +427,14 @@ public class AetherScreen extends Screen {
 		for (String f : FILTERS) {
 			int cw = (int) (Draw.width(filterLabel(f)) * 0.8f) + 14;
 			if (f.equals(state.filter)) chipHighlight = new float[]{w.follow("chip:x", ax, 10), w.follow("chip:w", cw, 10)};
-			else if (hits.hovered(ax, cy, ax + cw, cy + chipH)) Draw.round(g, ax, cy, ax + cw, cy + chipH, chipH / 2, t().hover(0.6f));
+			else if (hits.hovered(ax, cy, ax + cw, cy + chipH)) Draw.cornerButton(g, ax, cy, ax + cw, cy + chipH, 0, Draw.withAlpha(t().inset(), 0x90));
 			ax += cw + 2;
 		}
 		if (chipHighlight != null) {
 			int hw = Math.round(chipHighlight[1]);
 			g.pose().pushMatrix();
 			g.pose().translate(chipHighlight[0], 0);
-			Draw.round(g, 0, cy, hw, cy + chipH, chipH / 2, t().hover(1.4f));
+			Draw.selectedPlate(g, 0, cy, hw, cy + chipH, 1);
 			g.pose().popMatrix();
 		}
 		for (String f : FILTERS) {

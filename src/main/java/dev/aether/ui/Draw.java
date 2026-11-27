@@ -316,39 +316,78 @@ public final class Draw {
 	public static void auroraButton(GuiGraphics g, int x1, int y1, int x2, int y2, int r, float hover) {
 		dev.aether.config.Theme theme = dev.aether.config.ConfigManager.THEME;
 		if (hover > 0) glow(g, (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2 + 12, (y2 - y1) / 2 + 12, withAlpha(theme.accent(), Math.round(0x48 * hover)));
-		round(g, x1, y1, x2, y2, r, mix(0xFF151827, 0xFF231A40, hover));
-		sheen(g, x1, y1, x2, y2, r, 0x14);
+		round(g, x1, y1, x2, y2, r, mix(0xFF0F111B, 0xFF1A1433, hover));
+		sheen(g, x1, y1, x2, y2, r, 0x0A);
+		float s = pixelScale;
+		double cx = (x1 + x2) * s / 2.0, cy = (y1 + y2) * s / 2.0;
+		double turn = net.minecraft.util.Util.getMillis() / 6000.0;
+		gradientEdge(g, x1, y1, x2, y2, r, (x, y) -> auroraAt(Math.atan2(y - cy, x - cx) / (2 * Math.PI) - turn));
+	}
+
+	/** The colour of an edge at a point, in real screen pixels. */
+	private interface EdgeColor {
+		int at(double x, double y);
+	}
+
+	/**
+	 * A 1 to 2 real pixel edge whose colour changes along it: short straight pieces with a gradient each, and each
+	 * corner in the colour of its middle.
+	 */
+	private static void gradientEdge(GuiGraphics g, int x1, int y1, int x2, int y2, int r, EdgeColor edge) {
 		float s = pixelScale;
 		int left = Math.round(x1 * s), top = Math.round(y1 * s), right = Math.round(x2 * s), bottom = Math.round(y2 * s);
 		int radius = Math.min(Math.round(r * s), Math.min((right - left) / 2, (bottom - top) / 2));
 		int line = Math.max(1, Math.round(s * 0.75f));
-		double cx = (left + right) / 2.0, cy = (top + bottom) / 2.0;
-		double turn = net.minecraft.util.Util.getMillis() / 6000.0;
-		java.util.function.DoubleBinaryOperator angle = (x, y) -> Math.atan2(y - cy, x - cx) / (2 * Math.PI);
 		g.fill(x1 - 1, y1 - 1, x2 + 1, y2 + 1, 0);
 		g.pose().pushMatrix();
 		g.pose().scale(1 / s, 1 / s);
 		int pieces = Math.max(2, (right - left - 2 * radius) / Math.max(1, Math.round(8 * s)));
 		for (int i = 0; i < pieces; i++) {
 			int a = left + radius + (right - left - 2 * radius) * i / pieces, b = left + radius + (right - left - 2 * radius) * (i + 1) / pieces;
-			hquad(g, a, top, b, top + line, fa(auroraAt(angle.applyAsDouble(a, top) - turn)), fa(auroraAt(angle.applyAsDouble(b, top) - turn)));
-			hquad(g, a, bottom - line, b, bottom, fa(auroraAt(angle.applyAsDouble(a, bottom) - turn)), fa(auroraAt(angle.applyAsDouble(b, bottom) - turn)));
+			hquad(g, a, top, b, top + line, fa(edge.at(a, top)), fa(edge.at(b, top)));
+			hquad(g, a, bottom - line, b, bottom, fa(edge.at(a, bottom)), fa(edge.at(b, bottom)));
 		}
 		int rows = Math.max(1, (bottom - top - 2 * radius) / Math.max(1, Math.round(8 * s)));
 		for (int i = 0; i < rows; i++) {
 			int a = top + radius + (bottom - top - 2 * radius) * i / rows, b = top + radius + (bottom - top - 2 * radius) * (i + 1) / rows;
-			g.fillGradient(left, a, left + line, b, fa(auroraAt(angle.applyAsDouble(left, a) - turn)), fa(auroraAt(angle.applyAsDouble(left, b) - turn)));
-			g.fillGradient(right - line, a, right, b, fa(auroraAt(angle.applyAsDouble(right, a) - turn)), fa(auroraAt(angle.applyAsDouble(right, b) - turn)));
+			g.fillGradient(left, a, left + line, b, fa(edge.at(left, a)), fa(edge.at(left, b)));
+			g.fillGradient(right - line, a, right, b, fa(edge.at(right, a)), fa(edge.at(right, b)));
 		}
 		if (radius > 0) {
 			Identifier ring = Tex.ring(radius * 2, line);
 			int d = radius * 2;
-			g.blit(RenderPipelines.GUI_TEXTURED, ring, left, top, 0, 0, radius, radius, radius, radius, d, d, fa(auroraAt(angle.applyAsDouble(left, top) - turn)));
-			g.blit(RenderPipelines.GUI_TEXTURED, ring, right - radius, top, radius, 0, radius, radius, radius, radius, d, d, fa(auroraAt(angle.applyAsDouble(right, top) - turn)));
-			g.blit(RenderPipelines.GUI_TEXTURED, ring, left, bottom - radius, 0, radius, radius, radius, radius, radius, d, d, fa(auroraAt(angle.applyAsDouble(left, bottom) - turn)));
-			g.blit(RenderPipelines.GUI_TEXTURED, ring, right - radius, bottom - radius, radius, radius, radius, radius, radius, radius, d, d, fa(auroraAt(angle.applyAsDouble(right, bottom) - turn)));
+			g.blit(RenderPipelines.GUI_TEXTURED, ring, left, top, 0, 0, radius, radius, radius, radius, d, d, fa(edge.at(left, top)));
+			g.blit(RenderPipelines.GUI_TEXTURED, ring, right - radius, top, radius, 0, radius, radius, radius, radius, d, d, fa(edge.at(right, top)));
+			g.blit(RenderPipelines.GUI_TEXTURED, ring, left, bottom - radius, 0, radius, radius, radius, radius, radius, d, d, fa(edge.at(left, bottom)));
+			g.blit(RenderPipelines.GUI_TEXTURED, ring, right - radius, bottom - radius, radius, radius, radius, radius, radius, radius, d, d, fa(edge.at(right, bottom)));
 		}
 		g.pose().popMatrix();
+	}
+
+	/**
+	 * Something chosen or on (a tab, a filter, a switch): a deep violet plate whose thin edge is violet at the top left
+	 * and fades out toward the bottom right, with a soft violet glow around it. Quieter than a frame, so a row of them
+	 * stays calm.
+	 */
+	public static void selectedPlate(GuiGraphics g, int x1, int y1, int x2, int y2, float shown) {
+		if (shown <= 0) return;
+		dev.aether.config.Theme theme = dev.aether.config.ConfigManager.THEME;
+		float old = fade;
+		fade = old * shown;
+		int r = Math.max(2, Math.min(6, (y2 - y1) / 3));
+		glow(g, (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2 + 8, (y2 - y1) / 2 + 8, withAlpha(theme.accent(), 0x1A));
+		round(g, x1, y1, x2, y2, r, 0xFF110F1F);
+		sheen(g, x1, y1, x2, y2, r, 0x09);
+		int strong = withAlpha(theme.accent(), 0x99), faint = withAlpha(theme.accent2(), 0x24), none = withAlpha(theme.accent2(), 0), back = withAlpha(theme.accent(), 0x40);
+		float s = pixelScale;
+		double ox = x1 * s, oy = y1 * s, span = (x2 - x1) * s + (y2 - y1) * s;
+		gradientEdge(g, x1, y1, x2, y2, r, (x, y) -> {
+			double t = ((x - ox) + (y - oy)) / span;
+			if (t < 0.45) return mix(strong, faint, (float) (t / 0.45));
+			if (t < 0.7) return mix(faint, none, (float) ((t - 0.45) / 0.25));
+			return mix(none, back, (float) ((t - 0.7) / 0.3));
+		});
+		fade = old;
 	}
 
 	/**
@@ -360,11 +399,11 @@ public final class Draw {
 		dev.aether.config.Theme theme = dev.aether.config.ConfigManager.THEME;
 		int r = Math.max(2, Math.min(6, (y2 - y1) / 3));
 		// one fill: rounded corners are pieced together, and at a fractional scale stacked translucent layers show the seams
-		int wash = over(under, withAlpha(0xFFFFFF, Math.round(0x10 + 0x0C * hover)));
-		round(g, x1, y1, x2, y2, r, over(wash, withAlpha(theme.accent(), Math.round(0x1C * hover))));
-		sheen(g, x1, y1, x2, y2, r, 0x1A);
-		outline(g, x1, y1, x2, y2, r, 0x22FFFFFF);
-		int color = fa(mix(theme.accent(), theme.accent2(), hover));
+		int wash = over(over(under, 0x66050509), withAlpha(0xFFFFFF, Math.round(0x06 + 0x0A * hover)));
+		round(g, x1, y1, x2, y2, r, over(wash, withAlpha(theme.accent(), Math.round(0x16 * hover))));
+		sheen(g, x1, y1, x2, y2, r, 0x0D);
+		outline(g, x1, y1, x2, y2, r, 0x12FFFFFF);
+		int color = fa(withAlpha(mix(theme.accent(), theme.accent2(), hover), Math.round(0xB4 + 0x4B * hover)));
 		// each mark is its corner's arc and two straight arms; the other two arcs show up as the arms meet them
 		float line = 1 / pixelScale, mark = Math.min(5, Math.min(x2 - x1, y2 - y1) / 2f);
 		float armX = mark + (x2 - x1 - 2 * r - mark) * hover, armY = Math.min(mark, y2 - y1 - 2 * r) + (y2 - y1 - 2 * r - Math.min(mark, y2 - y1 - 2 * r)) * hover;

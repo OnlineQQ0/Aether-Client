@@ -254,7 +254,7 @@ fun CatalogPage(state: LauncherState) {
 	val installedNow = remember { mutableStateListOf<String>() }
 	Box(Modifier.fillMaxSize()) {
 		listOf("mod" to "Моды", "resourcepack" to "Ресурспаки", "shader" to "Шейдеры").forEachIndexed { i, (kind, name) ->
-			AetherButton(name, Kind.Tab, Modifier.at(listOf(28, 102, 214)[i], 7, listOf(70, 108, 92)[i], 30), selected = catalog.kind == kind) {
+			AetherButton(name, Kind.Chip, Modifier.at(listOf(28, 102, 214)[i], 7, listOf(70, 108, 92)[i], 30), selected = catalog.kind == kind) {
 				catalog.kind = kind
 				catalog.open()
 			}
