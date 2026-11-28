@@ -166,7 +166,7 @@ The launcher is all Kotlin, with the interface in Compose Multiplatform (drawn w
 | `LauncherState.kt` | everything except drawing: settings, running games, the watchdog, profiles, Discord status, crash reports |
 | `ConsoleState.kt` | game output and launcher messages; the Modrinth catalog state |
 | `LoadPage.kt` | the Load page: measuring running games and their eco mode |
-| `Shell.kt` | the window: background, sidebar, tabs, page transitions, splash |
+| `Shell.kt` | the window: background, the sidebar with its sections, page transitions, splash |
 | `Night.kt` | the living night sky of the window and splash: sky and mountain layers, drifting aurora, twinkling stars |
 | `Controls.kt`, `Theme.kt` | buttons, toggle, field, list row, menu; colors, fonts, easing curves |
 | `*Page.kt`, `Pages.kt` | the pages; project descriptions from Markdown are drawn node by node with commonmark |
@@ -174,6 +174,8 @@ The launcher is all Kotlin, with the interface in Compose Multiplatform (drawn w
 | `Installer.kt` | installing and updating mods, with a backup in `aether-backup/<date>` |
 | `Modrinth.kt`, `Images.kt` | the catalog, mod versions, cached images from the web |
 | `ProfileFile.kt`, `Profile.kt`, `Prism.kt`, `DiscordIpc.kt` | profile files, JFR analysis, reading Prism Launcher lists |
+
+The sections (`Tab`) are listed down the sidebar under the version card, in groups split by a thin line: play; mods, catalog, resource packs, shaders; worlds and screenshots; console, load, settings (`Shell.SECTIONS`). Rows are 32 units apart, and a single highlight for the whole list slides to the chosen section. There are no tabs across the top: ten of them in a row ran into the window buttons.
 
 `LauncherState` keeps its state in Compose snapshots (`mutableStateOf`). Background work runs on coroutines: a user action (`run`) runs in `runInterruptible(Dispatchers.IO)`, one at a time, and the Cancel button next to the status line stops it, interrupting the thread along with any download or wait. Loading things to show (`load`) doesn't block the buttons. `revision` goes up whenever something on disk or in the running games may have changed, and pages reread their lists. The mod list is read in the background (`produceState`); reading dozens of jars used to hold up the page change.
 
@@ -193,7 +195,7 @@ The window is opaque: a transparent Windows window copies every frame through th
 
 The sky updates on a timer 30 times a second, and only while the window has focus (`skyClock`): waiting for every frame with `withFrameNanos` made the window redraw constantly. The sky and mountain layers are pre-flattened into two window-sized images (`Night.flattened`), and a Skia shader draws the aurora between them in a single pass. The top of the page has a darkening gradient so tab and toggle labels don't blend into the aurora. Measured: about 20% of one core with focus, 1% without, 2% minimized.
 
-Animations are time-based. When the window opens there's a splash of about 1.7 s: the mountain layers rise at different speeds, stars twinkle, the mark is drawn as an outline and filled in, the letters of AETHER come in one by one with a line filling underneath; then the splash fades and the sidebar, tabs and page settle into place one after the other. The clock starts after the window's first frames are actually shown, otherwise the beginning got lost while the window appeared. Page changes use `AnimatedContent`: the new page fades in and slides 14 units over 300 ms while the old one fades out in the first 100 ms; the tab highlight slides over 280 ms. Catalog descriptions wrap onto more lines and the row grows to fit.
+Animations are time-based. When the window opens there's a splash of about 1.7 s: the mountain layers rise at different speeds, stars twinkle, the mark is drawn as an outline and filled in, the letters of AETHER come in one by one with a line filling underneath; then the splash fades and the sidebar and page settle into place one after the other. The clock starts after the window's first frames are actually shown, otherwise the beginning got lost while the window appeared. Page changes use `AnimatedContent`: the new page fades in and slides 14 units over 300 ms while the old one fades out in the first 100 ms; the section highlight slides to the new one in 280 ms. Catalog descriptions wrap onto more lines and the row grows to fit.
 
 ## Security
 

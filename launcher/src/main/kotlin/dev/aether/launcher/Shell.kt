@@ -1,6 +1,12 @@
 package dev.aether.launcher
 
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
@@ -31,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -43,8 +48,6 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isBackPressed
 import androidx.compose.ui.input.pointer.isForwardPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
@@ -98,13 +101,12 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 		CompositionLocalProvider(LocalSky provides sky) {
 		Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = 1.06f - 0.06f * settle; scaleY = scaleX }) { night(sky.value) }
 		Box(Modifier.at(SIDE, 0, PW, H).background(Color(8, 9, 14).copy(alpha = dim)))
-		// the sky is brightest along the top, where the tabs and the profile row are: darkened there so the words read
+		// the sky is brightest along the top, where the profile row and the page headers are: darkened there so the words read
 		Box(Modifier.at(SIDE, 0, PW, 230).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(8, 9, 14, 190), Color(8, 9, 14, 120), Color(8, 9, 14, 0)))))
 		WindowDraggableArea(Modifier.at(0, 0, W, TOP)) { Box(Modifier.fillMaxSize()) }
 		Box(Modifier.fillMaxSize().rise(part(SPLASH_MS + 40, 360), x = -20f)) { Sidebar(state) }
 		Box(Modifier.at(SIDE, 0, 1, H).background(Color.White.copy(alpha = 16 / 255f)).alpha(part(SPLASH_MS, 300)))
 		Box(Modifier.fillMaxSize().rise(part(SPLASH_MS + 120, 320), y = -8f)) {
-			Tabs(state)
 			Box(Modifier.at(W - 78, 14)) { WindowButton(close = false, onClick = minimise) }
 			Box(Modifier.at(W - 44, 14)) { WindowButton(close = true, onClick = close) }
 		}
@@ -222,42 +224,61 @@ private fun Page(state: LauncherState, nav: Nav) {
 	}
 }
 
-/** The tabs along the top; the light behind the chosen one slides to the next instead of jumping. */
-@Composable
-private fun Tabs(state: LauncherState) {
-	val places = remember { mutableStateMapOf<Tab, Pair<Float, Float>>() }
-	val current = state.nav.tab
-	val x = remember { Animatable(-1f) }
-	val width = remember { Animatable(0f) }
-	val target = places[current]
-	LaunchedEffect(current, target) {
-		if (target == null) return@LaunchedEffect
-		if (x.value < 0) {
-			x.snapTo(target.first)
-			width.snapTo(target.second)
-			return@LaunchedEffect
+/** The sections down the side panel in groups, a thin line between groups; null is a line. */
+private val SECTIONS = listOf(
+	Tab.Play, null, Tab.Mods, Tab.Catalog, Tab.Packs, Tab.Shaders, null, Tab.Worlds, Tab.Shots, null, Tab.Console, Tab.Load, Tab.Settings,
+)
+private const val SECTIONS_Y = 190
+private const val ROW = 32
+private const val GAP = 11
+
+/** Where each section's row is, from the top of the window. */
+private val sectionY: Map<Tab, Int> = buildMap {
+	var y = SECTIONS_Y
+	SECTIONS.forEach { tab ->
+		if (tab == null) y += GAP else {
+			put(tab, y)
+			y += ROW
 		}
-		launch { x.animateTo(target.first, tween(280, easing = EaseSmooth)) }
-		launch { width.animateTo(target.second, tween(280, easing = EaseSmooth)) }
 	}
-	val density = LocalDensity.current
-	Box(Modifier.at(SIDE + 14, 18, null, 30)) {
-		if (x.value >= 0) {
-			with(density) {
-				// the chosen tab's glass plate, its frame closed, sliding from tab to tab
-				Canvas(Modifier.offset(x.value.toDp()).size(width.value.toDp(), 30.dp)) { selectedPlate() }
-			}
+}
+
+/** The sections as a list down the side panel; the light behind the chosen one slides to the next instead of jumping. */
+@Composable
+private fun Sections(state: LauncherState) {
+	val current = state.nav.tab
+	val target = sectionY.getValue(current).toFloat()
+	val y = remember { Animatable(target) }
+	LaunchedEffect(target) { y.animateTo(target, tween(280, easing = EaseSmooth)) }
+	Canvas(Modifier.offset(14.dp, y.value.dp).size((SIDE - 28).dp, 30.dp)) { selectedPlate() }
+	var line = SECTIONS_Y
+	SECTIONS.forEach { tab ->
+		if (tab == null) {
+			Box(Modifier.at(24, line + 5, SIDE - 48, 1).background(Color.White.copy(alpha = 14 / 255f)))
+			line += GAP
+			return@forEach
 		}
-		Row {
-			Tab.entries.forEach { tab ->
-				AetherButton(
-					tab.title, Kind.Tab,
-					Modifier.height(30.dp).padding(end = 2.dp).onGloballyPositioned { places[tab] = it.positionInParent().x to it.size.width.toFloat() },
-					enabled = tab == Tab.Play || state.installed,
-					selected = tab == current,
-				) { state.go(Nav(tab)) }
-			}
-		}
+		SectionRow(tab.title, Modifier.at(14, line, SIDE - 28, 30), tab == Tab.Play || state.installed, tab == current) { state.go(Nav(tab)) }
+		line += ROW
+	}
+}
+
+/** One section's row: the hover only, the chosen plate is drawn by the list, which slides it. */
+@Composable
+private fun SectionRow(text: String, modifier: Modifier, enabled: Boolean, selected: Boolean, onClick: () -> Unit) {
+	val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+	val hovered by source.collectIsHoveredAsState()
+	val hover by animateFloatAsState(if (hovered && enabled) 1f else 0f, tween(200, easing = EaseOut))
+	val chosen by animateFloatAsState(if (selected) 1f else 0f, tween(150, easing = EaseOut))
+	Box(
+		modifier.alpha(if (enabled) 1f else 0.45f)
+			.drawBehind { if (hover * (1 - chosen) > 0f) glassPlate(0f, fade = hover * (1 - chosen)) }
+			.hoverable(source)
+			.clickable(source, indication = null, enabled = enabled, onClick = onClick)
+			.pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default),
+		contentAlignment = androidx.compose.ui.Alignment.CenterStart,
+	) {
+		Text(text, Aether.bold(13.sp, lerp(lerp(Aether.Muted, Aether.Text, hover), Aether.Text, chosen)), Modifier.padding(start = 14.dp))
 	}
 }
 
@@ -281,6 +302,8 @@ private fun Sidebar(state: LauncherState) {
 			Text(if (installed) "установлена" else "не установлена", Aether.body(11.5.sp, Aether.Muted))
 		}
 	}
+
+	Sections(state)
 
 	val games = remember(state.revision) { state.playingCount }
 	Row(Modifier.at(24, H - 38), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
