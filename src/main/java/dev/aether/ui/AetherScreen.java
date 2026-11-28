@@ -245,7 +245,8 @@ public class AetherScreen extends Screen {
 	// ------------------------------------------------------------------ frame
 
 	private void drawChrome(GuiGraphics g) {
-		int solid = t().bg(), clear = Draw.alpha(solid, 0.72f);
+		// a pale panel fading out lets the night picture through and turns grey, so it stays even
+		int solid = t().bg(), clear = Draw.alpha(solid, t().light() ? 1f : 0.72f);
 		Draw.hgradient(g, px, py, px + pw, py + ph, t().radius + 7, solid, clear);
 		Draw.outline(g, px, py, px + pw, py + ph, t().radius + 7, Draw.alpha(t().border(), 0.8f));
 	}

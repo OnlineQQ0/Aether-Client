@@ -278,6 +278,11 @@ public final class Draw {
 	 */
 	public static void menuPanel(GuiGraphics g, int x1, int y1, int x2, int y2) {
 		int r = Math.max(2, Math.min(6, (y2 - y1) / 3));
+		if (dev.aether.config.ConfigManager.THEME.light()) {
+			round(g, x1, y1, x2, y2, r, 0xF8FFFFFF);
+			outline(g, x1, y1, x2, y2, r, 0x1F000000);
+			return;
+		}
 		round(g, x1, y1, x2, y2, r, 0xF20A0A12);
 		sheen(g, x1, y1, x2, y2, r, 0x0D);
 		outline(g, x1, y1, x2, y2, r, 0x16FFFFFF);
@@ -328,7 +333,9 @@ public final class Draw {
 	public static void auroraButton(GuiGraphics g, int x1, int y1, int x2, int y2, int r, float hover) {
 		dev.aether.config.Theme theme = dev.aether.config.ConfigManager.THEME;
 		if (hover > 0) glow(g, (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2 + 12, (y2 - y1) / 2 + 12, withAlpha(theme.accent(), Math.round(0x48 * hover)));
-		round(g, x1, y1, x2, y2, r, mix(0xFF0F111B, 0xFF1A1433, hover));
+		// on a light theme the ground is white and the flowing edge alone marks the main action, so the label stays dark
+		if (theme.light()) round(g, x1, y1, x2, y2, r, over(0xFFFFFFFF, withAlpha(theme.accent(), Math.round(0x0A + 0x12 * hover))));
+		else round(g, x1, y1, x2, y2, r, mix(0xFF0F111B, 0xFF1A1433, hover));
 		sheen(g, x1, y1, x2, y2, r, 0x0A);
 		float s = pixelScale;
 		double cx = (x1 + x2) * s / 2.0, cy = (y1 + y2) * s / 2.0;
@@ -387,8 +394,8 @@ public final class Draw {
 		float old = fade;
 		fade = old * shown;
 		int r = Math.max(2, Math.min(6, (y2 - y1) / 3));
-		glow(g, (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2 + 8, (y2 - y1) / 2 + 8, withAlpha(theme.accent(), 0x1A));
-		round(g, x1, y1, x2, y2, r, 0xFF110F1F);
+		glow(g, (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2 + 8, (y2 - y1) / 2 + 8, withAlpha(theme.accent(), theme.light() ? 0x12 : 0x1A));
+		round(g, x1, y1, x2, y2, r, theme.light() ? over(0xFFFFFFFF, withAlpha(theme.accent(), 0x24)) : 0xFF110F1F);
 		sheen(g, x1, y1, x2, y2, r, 0x09);
 		fadingEdge(g, x1, y1, x2, y2, r, 1);
 		fade = old;
@@ -422,6 +429,14 @@ public final class Draw {
 		dev.aether.config.Theme theme = dev.aether.config.ConfigManager.THEME;
 		int r = Math.max(2, Math.min(6, (y2 - y1) / 3));
 		// one fill: rounded corners are pieced together, and at a fractional scale stacked translucent layers show the seams
+		if (theme.light()) {
+			// white glass over the pale panel, held apart from it by a dark hairline instead of a light one
+			int plate = over(over(under, 0xC8FFFFFF), withAlpha(theme.accent(), Math.round(0x10 * lit)));
+			round(g, x1, y1, x2, y2, r, plate);
+			outline(g, x1, y1, x2, y2, r, withAlpha(0x000000, Math.round(0x1C * (1 - lit))));
+			fadingEdge(g, x1, y1, x2, y2, r, lit * 0.85f);
+			return;
+		}
 		int wash = over(over(under, 0x66050509), withAlpha(0xFFFFFF, Math.round(0x06 + 0x09 * lit)));
 		round(g, x1, y1, x2, y2, r, over(wash, withAlpha(theme.accent(), Math.round(0x12 * lit))));
 		sheen(g, x1, y1, x2, y2, r, 0x0D);
