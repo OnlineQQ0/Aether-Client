@@ -67,7 +67,7 @@ public class ArenaScreen extends Screen {
 		super.render(g, mouseX, mouseY, delta);
 		scale = AetherScreen.menuScale(width, height);
 		int vw = (int) (width / scale), vh = (int) (height / scale);
-		int pw = Math.min(vw - 30, 420), ph = Math.min(vh - 30, 296), px = (vw - pw) / 2, py = (vh - ph) / 2;
+		int pw = Math.min(vw - 30, 420), ph = Math.min(vh - 30, 318), px = (vw - pw) / 2, py = (vh - ph) / 2;
 		w.beginFrame();
 		hits.begin(mouseX / scale, mouseY / scale);
 		hits.scale = scale;
@@ -142,7 +142,10 @@ public class ArenaScreen extends Screen {
 		for (T option : options) {
 			String text = name.apply(option);
 			int cw = Math.round(Draw.width(text) * 0.8f) + 14;
-			if (cx + cw > x2) break;
+			if (cx + cw > x2) {
+				cx = x1 + LABEL_W;
+				y += CHIP_H + 4;
+			}
 			boolean on = option.equals(chosen);
 			boolean hovered = hits.hovered(cx, y, cx + cw, y + CHIP_H);
 			if (on) Draw.selectedPlate(g, cx, y, cx + cw, y + CHIP_H, 1);

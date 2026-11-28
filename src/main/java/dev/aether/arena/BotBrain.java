@@ -226,7 +226,7 @@ final class BotBrain {
 	private void melee(ServerPlayer target, Seen seen) {
 		if (style == Style.MACE && mace == MaceState.LAUNCHED) return;
 		selectWeapon();
-		if ((style == Style.SWORD || style == Style.OP) && seen.blocking) {
+		if ((style == Style.SWORD || style == Style.OP || style == Style.SMP || style == Style.UHC) && seen.blocking) {
 			int axe = hotbar(s -> s.is(ItemTags.AXES));
 			if (axe >= 0) select(axe);
 		}
@@ -271,7 +271,7 @@ final class BotBrain {
 		if (eating) return;
 		Predicate<ItemStack> weapon = switch (style) {
 			case MACE -> s -> s.is(ItemTags.SWORDS);
-			case SWORD, SPAM, CRYSTAL, POTION, OP -> s -> s.is(ItemTags.SWORDS);
+			case SWORD, SPAM, CRYSTAL, POTION, NETH_POT, OP, SMP, UHC -> s -> s.is(ItemTags.SWORDS);
 		};
 		int slot = hotbar(weapon);
 		if (slot >= 0) select(slot);
@@ -300,7 +300,7 @@ final class BotBrain {
 		if (skill.heal <= 0 || itemCooldown > 0 || bot.isUsingItem()) return false;
 		float healAt = 4 + skill.heal * 8;
 		if (bot.getHealth() + bot.getAbsorptionAmount() >= healAt) return false;
-		if (style == Style.POTION) return throwPotion(s -> isPotion(s, MobEffects.INSTANT_HEALTH));
+		if (style == Style.POTION || style == Style.NETH_POT) return throwPotion(s -> isPotion(s, MobEffects.INSTANT_HEALTH));
 		// the enchanted apple is kept for when it's close
 		boolean critical = bot.getHealth() + bot.getAbsorptionAmount() < healAt * 0.6f;
 		int apple = critical ? hotbar(s -> s.is(Items.ENCHANTED_GOLDEN_APPLE)) : -1;
@@ -358,12 +358,14 @@ final class BotBrain {
 
 	/** Puts a fresh totem in the off hand after one pops. */
 	private boolean keepTotem() {
-		if (style == Style.SWORD || style == Style.SPAM || style == Style.POTION || bot.getOffhandItem().is(Items.TOTEM_OF_UNDYING) || itemCooldown > 0) return false;
+		// a shield or the apples in the off hand stay there; the totem is held only where the kit starts with one
+		if (style != Style.CRYSTAL && style != Style.MACE && style != Style.NETH_POT || bot.getOffhandItem().is(Items.TOTEM_OF_UNDYING) || itemCooldown > 0) return false;
 		Inventory inventory = bot.getInventory();
 		for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
 			if (!inventory.getItem(i).is(Items.TOTEM_OF_UNDYING)) continue;
+			ItemStack held = bot.getOffhandItem();
 			bot.setItemSlot(EquipmentSlot.OFFHAND, inventory.getItem(i));
-			inventory.setItem(i, ItemStack.EMPTY);
+			inventory.setItem(i, held);
 			itemCooldown = skill.reactionTicks();
 			return true;
 		}
@@ -379,7 +381,9 @@ final class BotBrain {
 			case MACE -> buff(MobEffects.STRENGTH) || buff(MobEffects.SPEED) || mace(target, distance);
 			case POTION -> buff(MobEffects.SPEED) || buff(MobEffects.STRENGTH);
 			case OP -> buff(MobEffects.STRENGTH) || buff(MobEffects.SPEED);
-			case SWORD, SPAM -> false;
+			case NETH_POT -> buff(MobEffects.STRENGTH) || buff(MobEffects.SPEED);
+			case SMP -> buff(MobEffects.STRENGTH) || buff(MobEffects.SPEED) || buff(MobEffects.FIRE_RESISTANCE);
+			case SWORD, SPAM, UHC -> false;
 		};
 	}
 

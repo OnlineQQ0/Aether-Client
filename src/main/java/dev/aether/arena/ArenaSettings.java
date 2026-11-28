@@ -21,7 +21,7 @@ import java.util.Map;
  */
 public final class ArenaSettings {
 	public enum Style {
-		SWORD("Sword & Shield"), SPAM("Spam"), CRYSTAL("Crystals"), MACE("Mace"), POTION("Potions"), OP("OP");
+		SWORD("Sword & Shield"), SPAM("Spam"), CRYSTAL("Crystals"), MACE("Mace"), POTION("Potions"), NETH_POT("Neth Pot"), OP("OP"), SMP("SMP"), UHC("UHC");
 
 		public final String title;
 

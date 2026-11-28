@@ -164,6 +164,8 @@ final class ArenaSession {
 	}
 
 	private void reset() {
+		// UHC heals only from apples and heads
+		level.getGameRules().set(GameRules.NATURAL_HEALTH_REGENERATION, settings.style != ArenaSettings.Style.UHC, server);
 		ArenaMaps.build(level, settings.map, floorY);
 		for (Entity loose : level.getEntities((Entity) null, ArenaMaps.bounds(floorY), e -> !(e instanceof Player))) loose.discard();
 
