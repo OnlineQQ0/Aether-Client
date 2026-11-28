@@ -31,6 +31,7 @@ object ProfileFile {
 	private val gson = GsonBuilder().setPrettyPrinting().create()
 	private val folders = listOf("config", "resourcepacks", "shaderpacks")
 	private val files = listOf("options.txt", "servers.dat", "optionsshaders.txt")
+	private val PRIVATE = setOf("logins.json", "session.json")
 
 	/**
 	 * What came out of a file: the new profile's name and the settings it carried. unknown: jars inside the file that
@@ -67,7 +68,8 @@ object ProfileFile {
 				val from = installer.game().resolve(folder)
 				if (!from.isDirectory()) continue
 				progress("Кладу в файл $folder")
-				from.walk().filter { it.isRegularFile() }.forEach { zip.put("files/$folder/" + from.relativize(it).toString().replace('\\', '/'), it) }
+				// passwords and where the game last was belong to this computer, not to a shared profile
+				from.walk().filter { it.isRegularFile() && it.fileName.toString() !in PRIVATE }.forEach { zip.put("files/$folder/" + from.relativize(it).toString().replace('\\', '/'), it) }
 			}
 			files.map { installer.game().resolve(it) }.filter { it.isRegularFile() }.forEach { zip.put("files/${it.name}", it) }
 			zip.putNextEntry(ZipEntry("manifest.json"))

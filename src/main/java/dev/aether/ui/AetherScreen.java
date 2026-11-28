@@ -786,6 +786,7 @@ public class AetherScreen extends Screen {
 		if (m instanceof dev.aether.modules.ServerShortcuts shortcuts) {
 			y = drawShortcuts(g, shortcuts, cx1, cx2, y);
 		}
+		if (m instanceof dev.aether.modules.AutoLogin) y = drawSavedLogins(g, cx1, cx2, y);
 		if (m instanceof dev.aether.modules.TrainingBot bot) {
 			y += 4;
 			int half = (cx2 - cx1 - 5) / 2;
@@ -970,6 +971,28 @@ public class AetherScreen extends Screen {
 				toast(L.tr("aether.ui.shortcuts.removed", "Removed %s", s.name));
 			});
 			y += 34;
+		}
+		return y;
+	}
+
+	/** Auto Login's saved passwords: which server and nick each is for, never the password itself. */
+	private int drawSavedLogins(GuiGraphics g, int x1, int x2, int y) {
+		if (!dev.aether.util.LoginVault.available()) {
+			Draw.scaled(g, L.ui("auto_login.unavailable", "Saving passwords works on Windows only"), x1, y + 6, 0.78f, t().textDim(), false);
+			return y + 20;
+		}
+		y += 4;
+		for (var login : dev.aether.util.LoginVault.all()) {
+			Draw.glassPlate(g, x1, y, x2, y + 24, 0, t().card());
+			Draw.bold(g, Draw.ellipsize(login.server(), x2 - x1 - 120), x1 + 8, y + 4, t().text());
+			Draw.scaled(g, Draw.ellipsize(login.nick(), (int) ((x2 - x1 - 120) / 0.78f), 0.78f), x1 + 8, y + 14, 0.78f, t().textDim(), false);
+			boolean hover = hits.hovered(x2 - 19, y + 5, x2 - 5, y + 19);
+			Draw.icon(g, "trash-2", x2 - 17, y + 7, 10, hover ? 0xFFFF4D5E : t().textDim());
+			hits.add(x2 - 19, y + 5, x2 - 5, y + 19, (mx, my, b) -> {
+				dev.aether.util.LoginVault.remove(login);
+				toast(L.ui("auto_login.forgotten", "Password forgotten"));
+			});
+			y += 28;
 		}
 		return y;
 	}

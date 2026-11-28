@@ -9,11 +9,16 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
 
-/** Chat+: folds a repeated line into the previous one and decorates every incoming line. */
+/**
+ * Chat+: folds a repeated line into the previous one and decorates every incoming line. Commands that carry a password
+ * (/login, /register) stay out of the history under the up arrow and out of command_history.txt.
+ */
 @Mixin(ChatComponent.class)
 public abstract class ChatComponentMixin {
 	@Shadow
@@ -33,5 +38,10 @@ public abstract class ChatComponentMixin {
 			refreshTrimmedMessages();
 		}
 		return chat.decorate(new ChatPlus.Message(message));
+	}
+
+	@Inject(method = "addRecentChat", at = @At("HEAD"), cancellable = true)
+	private void aether$keepPasswordsOut(String message, CallbackInfo ci) {
+		if (message.startsWith("/") && dev.aether.modules.AutoLogin.isSecret(message.substring(1))) ci.cancel();
 	}
 }
