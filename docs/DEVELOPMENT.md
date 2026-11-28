@@ -26,7 +26,7 @@ jpackage --type app-image --name "Aether Launcher" --input build/libs --main-jar
 
 To update an app that's already packaged, replacing `app/aether-launcher.jar` is enough; the exe and shortcuts keep working. Files in `dist` are locked while the launcher or a game started from there is running.
 
-`launcher/build/runtime` is a trimmed Java runtime made from JDK 21 (currently 21.0.10):
+`launcher/build/runtime` is a trimmed Java runtime made from JDK 21 (currently Eclipse Temurin 21.0.13.1). Both the launcher and the game run on it, so its version is the player's Java version. Don't go below 21.0.13.1: earlier builds have the Base64 decoder hole (Java4Shell, CVE-2026-114938) that a server can reach through a server-list icon:
 
 ```bash
 jlink --module-path <jdk>/jmods --add-modules ALL-MODULE-PATH --strip-debug --no-header-files --no-man-pages --generate-cds-archive --output build/runtime
