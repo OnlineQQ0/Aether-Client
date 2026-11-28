@@ -56,6 +56,7 @@ public final class ModuleManager {
 	public static EventTimers EVENT_TIMERS;
 	public static ChatPlus CHAT_PLUS;
 	public static AutoReconnect AUTO_RECONNECT;
+	public static AutoLogin AUTO_LOGIN;
 	public static KillEffect KILL_EFFECT;
 	public static TitleMenu TITLE_MENU;
 	public static Screenshots SCREENSHOTS;
@@ -107,6 +108,7 @@ public final class ModuleManager {
 		DISCORD_STATUS = add(new DiscordStatus());
 		CHAT_PLUS = add(new ChatPlus());
 		AUTO_RECONNECT = add(new AutoReconnect());
+		AUTO_LOGIN = add(new AutoLogin());
 		KILL_EFFECT = add(new KillEffect());
 		TITLE_MENU = add(new TitleMenu());
 		SCREENSHOTS = add(new Screenshots());

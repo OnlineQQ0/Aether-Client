@@ -169,9 +169,10 @@ public final class PacketLog {
 	private static String detail(Packet<?> packet) {
 		return switch (packet) {
 			case ServerboundChatPacket p -> p.message();
-			case ServerboundChatCommandPacket p -> "/" + p.command();
-			case ServerboundChatCommandSignedPacket p -> "/" + p.command();
-			case ServerboundCommandSuggestionPacket p -> p.getCommand();
+			// a password typed in /login never reaches the log, the screen or the saved file
+			case ServerboundChatCommandPacket p -> dev.aether.modules.AutoLogin.masked("/" + p.command());
+			case ServerboundChatCommandSignedPacket p -> dev.aether.modules.AutoLogin.masked("/" + p.command());
+			case ServerboundCommandSuggestionPacket p -> dev.aether.modules.AutoLogin.masked(p.getCommand());
 			case ClientboundSystemChatPacket p -> text(p.content());
 			case ClientboundPlayerChatPacket p -> p.unsignedContent() != null ? text(p.unsignedContent()) : p.body().content();
 			case ClientboundDisguisedChatPacket p -> text(p.message());

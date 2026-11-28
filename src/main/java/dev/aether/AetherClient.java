@@ -86,6 +86,7 @@ public class AetherClient implements ClientModInitializer {
 			dev.aether.util.Cooldowns.message(message.getString());
 			ModuleManager.EVENT_TIMERS.onMessage(message.getString());
 			ModuleManager.SERVER_SHORTCUTS.onMessage(message.getString());
+			ModuleManager.AUTO_LOGIN.onMessage(message.getString());
 			return overlay || ModuleManager.CHAT_PLUS.allows(message.getString());
 		});
 		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signed, sender, params, time) -> ModuleManager.CHAT_PLUS.allows(message.getString()));
