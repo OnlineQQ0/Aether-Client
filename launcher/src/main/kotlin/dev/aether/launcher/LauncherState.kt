@@ -435,6 +435,8 @@ class LauncherState {
 		}
 		stopping.add(profile)
 		closedOnPurpose.add(profile)
+		// the game is killed, not quit: without this it would take itself back to the server on the next start
+		Files.deleteIfExists(Installer(ver.mc).apply { profile = this@LauncherState.profile }.game().resolve("config/aether/session.json"))
 		process.destroy()
 		say("Закрываю игру: ${profileName(profile)}", Aether.Muted)
 	}

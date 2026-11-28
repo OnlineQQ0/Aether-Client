@@ -499,6 +499,7 @@
 	"aether.module.auto_reconnect.desc": "Сам зайдёт обратно после кика или обрыва",
 	"aether.setting.auto_reconnect.delay": "Переподключаться через",
 	"aether.setting.auto_reconnect.route": "Затем пройти последний ярлык",
+	"aether.setting.auto_reconnect.after_crash": "Возвращаться после вылета игры",
 	"aether.auto_reconnect.now": "Переподключиться к %s",
 	"aether.auto_reconnect.in": "Переподключение через %d с...",
 	"aether.auto_reconnect.cancel": "Остаться здесь",
