@@ -87,7 +87,7 @@ fun SettingsPage(state: LauncherState) {
 			memory = Installer.defaultMemoryMb()
 			jvm = Installer.DEFAULT_JVM
 		}
-		AetherButton("Открыть папку лаунчера", Kind.Glass, Modifier.at(28, PH - 56, 210, 36)) { state.open(Installer.home()) }
-		AetherButton("Ярлык на рабочем столе", Kind.Glass, Modifier.at(246, PH - 56, 210, 36)) { state.shortcut() }
+		AetherButton("Открыть папку лаунчера", Kind.Glass, Modifier.at(PW - 28 - 428, 458, 210, 36)) { state.open(Installer.home()) }
+		AetherButton("Ярлык на рабочем столе", Kind.Glass, Modifier.at(PW - 28 - 210, 458, 210, 36)) { state.shortcut() }
 	}
 }
