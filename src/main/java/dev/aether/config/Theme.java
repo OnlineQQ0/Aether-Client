@@ -8,7 +8,7 @@ public class Theme {
 		MIDNIGHT("Midnight", 0x11141D, 0x0E1016, 0x13161E, 0x272A34, 0xFFFFFF, 0xA4A8B4, 0x686B76),
 		GRAPHITE("Graphite", 0x141414, 0x1B1B1D, 0x222225, 0x323236, 0xF5F5F5, 0x9A9AA0, 0x66666C),
 		OCEAN("Deep Ocean", 0x0C1520, 0x101C2A, 0x152434, 0x223449, 0xEEF6FF, 0x84A0BC, 0x55708C),
-		LIGHT("Daylight", 0xEEF0F6, 0xF7F8FB, 0xFFFFFF, 0xD8DBE6, 0x161827, 0x5B607A, 0x9095AB),
+		LIGHT("Daylight", 0xEEF0F6, 0xF7F8FB, 0xFFFFFF, 0xD8DBE6, 0x161827, 0x4B5068, 0x767B92),
 		/** The player's own colors; the only one whose values change. */
 		CUSTOM("Custom", 0x11141D, 0x0E1016, 0x13161E, 0x272A34, 0xFFFFFF, 0xA4A8B4, 0x686B76);
 
@@ -49,8 +49,19 @@ public class Theme {
 	/** The drifting lights and specks over the picture. */
 	public boolean menuImageEffects = true;
 
+	/** Dark text on a pale ground: the glass turns white and the panels nearly opaque. */
+	public boolean light() {
+		int c = base.background;
+		return (c >> 16 & 255) * 299 + (c >> 8 & 255) * 587 + (c & 255) * 114 > 128_000;
+	}
+
+	/** A pale panel let through the night picture behind it turns grey and violet: on light themes it stays nearly opaque. */
+	private int panelAlpha() {
+		return light() ? Math.max(opacity, 0xF2) : opacity;
+	}
+
 	public int bg() {
-		return (opacity << 24) | base.background;
+		return (panelAlpha() << 24) | base.background;
 	}
 
 	/** The base background, darkened (lightened a little on light themes). */
@@ -63,12 +74,12 @@ public class Theme {
 
 	/** Right-hand settings panel. */
 	public int panel() {
-		return (opacity << 24) | shade(0.33f);
+		return (panelAlpha() << 24) | shade(0.33f);
 	}
 
 	/** Status bar along the bottom. */
 	public int statusBar() {
-		return (opacity << 24) | shade(0.45f);
+		return (panelAlpha() << 24) | shade(0.45f);
 	}
 
 	/** Sunken fields: segmented controls, key boxes, dropdowns. */
@@ -86,7 +97,7 @@ public class Theme {
 	}
 
 	public int sidebar() {
-		return (opacity << 24) | base.sidebar;
+		return (panelAlpha() << 24) | base.sidebar;
 	}
 
 	public int card() {
