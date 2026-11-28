@@ -24,6 +24,11 @@ public final class Hud {
 		ModuleManager.ITEM_HUD.renderHud(g);
 		ModuleManager.SCREENSHOTS.renderHud(g);
 
+		if (EcoMode.active()) {
+			String eco = dev.aether.ui.L.tr("aether.hud.eco", "Eco mode");
+			dev.aether.ui.Draw.textShadow(g, eco, g.guiWidth() / 2 - dev.aether.ui.Draw.width(eco) / 2, g.guiHeight() / 2 - 4, 0xFFA4A8B4);
+		}
+
 		String input = ModuleManager.AUTO_INPUT.hudText();
 		if (input != null) dev.aether.ui.Draw.textShadow(g, input, 4, 4, 0xFFB79CFF);
 

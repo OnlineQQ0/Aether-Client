@@ -34,7 +34,7 @@ import javax.swing.SwingUtilities
 data class Ver(val mc: String, val loader: String)
 
 enum class Tab(val title: String) {
-	Play("Играть"), Mods("Моды"), Catalog("Каталог"), Packs("Ресурспаки"), Console("Консоль"),
+	Play("Играть"), Mods("Моды"), Catalog("Каталог"), Packs("Ресурспаки"), Console("Консоль"), Load("Нагрузка"),
 	Settings("Параметры"), Shaders("Шейдеры"), Worlds("Миры"), Shots("Скриншоты")
 }
 
@@ -292,10 +292,11 @@ class LauncherState {
 		pref("fullscreen", name, "false") == "true", flag("priority", true), profileFile(), world, name,
 	)
 
-	/** Starts one profile's game. Runs on a worker thread. */
-	private fun launch(name: String, ready: Game.Ready, world: String?, keepOutput: Boolean): Process {
+	/** Starts one profile's game. Runs on a worker thread. Only the guard's restart keeps eco mode on. */
+	private fun launch(name: String, ready: Game.Ready, world: String?, keepOutput: Boolean, keepEco: Boolean = false): Process {
 		val own = Installer(ver.mc).apply { profile = name }
 		own.syncClient()
+		if (!keepEco) writeEco(name, false)
 		val options = options(name, world)
 		var used = options.memoryMb
 		runs.forEach { (other, process) -> if (process.isAlive) used += pref("memory", other, "2048").toLong() }
@@ -306,8 +307,8 @@ class LauncherState {
 		closedOnPurpose.remove(name)
 		refresh()
 		process.onExit().thenAccept { done ->
+			if (!guard(name, done.exitValue())) writeEco(name, false)
 			refresh()
-			guard(name, done.exitValue())
 		}
 		return process
 	}
@@ -315,16 +316,16 @@ class LauncherState {
 	/**
 	 * The guard: a game that ended by itself with an error is started again after a short pause. A game closed
 	 * normally stays closed. Five restarts within 15 minutes and it gives up, so a profile that breaks at start doesn't
-	 * loop for ever.
+	 * loop for ever. True when a restart is on its way.
 	 */
-	private fun guard(name: String, code: Int) {
-		if (stopping.remove(name) || code == 0 || !guarded(name)) return
+	private fun guard(name: String, code: Int): Boolean {
+		if (stopping.remove(name) || code == 0 || !guarded(name)) return false
 		val now = System.currentTimeMillis()
 		val times = restarts.getOrPut(name) { CopyOnWriteArrayList() }
 		times.removeIf { now - it > 15 * 60_000 }
 		if (times.size >= 5) {
 			say("Сторож: «${profileName(name)}» вылетел 5 раз за 15 минут, больше не перезапускаю. Загляни в консоль", Aether.Bad)
-			return
+			return false
 		}
 		times.add(now)
 		say("Сторож: «${profileName(name)}» вылетел (код $code), перезапуск через 10 секунд", Aether.Bad)
@@ -332,14 +333,52 @@ class LauncherState {
 			try {
 				Thread.sleep(10_000)
 				if (playing(name)) return@Thread
-				val process = launch(name, game.prepare {}, null, name == profile)
+				val process = launch(name, game.prepare {}, null, name == profile, keepEco = true)
 				if (name == profile) ui { console.attach(process, name) }
 				say("Сторож перезапустил «${profileName(name)}»", Aether.Ok)
 			} catch (e: Exception) {
 				fail("Сторож не смог перезапустить «${profileName(name)}»", e)
 			}
 		}, "aether-guard").apply { isDaemon = true }.start()
+		return true
 	}
+
+	// ---- eco mode: the launcher only puts a file into the game folder, the client reads it once a second
+
+	private fun ecoFlag(name: String) = Installer(ver.mc).apply { profile = name }.game().resolve(ECO_FLAG)
+
+	fun eco(name: String = profile) = Files.exists(ecoFlag(name))
+
+	private fun writeEco(name: String, on: Boolean) {
+		val flag = ecoFlag(name)
+		try {
+			if (on) Files.writeString(flag, "") else Files.deleteIfExists(flag)
+		} catch (e: Exception) {
+			fail("Не удалось ${if (on) "включить" else "выключить"} эко-режим", e)
+		}
+	}
+
+	/** The games running now, by profile. */
+	fun runningGames(): Map<String, Process> = runs.filterValues { it.isAlive }
+
+	private fun running() = runningGames().keys
+
+	fun setEco(on: Boolean, name: String = profile) {
+		if (!playing(name)) return
+		writeEco(name, on)
+		say(if (on) "Эко-режим: ${profileName(name)}" else "Эко-режим выключен: ${profileName(name)}", Aether.Ok)
+		refresh()
+	}
+
+	fun setEcoAll(on: Boolean) {
+		val names = running()
+		names.forEach { writeEco(it, on) }
+		say(if (on) "Эко-режим у всех запущенных: ${names.size}" else "Эко-режим выключен у всех", Aether.Ok)
+		refresh()
+	}
+
+	/** Whether every running game is in eco mode, for the menu's wording. */
+	fun allEco() = running().let { it.isNotEmpty() && it.all(::eco) }
 
 	/** The launcher's Discord status. While a game runs the launcher steps aside: the client shows where the player is. */
 	fun discordLoop() {
@@ -715,6 +754,9 @@ class LauncherState {
 	}
 
 	companion object {
+		/** The file in a game folder that keeps that game in eco mode (see EcoMode in the client). */
+		const val ECO_FLAG = "aether-eco"
+
 		/** One line in launcher.log. */
 		fun note(text: String) = write("${LocalDateTime.now().withNano(0)} $text")
 

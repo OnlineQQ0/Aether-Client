@@ -90,7 +90,8 @@ private val PlateBase = Color(6, 6, 12, 225)
 /**
  * Primary is the one thing a view is for: a dark button with the aurora's colours flowing around its edge. Glass is
  * every other action: a dark underlay (so it holds its own over the sky) with two corner marks that grow into a full
- * frame on hover. Tab switches a view, Chip picks one of a few things and can carry a "running" dot.
+ * frame on hover. Tab switches a view, Chip picks one of a few things and can carry a "running" dot, a ring when that
+ * game is in eco mode.
  */
 @Composable
 fun AetherButton(
@@ -100,6 +101,7 @@ fun AetherButton(
 	enabled: Boolean = true,
 	selected: Boolean = false,
 	live: Boolean = false,
+	eco: Boolean = false,
 	onClick: () -> Unit,
 ) {
 	val source = remember { MutableInteractionSource() }
@@ -141,7 +143,7 @@ fun AetherButton(
 	) {
 		Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {
 			if (live) {
-				Box(Modifier.size(6.dp).background(Aether.Ok, CircleShape))
+				Box(Modifier.size(6.dp).then(if (eco) Modifier.border(1.5.dp, Aether.Ok, CircleShape) else Modifier.background(Aether.Ok, CircleShape)))
 				Spacer(Modifier.width(6.dp))
 			}
 			BasicText(text, style = label, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -24,6 +24,8 @@
 	"aether.fu.action.use": "Использовать",
 	"aether.fu.action.use.hint": "Один раз нажимает ПКМ предметом",
 	"aether.hud.totem": "Тотем не подтверждён сервером",
+	"aether.hud.eco": "Эко-режим",
+	"aether.window.eco": "эко",
 	"aether.mode.box": "Куб",
 	"aether.mode.circle": "Круг",
 	"aether.mode.click": "Щелчок",

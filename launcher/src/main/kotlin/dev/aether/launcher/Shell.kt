@@ -213,6 +213,7 @@ private fun Page(state: LauncherState, nav: Nav) {
 			Tab.Catalog -> CatalogPage(state)
 			Tab.Packs -> PacksPage(state)
 			Tab.Console -> ConsolePage(state)
+			Tab.Load -> LoadPage(state)
 			Tab.Settings -> SettingsPage(state)
 			Tab.Shaders -> ShadersPage(state)
 			Tab.Worlds -> WorldsPage(state)
