@@ -39,7 +39,7 @@ public final class GameWindow {
 	private static final int[] ICON_SIZES = {16, 32, 48, 128, 256};
 	private static final Set<String> CAPTURE_TOOLS = Set.of("screenclippinghost.exe", "snippingtool.exe", "screensketch.exe",
 			"gamebar.exe", "sharex.exe", "lightshot.exe", "greenshot.exe", "flameshot.exe");
-	private static String titledNick;
+	private static String shownTitle;
 	private static boolean minimizesItself;
 	private static WinDef.HWND checkedFront;
 	private static boolean frontIsCaptureTool;
@@ -50,15 +50,21 @@ public final class GameWindow {
 
 	public static String title() {
 		String nick = Minecraft.getInstance().getUser().getName();
-		return PROFILE.isEmpty() ? "Aether · " + nick : "Aether · " + nick + " · " + PROFILE;
+		String title = PROFILE.isEmpty() ? "Aether · " + nick : "Aether · " + nick + " · " + PROFILE;
+		return EcoMode.active() ? title + " · " + dev.aether.ui.L.tr("aether.window.eco", "eco") : title;
+	}
+
+	public static void retitle(Minecraft mc) {
+		shownTitle = null;
+		tick(mc);
 	}
 
 	public static void tick(Minecraft mc) {
-		String nick = mc.getUser().getName();
-		if (!nick.equals(titledNick)) {
-			titledNick = nick;
+		String title = title();
+		if (!title.equals(shownTitle)) {
+			shownTitle = title;
 			// the window's setTitle is redirected to title(), whoever calls it
-			mc.getWindow().setTitle(title());
+			mc.getWindow().setTitle(title);
 		}
 		Window window = mc.getWindow();
 		boolean active = mc.isWindowActive();

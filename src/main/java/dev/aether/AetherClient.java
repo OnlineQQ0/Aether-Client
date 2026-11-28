@@ -67,6 +67,7 @@ public class AetherClient implements ClientModInitializer {
 					}
 				}
 			}
+			dev.aether.util.EcoMode.tick(client);
 			dev.aether.util.GameWindow.tick(client);
 			dev.aether.util.Cooldowns.tick();
 			ConfigManager.tick();

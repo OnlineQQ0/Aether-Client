@@ -69,7 +69,11 @@
 		"MultiPlayerGameModeMixin",
 		"PlayerMixin",
 		"SoundBufferLibraryMixin",
-		"TextureContentsMixin"
+		"TextureContentsMixin",
+		"OptionInstanceAccessor",
+		"MinecraftFrameMixin",
+		"GameRendererEcoMixin",
+		"FramerateLimitTrackerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

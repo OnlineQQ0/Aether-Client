@@ -76,7 +76,8 @@ fun PlayPage(state: LauncherState) {
 				val profiles = remember(state.revision) { state.profiles() }
 				profiles.forEach { name ->
 					val live = remember(state.revision, name) { state.playing(name) }
-					AetherButton(state.profileName(name), Kind.Chip, Modifier.height(30.dp).padding(horizontal = 0.dp), selected = name == state.profile, live = live) {
+					val eco = remember(state.revision, name) { live && state.eco(name) }
+					AetherButton(state.profileName(name), Kind.Chip, Modifier.height(30.dp).padding(horizontal = 0.dp), selected = name == state.profile, live = live, eco = eco) {
 						renaming = false
 						state.switchProfile(name)
 					}
@@ -84,6 +85,14 @@ fun PlayPage(state: LauncherState) {
 			}
 			MenuButton("Профиль", {
 				buildList {
+					if (state.playing()) {
+						val eco = state.eco()
+						add(MenuItem(if (eco) "Выключить эко" else "Эко-режим") { state.setEco(!eco) })
+					}
+					if (state.playingCount > 1 || state.playingCount == 1 && !state.playing()) {
+						val all = state.allEco()
+						add(MenuItem(if (all) "Выключить эко всем" else "Эко для всех") { state.setEcoAll(!all) })
+					}
 					add(MenuItem("Новый — копия этого", !state.busy) { state.newProfile(false) })
 					add(MenuItem("Новый — лёгкий", !state.busy) { state.newProfile(true) })
 					if (state.profile.isNotEmpty()) add(MenuItem("Переименовать", !state.busy) {
