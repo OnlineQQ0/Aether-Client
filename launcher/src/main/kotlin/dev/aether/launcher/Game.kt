@@ -27,6 +27,34 @@ class Game(private val mc: String, private val loader: String, private val home:
 		val instance: String = "",
 	)
 
+	/**
+	 * ffmpeg for Instant Replay, fetched only once a game has asked for it: 120 MB nobody else needs. Only ffmpeg.exe and
+	 * its licence are kept from the archive.
+	 */
+	private fun ffmpeg(progress: (String) -> Unit) {
+		val request = gameDir.resolve(FFMPEG_REQUEST)
+		if (!request.isRegularFile()) return
+		val folder = home.resolve("tools").resolve("ffmpeg").createDirectories()
+		if (!folder.resolve("ffmpeg.exe").isRegularFile()) {
+			progress("Скачиваю ffmpeg для повтора")
+			val zip = Modrinth.bytes(FFMPEG_URL)
+			val sum = java.security.MessageDigest.getInstance("SHA-256").digest(zip).joinToString("") { "%02x".format(it) }
+			if (sum != FFMPEG_SHA256) throw IOException("ffmpeg повреждён при загрузке")
+			java.util.zip.ZipInputStream(zip.inputStream()).use { entries ->
+				generateSequence { entries.nextEntry }.forEach { entry ->
+					val name = entry.name.substringAfterLast('/')
+					if (entry.name.endsWith("/bin/ffmpeg.exe") || entry.name.count { it == '/' } == 1 && name == "LICENSE") {
+						// through a temporary name: a half-written ffmpeg.exe would look installed next time
+						val part = folder.resolve("$name.part")
+						Files.copy(entries, part, StandardCopyOption.REPLACE_EXISTING)
+						Files.move(part, folder.resolve(name), StandardCopyOption.REPLACE_EXISTING)
+					}
+				}
+			}
+		}
+		Files.deleteIfExists(request)
+	}
+
 	/** Everything needed to start: verified to be on disk. */
 	class Ready(val vanilla: JsonObject, val fabric: JsonObject, val classpath: List<Path>, val natives: Path, val assetIndex: String)
 
@@ -105,6 +133,7 @@ class Game(private val mc: String, private val loader: String, private val home:
 				pool.shutdownNow()
 			}
 		}
+		ffmpeg(progress)
 		val natives = home.resolve("natives").resolve(mc).createDirectories()
 		return Ready(vanilla, fabric, classpath.values.plusElement(client), natives, indexId)
 	}
@@ -214,6 +243,12 @@ class Game(private val mc: String, private val loader: String, private val home:
 				Files.deleteIfExists(part)
 			}
 		}
+
+		/** Instant Replay's encoder: a fixed FFmpeg build, checked by its published sha256. */
+		const val FFMPEG_URL = "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip"
+		const val FFMPEG_SHA256 = "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"
+		/** Left in the game folder by the client when Instant Replay is on and finds no ffmpeg. */
+		const val FFMPEG_REQUEST = "aether-wants-ffmpeg"
 
 		/** group:artifact:version[:classifier] -> group/artifact/version/artifact-version[-classifier].jar */
 		fun mavenPath(name: String): String {
