@@ -26,14 +26,14 @@ public final class BotCommand {
 
 	private static int spawn(CommandContext<FabricClientCommandSource> ctx, String name) {
 		if (!ready() || ModuleManager.TRAINING_BOT.spawn(name) == null) return 0;
-		Chat.info(L.tr("aether.training_bot.spawned", "Bot spawned. Only you can see it. /bot equip gives it your gear"));
+		dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CLIENT, L.tr("aether.training_bot.spawned", "Bot spawned. Only you can see it. /bot equip gives it your gear"));
 		return 1;
 	}
 
 	public static void register(CommandDispatcher<FabricClientCommandSource> dispatcher) {
 		dispatcher.register(literal("bot")
 			.executes(ctx -> {
-				Chat.info("/bot spawn [skin], /bot equip, /bot undress, /bot health <hp>, /bot remove");
+				dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CLIENT, "/bot spawn [skin], /bot equip, /bot undress, /bot health <hp>, /bot remove");
 				return 1;
 			})
 			.then(literal("spawn").executes(ctx -> spawn(ctx, "Bot"))
@@ -45,7 +45,7 @@ public final class BotCommand {
 					.executes(ctx -> spawn(ctx, StringArgumentType.getString(ctx, "skin").trim()))))
 			.then(literal("equip").executes(ctx -> {
 				ModuleManager.TRAINING_BOT.equipLikeMe();
-				Chat.info(L.tr("aether.training_bot.equipped", "Bots now wear your gear"));
+				dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CLIENT, L.tr("aether.training_bot.equipped", "Bots now wear your gear"));
 				return 1;
 			}))
 			.then(literal("undress").executes(ctx -> {
@@ -58,7 +58,7 @@ public final class BotCommand {
 			})))
 			.then(literal("remove").executes(ctx -> {
 				ModuleManager.TRAINING_BOT.removeAll();
-				Chat.info(L.tr("aether.training_bot.removed", "Bots removed"));
+				dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CLIENT, L.tr("aether.training_bot.removed", "Bots removed"));
 				return 1;
 			})));
 	}

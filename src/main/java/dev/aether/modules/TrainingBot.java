@@ -223,7 +223,7 @@ public class TrainingBot extends Module {
 			String text = L.tr(killed ? "aether.training_bot.killed" : "aether.training_bot.combo",
 				killed ? "Bot down: %d hits, %.1f damage in %.1fs (%.1f/s)" : "Combo: %d hits, %.1f damage in %.1fs (%.1f/s)",
 				bot.hits, bot.comboDamage, secs, bot.hits > 1 ? bot.comboDamage / secs : bot.comboDamage);
-			Chat.info(text);
+			dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CLIENT, text);
 		}
 		bot.hits = 0;
 		bot.comboDamage = 0;

@@ -95,7 +95,7 @@ public class AutoLogin extends Module {
 		if (saved != null && password.equals(LoginVault.open(saved))) return;
 		LoginVault.put(server, nick(), verb, password);
 		AetherClient.LOG.info("Auto Login: password for {} on {} saved", nick(), server);
-		Chat.info(L.tr("aether.auto_login.saved", "Password for %s saved, encrypted for this computer", server));
+		dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.SERVER, L.tr("aether.auto_login.saved", "Password for %s saved, encrypted for this computer", server));
 	}
 
 	/** A line from the server: answer a request to log in, or notice that the saved password didn't fit. */
@@ -106,7 +106,7 @@ public class AutoLogin extends Module {
 		if (sent != null && now - sentAt < WRONG_WITHIN && WRONG.matcher(lower).find()) {
 			AetherClient.LOG.info("Auto Login: the saved password for {} on {} was refused, forgotten", sent.nick(), sent.server());
 			LoginVault.remove(sent);
-			Chat.info(L.tr("aether.auto_login.wrong", "The saved password for %s didn't fit and was forgotten", sent.server()));
+			dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.SERVER, L.tr("aether.auto_login.wrong", "The saved password for %s didn't fit and was forgotten", sent.server()));
 			sent = null;
 			tries = TRIES;
 			return;

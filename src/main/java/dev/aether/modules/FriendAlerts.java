@@ -34,13 +34,13 @@ public class FriendAlerts extends Module {
 
 	public void onJoin(String name) {
 		if (!joins.get() || !wanted(name)) return;
-		Chat.info(Component.literal(L.tr("aether.friend_alerts.joined", "%s joined", name)).withStyle(ChatFormatting.GREEN));
+		dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.FRIENDS, Component.literal(L.tr("aether.friend_alerts.joined", "%s joined", name)).withStyle(ChatFormatting.GREEN));
 		if (sound.get()) Chat.ping(SoundEvents.NOTE_BLOCK_BELL.value(), 1.4f);
 	}
 
 	public void onLeave(String name) {
 		if (!leaves.get() || !wanted(name)) return;
-		Chat.info(Component.literal(L.tr("aether.friend_alerts.left", "%s left", name)).withStyle(ChatFormatting.GRAY));
+		dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.FRIENDS, Component.literal(L.tr("aether.friend_alerts.left", "%s left", name)).withStyle(ChatFormatting.GRAY));
 		if (sound.get()) Chat.ping(SoundEvents.NOTE_BLOCK_BELL.value(), 0.8f);
 	}
 }

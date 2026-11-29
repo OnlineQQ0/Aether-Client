@@ -208,7 +208,7 @@ public final class ConfigManager {
 		String config = UI.serverConfigs.get(serverKey(ip));
 		if (config == null || config.equals(active) || !exists(config)) return;
 		switchTo(config);
-		dev.aether.util.Chat.info(dev.aether.ui.L.tr("aether.ui.configs.switched", "Config for this server: %s", config));
+		dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.SERVER, dev.aether.ui.L.tr("aether.ui.configs.switched", "Config for this server: %s", config));
 	}
 
 	/** Deletes a config. The last remaining one can't be deleted; deleting the active one falls back to another. */

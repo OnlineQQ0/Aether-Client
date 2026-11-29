@@ -173,12 +173,12 @@ public class ServerShortcuts extends Module {
 		recorded.clear();
 		recordTrigger = null;
 		recordSince = System.currentTimeMillis();
-		Chat.info(L.tr("aether.server_shortcuts.record", "Recording: open the menu with its item and click your way to the place"));
+		dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.SERVER, L.tr("aether.server_shortcuts.record", "Recording: open the menu with its item and click your way to the place"));
 	}
 
 	public void cancelRecording() {
 		recording = false;
-		Chat.info(L.tr("aether.server_shortcuts.cancelled", "Recording cancelled"));
+		dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.SERVER, L.tr("aether.server_shortcuts.cancelled", "Recording cancelled"));
 	}
 
 	/** A slot clicked in any screen; only a server's own menu counts. */
@@ -207,7 +207,7 @@ public class ServerShortcuts extends Module {
 		if (now - lastMenu < 1500) return;
 		recording = false;
 		if (recordTrigger == null) {
-			Chat.info(L.tr("aether.server_shortcuts.no_item", "Not saved: the menu has to be opened with an item from the hotbar"));
+			dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.SERVER, L.tr("aether.server_shortcuts.no_item", "Not saved: the menu has to be opened with an item from the hotbar"));
 			return;
 		}
 		Shortcut s = new Shortcut();
@@ -222,13 +222,13 @@ public class ServerShortcuts extends Module {
 		if (recordingForNavigator) {
 			navigatorRoute = s;
 			saveFile();
-			Chat.info(L.tr("aether.menu_navigator.saved", "Menu Navigator route saved: %s", s.name));
+			dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.SERVER, L.tr("aether.menu_navigator.saved", "Menu Navigator route saved: %s", s.name));
 			return;
 		}
 		shortcuts.add(s);
 		saveFile();
 		arrived(s);
-		Chat.info(L.tr("aether.server_shortcuts.saved", "Shortcut saved: %s", s.name));
+		dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.SERVER, L.tr("aether.server_shortcuts.saved", "Shortcut saved: %s", s.name));
 	}
 
 	// ------------------------------------------------------------------ using one
@@ -325,7 +325,7 @@ public class ServerShortcuts extends Module {
 	private void fail(String key, String fallback) {
 		String name = running.name;
 		stop();
-		Chat.info(L.tr(key, fallback, name));
+		dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.SERVER, L.tr(key, fallback, name));
 	}
 
 	private static String withoutDigits(String s) {

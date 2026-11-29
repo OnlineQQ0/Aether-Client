@@ -252,7 +252,7 @@ public class ItemEditorScreen extends Screen {
 		minecraft.player.inventoryMenu.getSlot(slot).setByPlayer(stack);
 		// the same request the creative inventory makes when you put an item in a slot
 		minecraft.gameMode.handleCreativeModeItemAdd(stack, slot);
-		Chat.info(L.tr("aether.item_editor.applied", "Item changed: %s", stack.getHoverName().getString()));
+		dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CLIENT, L.tr("aether.item_editor.applied", "Item changed: %s", stack.getHoverName().getString()));
 		onClose();
 	}
 
