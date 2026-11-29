@@ -1,7 +1,6 @@
-# Aether Client (Fabric 1.21.11)
+# Aether Client
 
-Client-side mod: fixes for vanilla desyncs plus a few PvP and convenience utilities.
-Open the menu with **Right Shift** (rebindable in Controls → Aether Client).
+A Minecraft 1.21.11 client built on Fabric, with its own launcher. It's made for PvP and for long sessions on big servers: it fixes the small desyncs that cost fights, keeps you on the server when you're away from the keyboard, and looks like one consistent thing from the launcher to the loading screens.
 
 | Launcher | Catalog |
 |---|---|
@@ -11,43 +10,42 @@ Open the menu with **Right Shift** (rebindable in Controls → Aether Client).
 |---|---|
 | ![Client menu](docs/screenshots/menu.png) | ![Loading screen](docs/screenshots/loading.png) |
 
-## Build
+## What's inside
+
+**For fights**
+- Hit, arrow, totem and hotbar slot fixes that remove client-side timing problems (they change what you see and when, never what the server accepts).
+- Trajectories for arrows, pearls, potions and wind charges, effect timers, item counters and a ping graph in a HUD you arrange by dragging.
+- A training arena: an offline world with bots that move, aim, strafe, heal and use crystals, maces and pearls like players, with tier-test kits and adjustable difficulty.
+
+**For long sessions**
+- Server shortcuts: walk through a lobby menu once, and the client can do it again for you.
+- Auto reconnect that keeps trying after kicks, restarts and crashes, gets you back into your game mode, and stops for a ban.
+- Auto login for servers with `/login`, with the password encrypted for your computer and kept out of the chat history.
+- Eco mode from the launcher: a game left running draws almost nothing and barely touches the GPU.
+
+**For everything else**
+- Instant replay: the last minutes of play saved to mp4 with one key, encoded on the GPU.
+- Notifications at the edge of the screen instead of chat spam, with a choice per kind.
+- Motion blur, a custom sky with a living aurora, item physics, a flexible cape, an item editor, a packet log.
+- Three themes: Aether, Dark and Light.
+
+**The launcher** installs the game, Fabric, the client and your mods, keeps several profiles side by side, browses Modrinth, measures what each running game costs, restarts a crashed game, and ships a patched Java and FreeType so known exploits don't reach you.
+
+## Getting it
+
+Download the installer from the Releases page and run it. It installs for your user only, needs no administrator rights, and doesn't touch an existing `.minecraft`. Windows SmartScreen may warn because the installer isn't signed yet.
+
+## Building from source
 
 ```
-gradlew build
+gradlew build                  # the client mod
+gradlew -p launcher jar        # the launcher
 ```
 
-The jar is `build/libs/aether-client-2.4.0.jar`. Requires Fabric Loader 0.17+ and Fabric API for 1.21.11.
+How the code is organized is described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-## Modules
+## License
 
-| Section | Module | What it does |
-|---|---|---|
-| Combat | **Hit Reg** | Shows your hit (red flash, sound, crit particles) the moment you land it instead of one ping later, and drops the server's duplicate copy. Works like BetterHitreg: your attack packet is unchanged, only the visual/audio feedback moves. Counts ghost hits (hits the server never confirmed). |
-| Combat | **Arrow Fix** | Holds the bow release for the 1–3 ticks the server needs to reach the same charge as your client, so spam shots aren't dropped (<3 ticks = no arrow) and "full" shots really leave at full power. Same for crossbow loading. Optional: wait out the target's hurt cooldown so arrows don't bounce off. |
-| Combat | **Totem Fix** | Sends the offhand swap the instant you press the key (vanilla waits for the next tick), verifies the offhand with the server, resyncs if the confirmation never comes, re-checks at low health and warns on screen while a totem is unconfirmed. |
-| Player | **Slot Fix** | Sends the hotbar slot as soon as it changes, re-announces it after respawn/dimension change, optional resync after closing a container, and a manual resync key. |
-| Player | **ClickPearl** | One bind (keyboard or mouse) throws a pearl. From the hotbar if there is one; otherwise it swaps a pearl from the inventory into the slot next to the selected one, throws, and puts everything back. |
-| Player | **FastUse** | Add any number of rules: item (picked from your inventory incl. armor/offhand, or from all items) → action (use once, hold, rapid, move to hand, equip) → hand (main / offhand) → optional Shift while using → optional put everything back → bind. Example: totem → offhand + Shift + use + return. Rules can be disabled or deleted. |
-| Render | **Trajectories** | Predicts the path of flying arrows, tridents, pearls, potions, XP bottles, snowballs, eggs and wind charges (and what you are holding): landing marker, time to land, projectile type, thrower, hit entity. Colors, gradient, width, line style, marker style, see-through, danger warning, label options. Physics mirror the vanilla tick code. Labels show the projectile's item icon. Optional local chat alerts ("Ender Pearl thrown by X → lands at x y z") per projectile type. |
-| Misc | **Auto Input** | Timed left/right clicks (separate intervals, click or hold), held W/A/S/D, pause in menus, disabled for listed nicknames, HUD status. |
-| Misc | **Menu Navigator** | Selects a trigger item (default compass), right-clicks it and clicks up to 5 slots in the opened menu with per-step delays, then closes it and switches back. Starts automatically when the item appears or on a bind; can stop on a given menu title. |
+This is not open-source software. The code is public so it can be read, but all rights are reserved: copying it, reusing it in other projects, redistributing it, or using it to train AI models is not allowed without permission. See [LICENSE](LICENSE).
 
-## Menu
-
-- Sections, module cards (click = settings, right-click = toggle, star = favorite, bind label = set toggle key), search, filters.
-- Configs: create, load, save, delete (with confirm), quick switcher in the status bar. Everything autosaves to the active config.
-- English and Russian (follows the game language). Smooth Inter and Space Grotesk fonts, vector icons (Lucide) and anti-aliased corners rendered at the real pixel size.
-- Themes: 4 base palettes, accent presets + custom color picker, opacity, corner radius, dim/blur/animations.
-- The menu reopens on the page, module, filter and scroll position you left it on.
-
-Binds: click a bind box, then press a key or a mouse button (not LMB). Backspace/Delete clears, Esc cancels, right-click a bind box clears it.
-
-Files: `config/aether/client.json` (theme, menu state, active config) and `config/aether/configs/*.json`.
-
-## Limits worth knowing
-
-- No client mod can make the server accept a hit it rejected. Hit Reg changes *when you see* the hit, like BetterHitreg; Arrow Fix, Totem Fix and Slot Fix remove the client-side timing/desync causes.
-- ClickPearl, FastUse, Auto Input and Menu Navigator click inventory slots without the inventory open and automate input. Many servers forbid that; use them only where allowed.
-
-Third-party assets: Inter and Space Grotesk fonts (SIL OFL 1.1) and Lucide icons (ISC), licenses in `src/main/resources/licenses/`.
+Fonts (Inter, Space Grotesk; SIL OFL 1.1) and icons (Lucide; ISC) keep their own licenses, included in `src/main/resources/licenses/`.
