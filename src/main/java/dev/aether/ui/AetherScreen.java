@@ -1779,7 +1779,7 @@ public class AetherScreen extends Screen {
 		int y = top - (int) state.gridScroll;
 		int cx1 = x1 + pad, cx2 = x2 - pad;
 
-		Draw.label(g, L.ui("themes.base", "Base"), cx1, y, t().textMuted());
+		Draw.label(g, L.ui("themes.base", "Theme"), cx1, y, t().textMuted());
 		y += 10;
 		Theme.Base[] bases = Theme.Base.values();
 		int gap = 6, cw = (cx2 - cx1 - gap * (bases.length - 1)) / bases.length;
@@ -1799,50 +1799,7 @@ public class AetherScreen extends Screen {
 		}
 		y += 54;
 
-		Draw.label(g, L.ui("themes.accent", "Accent"), cx1, y, t().textMuted());
-		y += 10;
-		int sx = cx1;
-		for (int preset : Theme.ACCENT_PRESETS) {
-			boolean active = t().accent == preset;
-			Draw.round(g, sx, y, sx + 18, y + 18, 9, 0xFF000000 | preset);
-			if (active) Draw.outline(g, sx - 2, y - 2, sx + 20, y + 20, 10, t().text());
-			hits.add(sx, y, sx + 18, y + 18, (mx, my, b) -> {
-				t().accent = preset;
-				ConfigManager.markDirty();
-			});
-			sx += 24;
-		}
-		boolean customOpen = "theme.accent".equals(openPicker);
-		w.button(g, sx + 4, y, 70, 18, customOpen ? L.ui("themes.close", "Close") : L.ui("themes.custom", "Custom"), false, () -> openPicker = customOpen ? null : "theme.accent");
-		y += 26;
-		if (customOpen) {
-			int pw2 = Math.min(220, cx2 - cx1);
-			w.colorPicker(g, cx1, y, pw2, "theme.accent", 0xFF000000 | t().accent, false, v -> {
-				t().accent = v & 0xFFFFFF;
-				ConfigManager.markDirty();
-			}, hexField);
-			y += w.pickerHeight(false) + 8;
-		}
-
 		int colW = Math.min(260, cx2 - cx1);
-		y = themeColor(g, cx1, cx1 + colW, y, L.ui("themes.accent2", "Second accent"), "theme.accent2", t().accent2, v -> t().accent2 = v);
-		if (t().base == Theme.Base.CUSTOM) {
-			Theme.Base c = Theme.Base.CUSTOM;
-			y += 4;
-			Draw.label(g, L.ui("themes.own_colors", "Your colors"), cx1, y, t().textMuted());
-			y += 12;
-			y = themeColor(g, cx1, cx1 + colW, y, L.ui("themes.c.background", "Background"), "theme.c.bg", c.background, v -> c.background = v);
-			y = themeColor(g, cx1, cx1 + colW, y, L.ui("themes.c.sidebar", "Sidebar"), "theme.c.side", c.sidebar, v -> c.sidebar = v);
-			y = themeColor(g, cx1, cx1 + colW, y, L.ui("themes.c.card", "Cards"), "theme.c.card", c.card, v -> c.card = v);
-			y = themeColor(g, cx1, cx1 + colW, y, L.ui("themes.c.border", "Borders"), "theme.c.border", c.border, v -> c.border = v);
-			y = themeColor(g, cx1, cx1 + colW, y, L.ui("themes.c.text", "Text"), "theme.c.text", c.text, v -> c.text = v);
-			y = themeColor(g, cx1, cx1 + colW, y, L.ui("themes.c.dim", "Secondary text"), "theme.c.dim", c.textDim, v -> {
-				c.textDim = v;
-				c.textMuted = Draw.mix(0xFF000000 | v, 0xFF000000 | c.background, 0.35f) & 0xFFFFFF;
-			});
-		}
-		y += 4;
-
 		Draw.label(g, L.ui("themes.picture", "Main menu picture"), cx1, y, t().textMuted());
 		y += 12;
 		w.button(g, cx1, y, 126, 18, L.ui("themes.picture.choose", "Choose picture..."), true, () -> MenuImage.choose(() -> toast(L.ui("themes.picture.done", "Picture set"))));
@@ -1907,24 +1864,6 @@ public class AetherScreen extends Screen {
 		state.gridScroll = Mth.clamp(state.gridScroll, 0, max);
 		hits.scroll(x1, top, x2, bottom, a -> state.gridScroll = Mth.clamp(state.gridScroll - a * 24, 0, max));
 		scrollbar(g, x2 - 6, top, bottom, state.gridScroll, max, bottom - top);
-	}
-
-	/** A labelled color swatch that opens the picker below it. */
-	private int themeColor(GuiGraphics g, int x1, int x2, int y, String name, String id, int rgb, java.util.function.IntConsumer set) {
-		boolean open = id.equals(openPicker);
-		Draw.text(g, name, x1, y + 3, t().textDim());
-		Draw.round(g, x2 - 30, y, x2, y + 14, 3, 0xFF000000 | rgb);
-		Draw.outline(g, x2 - 30, y, x2, y + 14, 3, open ? t().accent() : t().border());
-		hits.add(x1, y, x2, y + 14, (mx, my, b) -> openPicker = open ? null : id);
-		y += 19;
-		if (open) {
-			w.colorPicker(g, x1, y, x2 - x1, id, 0xFF000000 | rgb, false, v -> {
-				set.accept(v & 0xFFFFFF);
-				ConfigManager.markDirty();
-			}, hexField);
-			y += w.pickerHeight(false) + 8;
-		}
-		return y;
 	}
 
 	private int themeToggle(GuiGraphics g, int x1, int x2, int y, String name, String id, boolean on, Runnable flip) {

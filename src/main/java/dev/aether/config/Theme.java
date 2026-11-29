@@ -2,18 +2,16 @@ package dev.aether.config;
 
 import com.google.gson.JsonObject;
 
-/** UI colors. Base palette comes from a preset, the accent is free. */
+/** UI colors: one of three fixed themes, all with the Aether violet; panel settings (opacity, corners, size) stay free. */
 public class Theme {
 	public enum Base {
-		MIDNIGHT("Midnight", 0x11141D, 0x0E1016, 0x13161E, 0x272A34, 0xFFFFFF, 0xA4A8B4, 0x686B76),
-		GRAPHITE("Graphite", 0x141414, 0x1B1B1D, 0x222225, 0x323236, 0xF5F5F5, 0x9A9AA0, 0x66666C),
-		OCEAN("Deep Ocean", 0x0C1520, 0x101C2A, 0x152434, 0x223449, 0xEEF6FF, 0x84A0BC, 0x55708C),
-		LIGHT("Daylight", 0xEEF0F6, 0xF7F8FB, 0xFFFFFF, 0xD8DBE6, 0x161827, 0x4B5068, 0x767B92),
-		/** The player's own colors; the only one whose values change. */
-		CUSTOM("Custom", 0x11141D, 0x0E1016, 0x13161E, 0x272A34, 0xFFFFFF, 0xA4A8B4, 0x686B76);
+		/** The client's own: the blue-black of the night sky. */
+		AETHER("Aether", 0x11141D, 0x0E1016, 0x13161E, 0x272A34, 0xFFFFFF, 0xA4A8B4, 0x686B76),
+		DARK("Dark", 0x141414, 0x1B1B1D, 0x222225, 0x323236, 0xF5F5F5, 0x9A9AA0, 0x66666C),
+		LIGHT("Light", 0xEEF0F6, 0xF7F8FB, 0xFFFFFF, 0xD8DBE6, 0x161827, 0x4B5068, 0x767B92);
 
 		public final String label;
-		public int background, sidebar, card, border, text, textDim, textMuted;
+		public final int background, sidebar, card, border, text, textDim, textMuted;
 
 		Base(String label, int background, int sidebar, int card, int border, int text, int textDim, int textMuted) {
 			this.label = label;
@@ -27,13 +25,11 @@ public class Theme {
 		}
 	}
 
-	public static final int[] ACCENT_PRESETS = {0x8A5CFF, 0x3B82F6, 0x22C55E, 0xEF4444, 0xF59E0B, 0xEC4899, 0x14B8A6, 0xE5E7EB};
-
-	public Base base = Base.MIDNIGHT;
-	public int accent = 0x8A5CFF;
-	public int success = 0x5FE0B8;
+	public Base base = Base.AETHER;
+	public final int accent = 0x8A5CFF;
+	public final int success = 0x5FE0B8;
 	/** Second colour of the selection gradients (accent on the left fading into this). */
-	public int accent2 = 0x4CC9F0;
+	public final int accent2 = 0x4CC9F0;
 	/** 0-255, alpha of the panel background. */
 	public int opacity = 220;
 	public int radius = 5;
@@ -135,30 +131,25 @@ public class Theme {
 	public JsonObject save() {
 		JsonObject o = new JsonObject();
 		o.addProperty("base", base.name());
-		o.addProperty("accent", accent);
 		o.addProperty("opacity", opacity);
 		o.addProperty("radius", radius);
 		o.addProperty("dimBackground", dimBackground);
 		o.addProperty("blur", blur);
 		o.addProperty("menuScale", menuScale);
 		o.addProperty("animations", animations);
-		o.addProperty("accent2", accent2);
 		o.addProperty("menuImage", menuImage);
 		o.addProperty("menuImageDim", menuImageDim);
 		o.addProperty("menuImageEffects", menuImageEffects);
-		Base c = Base.CUSTOM;
-		com.google.gson.JsonArray custom = new com.google.gson.JsonArray();
-		for (int v : new int[]{c.background, c.sidebar, c.card, c.border, c.text, c.textDim, c.textMuted}) custom.add(v);
-		o.add("custom", custom);
 		return o;
 	}
 
 	public void load(JsonObject o) {
-		try {
-			if (o.has("base")) base = Base.valueOf(o.get("base").getAsString());
-		} catch (IllegalArgumentException ignored) {
-		}
-		if (o.has("accent")) accent = o.get("accent").getAsInt() & 0xFFFFFF;
+		// the five old themes fold into the three: the light one stays light, graphite becomes the dark one
+		if (o.has("base")) base = switch (o.get("base").getAsString()) {
+			case "LIGHT" -> Base.LIGHT;
+			case "DARK", "GRAPHITE" -> Base.DARK;
+			default -> Base.AETHER;
+		};
 		if (o.has("opacity")) opacity = Math.max(120, Math.min(255, o.get("opacity").getAsInt()));
 		// 238 was the old default; move people still on it to the new, glassier one
 		if (opacity == 238) opacity = 220;
@@ -167,20 +158,8 @@ public class Theme {
 		if (o.has("blur")) blur = o.get("blur").getAsBoolean();
 		if (o.has("menuScale")) menuScale = Math.max(0.6f, Math.min(1.4f, o.get("menuScale").getAsFloat()));
 		if (o.has("animations")) animations = o.get("animations").getAsBoolean();
-		if (o.has("accent2")) accent2 = o.get("accent2").getAsInt() & 0xFFFFFF;
 		if (o.has("menuImage")) menuImage = o.get("menuImage").getAsBoolean();
 		if (o.has("menuImageDim")) menuImageDim = Math.max(0, Math.min(200, o.get("menuImageDim").getAsInt()));
 		if (o.has("menuImageEffects")) menuImageEffects = o.get("menuImageEffects").getAsBoolean();
-		if (o.has("custom") && o.getAsJsonArray("custom").size() == 7) {
-			var a = o.getAsJsonArray("custom");
-			Base c = Base.CUSTOM;
-			c.background = a.get(0).getAsInt() & 0xFFFFFF;
-			c.sidebar = a.get(1).getAsInt() & 0xFFFFFF;
-			c.card = a.get(2).getAsInt() & 0xFFFFFF;
-			c.border = a.get(3).getAsInt() & 0xFFFFFF;
-			c.text = a.get(4).getAsInt() & 0xFFFFFF;
-			c.textDim = a.get(5).getAsInt() & 0xFFFFFF;
-			c.textMuted = a.get(6).getAsInt() & 0xFFFFFF;
-		}
 	}
 }
