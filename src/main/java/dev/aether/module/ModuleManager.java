@@ -58,6 +58,7 @@ public final class ModuleManager {
 	public static AutoReconnect AUTO_RECONNECT;
 	public static AutoLogin AUTO_LOGIN;
 	public static InstantReplay INSTANT_REPLAY;
+	public static Notifications NOTIFICATIONS;
 	public static KillEffect KILL_EFFECT;
 	public static TitleMenu TITLE_MENU;
 	public static Screenshots SCREENSHOTS;
@@ -111,6 +112,7 @@ public final class ModuleManager {
 		AUTO_RECONNECT = add(new AutoReconnect());
 		AUTO_LOGIN = add(new AutoLogin());
 		INSTANT_REPLAY = add(new InstantReplay());
+		NOTIFICATIONS = add(new Notifications());
 		KILL_EFFECT = add(new KillEffect());
 		TITLE_MENU = add(new TitleMenu());
 		SCREENSHOTS = add(new Screenshots());

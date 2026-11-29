@@ -53,7 +53,7 @@ public class InstantReplay extends Module {
 			} catch (IOException e) {
 				AetherClient.LOG.warn("Replay: couldn't ask the launcher for ffmpeg: {}", e.toString());
 			}
-			Chat.info(L.tr("aether.instant_replay.no_ffmpeg", "Instant Replay needs ffmpeg: the launcher downloads it on the next game start"));
+			dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CAPTURE, L.tr("aether.instant_replay.no_ffmpeg", "Instant Replay needs ffmpeg: the launcher downloads it on the next game start"));
 			return;
 		}
 		if (encoder != null || detecting) return;
@@ -87,7 +87,7 @@ public class InstantReplay extends Module {
 				recording = wanted;
 			} catch (IOException e) {
 				AetherClient.LOG.warn("Replay: ffmpeg didn't start: {}", e.toString());
-				Chat.info(L.tr("aether.instant_replay.failed", "Instant Replay couldn't start ffmpeg"));
+				dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CAPTURE, L.tr("aether.instant_replay.failed", "Instant Replay couldn't start ffmpeg"));
 				setEnabled(false);
 				return;
 			}
@@ -118,10 +118,10 @@ public class InstantReplay extends Module {
 			try {
 				Path out = current.save(FOLDER, LocalDateTime.now().format(NAME), seconds);
 				AetherClient.LOG.info("Replay: saved {}", out);
-				mc.execute(() -> Chat.info(L.tr("aether.instant_replay.saved", "Replay saved: %s", out.getFileName())));
+				mc.execute(() -> dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CAPTURE, L.tr("aether.instant_replay.saved", "Replay saved: %s", out.getFileName())));
 			} catch (IOException e) {
 				AetherClient.LOG.warn("Replay: not saved: {}", e.getMessage());
-				mc.execute(() -> Chat.info(L.tr("aether.instant_replay.not_saved", "Replay not saved: %s", e.getMessage())));
+				mc.execute(() -> dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CAPTURE, L.tr("aether.instant_replay.not_saved", "Replay not saved: %s", e.getMessage())));
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 			} finally {

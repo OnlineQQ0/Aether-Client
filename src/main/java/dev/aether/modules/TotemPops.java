@@ -34,7 +34,7 @@ public class TotemPops extends Module {
 		String name = player.getName().getString();
 		int n = pops.merge(name, 1, Integer::sum);
 		if (chat.get()) {
-			Chat.info(Component.literal(L.tr("aether.totem_pops.popped", "%s popped a totem (%d)", name, n)).withStyle(ChatFormatting.GOLD));
+			dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.TOTEMS, Component.literal(L.tr("aether.totem_pops.popped", "%s popped a totem (%d)", name, n)).withStyle(ChatFormatting.GOLD));
 		}
 	}
 
@@ -42,7 +42,7 @@ public class TotemPops extends Module {
 		String name = player.getName().getString();
 		Integer n = pops.remove(name);
 		if (isEnabled() && chat.get() && n != null && n > 0) {
-			Chat.info(Component.literal(L.tr("aether.totem_pops.died", "%s died after %d totems", name, n)).withStyle(ChatFormatting.RED));
+			dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.TOTEMS, Component.literal(L.tr("aether.totem_pops.died", "%s died after %d totems", name, n)).withStyle(ChatFormatting.RED));
 		}
 	}
 

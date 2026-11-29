@@ -24,7 +24,7 @@ import java.util.function.Predicate;
  * HUD editor. A group's position is stored as a fraction of the free space, so it never leaves the screen.
  */
 public class ItemHud extends Module {
-	public static final String[] ELEMENTS = {"totems", "pearls", "gapples", "arrows", "xp", "helmet", "chest", "legs", "boots", "effects", "fps", "ping", "tps", "cps", "speed", "cooldowns", "events", "scoreboard", "bossbar", "title"};
+	public static final String[] ELEMENTS = {"totems", "pearls", "gapples", "arrows", "xp", "helmet", "chest", "legs", "boots", "effects", "fps", "ping", "tps", "cps", "speed", "cooldowns", "events", "scoreboard", "bossbar", "title", "notifications"};
 
 	private final BoolSetting totems = bool("totems", "Totems", true);
 	private final BoolSetting pearls = bool("pearls", "Ender pearls", true);
@@ -146,6 +146,7 @@ public class ItemHud extends Module {
 		groups.add(items);
 		groups.add(armorGroup);
 		for (String id : List.of("scoreboard", "bossbar", "title")) groups.add(gameElement(id));
+		groups.add(notificationsGroup());
 	}
 
 	private static Group eventsGroup() {
@@ -164,6 +165,17 @@ public class ItemHud extends Module {
 		}
 		if (cells.isEmpty() && editing) cells.add(new Cell("events", new ItemStack(Items.CLOCK), dev.aether.ui.L.ui("hud.events", "Events"), 0xFF8A8F9C));
 		return cells;
+	}
+
+	/** The client's messages: their own panels, so no background; at the left under the counters, clear of the screenshot preview. */
+	private static Group notificationsGroup() {
+		Group g = new Group();
+		g.items.add("notifications");
+		g.vertical = true;
+		g.background = false;
+		g.px = 0;
+		g.py = 0.12f;
+		return g;
 	}
 
 	/** A group holding the game's own scoreboard, boss bars or title, about where the game puts them. */
@@ -399,6 +411,10 @@ public class ItemHud extends Module {
 		if (id.equals("scoreboard")) return gameCell(id, scoreboardMode, editing);
 		if (id.equals("bossbar")) return gameCell(id, bossBarMode, editing);
 		if (id.equals("title")) return gameCell(id, titleMode, editing);
+		if (id.equals("notifications")) {
+			Custom toasts = dev.aether.util.Notify.element(editing);
+			return toasts == null ? List.of() : List.of(new Cell(id, ItemStack.EMPTY, null, dev.aether.ui.L.ui("hud.notifications", "Notifications"), 0xFFFFFFFF, toasts));
+		}
 		if (List.of("fps", "ping", "tps", "cps", "speed").contains(id)) {
 			Cell c = counterCell(id);
 			return c == null ? List.of() : List.of(c);
@@ -532,6 +548,10 @@ public class ItemHud extends Module {
 			}
 			if (List.of("scoreboard", "bossbar", "title").contains(id)) {
 				groups.add(gameElement(id));
+				continue;
+			}
+			if (id.equals("notifications")) {
+				groups.add(notificationsGroup());
 				continue;
 			}
 			Group g = new Group();

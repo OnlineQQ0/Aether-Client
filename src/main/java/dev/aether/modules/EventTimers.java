@@ -139,7 +139,7 @@ public class EventTimers extends Module {
 			if (remind.get() && !e.reminded && e.end - now <= remindAt.get() * 1000) {
 				e.reminded = true;
 				String where = e.coords == null ? "" : " (" + e.coords + ")";
-				Chat.info(Component.literal(L.tr("aether.event_timers.soon", "%s starts in %s", e.name, format(e.end - now)) + where).withStyle(ChatFormatting.GOLD));
+				dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.EVENTS, Component.literal(L.tr("aether.event_timers.soon", "%s starts in %s", e.name, format(e.end - now)) + where).withStyle(ChatFormatting.GOLD));
 				if (sound.get()) Chat.ping(SoundEvents.NOTE_BLOCK_PLING.value(), 1.2f);
 			}
 		}

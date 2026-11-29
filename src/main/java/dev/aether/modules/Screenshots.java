@@ -118,7 +118,7 @@ public class Screenshots extends Module {
 	public void run(String action, String name) {
 		File f = resolve(name);
 		if (f == null && !action.equals("folder")) {
-			Chat.info(L.tr("aether.screenshots.missing", "That screenshot is gone"));
+			dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CAPTURE, L.tr("aether.screenshots.missing", "That screenshot is gone"));
 			return;
 		}
 		switch (action) {
@@ -135,7 +135,7 @@ public class Screenshots extends Module {
 	private void copy(File f) {
 		if (Util.getPlatform() != Util.OS.WINDOWS) {
 			mc.keyboardHandler.setClipboard(f.getAbsolutePath());
-			Chat.info(L.tr("aether.screenshots.copied_path", "Copied the file path"));
+			dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CAPTURE, L.tr("aether.screenshots.copied_path", "Copied the file path"));
 			return;
 		}
 		Util.ioPool().execute(() -> {
@@ -145,7 +145,7 @@ public class Screenshots extends Module {
 				// the path goes in through the environment, never into the command text
 				pb.environment().put("AETHER_SHOT", f.getAbsolutePath());
 				int code = pb.start().waitFor();
-				mc.execute(() -> Chat.info(code == 0 ? L.tr("aether.screenshots.copied", "Screenshot copied, paste it anywhere") : L.tr("aether.screenshots.copy_failed", "Could not copy the screenshot")));
+				mc.execute(() -> dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CAPTURE, code == 0 ? L.tr("aether.screenshots.copied", "Screenshot copied, paste it anywhere") : L.tr("aether.screenshots.copy_failed", "Could not copy the screenshot")));
 			} catch (Exception e) {
 				AetherClient.LOG.warn("Could not copy screenshot", e);
 			}
@@ -156,9 +156,9 @@ public class Screenshots extends Module {
 		try {
 			Files.deleteIfExists(f.toPath());
 			if (f.equals(file)) file = null;
-			Chat.info(L.tr("aether.screenshots.deleted", "Screenshot deleted"));
+			dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CAPTURE, L.tr("aether.screenshots.deleted", "Screenshot deleted"));
 		} catch (Exception e) {
-			Chat.info(L.tr("aether.screenshots.delete_failed", "Could not delete the screenshot"));
+			dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CAPTURE, L.tr("aether.screenshots.delete_failed", "Could not delete the screenshot"));
 		}
 	}
 

@@ -34,7 +34,7 @@ public class ItemEditor extends Module {
 		if (bind != open.get() || !inGame() || mc.screen != null) return false;
 		ItemStack stack = mc.player.getMainHandItem();
 		if (stack.isEmpty()) {
-			Chat.info(L.tr("aether.item_editor.empty", "Take the item in your hand first"));
+			dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CLIENT, L.tr("aether.item_editor.empty", "Take the item in your hand first"));
 			return true;
 		}
 		// looking at someone when it opens: their items can be copied from the Collection section
