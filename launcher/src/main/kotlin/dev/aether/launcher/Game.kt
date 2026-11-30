@@ -36,10 +36,10 @@ class Game(private val mc: String, private val loader: String, private val home:
 		if (!request.isRegularFile()) return
 		val folder = home.resolve("tools").resolve("ffmpeg").createDirectories()
 		if (!folder.resolve("ffmpeg.exe").isRegularFile()) {
-			progress("Скачиваю ffmpeg для повтора")
+			progress(tr("Скачиваю ffmpeg для повтора", "Downloading ffmpeg for replays"))
 			val zip = Modrinth.bytes(FFMPEG_URL)
 			val sum = java.security.MessageDigest.getInstance("SHA-256").digest(zip).joinToString("") { "%02x".format(it) }
-			if (sum != FFMPEG_SHA256) throw IOException("ffmpeg повреждён при загрузке")
+			if (sum != FFMPEG_SHA256) throw IOException(tr("ffmpeg повреждён при загрузке", "ffmpeg got corrupted while downloading"))
 			java.util.zip.ZipInputStream(zip.inputStream()).use { entries ->
 				generateSequence { entries.nextEntry }.forEach { entry ->
 					val name = entry.name.substringAfterLast('/')
@@ -64,12 +64,12 @@ class Game(private val mc: String, private val loader: String, private val home:
 		val assets = home.resolve("assets")
 		val prism = Prism.dataDir
 
-		progress("Проверяю файлы игры")
+		progress(tr("Проверяю файлы игры", "Checking game files"))
 		val vanillaFile = meta.resolve("$mc.json")
 		if (!vanillaFile.isRegularFile()) {
 			val manifest = JsonParser.parseString(String(Modrinth.bytes(MANIFEST), Charsets.UTF_8)).asJsonObject
 			val entry = manifest.getAsJsonArray("versions").map { it.asJsonObject }.lastOrNull { it.get("id").asString == mc }
-				?: throw IOException("Mojang не знает версию $mc")
+				?: throw IOException(tr("Mojang не знает версию $mc", "Mojang doesn't know version $mc"))
 			fetch(entry.text("url")!!, vanillaFile, entry.text("sha1"))
 		}
 		val fabricFile = meta.resolve("fabric-$mc-$loader.json")
@@ -79,7 +79,7 @@ class Game(private val mc: String, private val loader: String, private val home:
 
 		val clientInfo = vanilla.getAsJsonObject("downloads").getAsJsonObject("client")
 		val client = home.resolve("client").resolve("$mc.jar")
-		if (!client.isRegularFile()) progress("Скачиваю игру $mc")
+		if (!client.isRegularFile()) progress(tr("Скачиваю игру $mc", "Downloading the game $mc"))
 		fetch(clientInfo.text("url")!!, client, clientInfo.text("sha1"), prism.resolve("libraries/com/mojang/minecraft/$mc/minecraft-$mc-client.jar"))
 
 		// libraries: Mojang's, then Fabric's (a newer copy of the same library replaces the older one)
@@ -97,7 +97,7 @@ class Game(private val mc: String, private val loader: String, private val home:
 				sha1 = SAFE_FREETYPE_SHA1
 			}
 			val file = libraries.resolve(path)
-			if (!file.isRegularFile()) progress("Библиотека ${file.name}")
+			if (!file.isRegularFile()) progress(tr("Библиотека ${file.name}", "Library ${file.name}"))
 			fetch(url, file, sha1, prism.resolve("libraries").resolve(path))
 			classpath[libraryKey(name)] = file
 		}
@@ -105,7 +105,7 @@ class Game(private val mc: String, private val loader: String, private val home:
 			val name = lib.text("name")!!
 			val path = mavenPath(name)
 			val file = libraries.resolve(path)
-			if (!file.isRegularFile()) progress("Библиотека ${file.name}")
+			if (!file.isRegularFile()) progress(tr("Библиотека ${file.name}", "Library ${file.name}"))
 			fetch(lib.text("url") + path, file, lib.text("sha1"), prism.resolve("libraries").resolve(path))
 			classpath[libraryKey(name)] = file
 		}
@@ -126,7 +126,7 @@ class Game(private val mc: String, private val loader: String, private val home:
 						val relative = hash.take(2) + "/" + hash
 						fetch("https://resources.download.minecraft.net/$relative", assets.resolve("objects").resolve(relative), hash, prism.resolve("assets/objects").resolve(relative))
 						val n = done.incrementAndGet()
-						if (n % 50 == 0 || n == missing.size) progress("Ресурсы игры: $n из ${missing.size}")
+						if (n % 50 == 0 || n == missing.size) progress(tr("Ресурсы игры: $n из ${missing.size}", "Game assets: $n of ${missing.size}"))
 					}
 				}.forEach { it.get() }
 			} finally {
@@ -237,7 +237,7 @@ class Game(private val mc: String, private val loader: String, private val home:
 			val part = Files.createTempFile(target.parent, "dl", ".part")
 			try {
 				Files.write(part, Modrinth.bytes(url))
-				if (sha1 != null && !Modrinth.sha1(part).equals(sha1, ignoreCase = true)) throw IOException("Файл повреждён при загрузке: ${target.name}")
+				if (sha1 != null && !Modrinth.sha1(part).equals(sha1, ignoreCase = true)) throw IOException(tr("Файл повреждён при загрузке: ${target.name}", "File got corrupted while downloading: ${target.name}"))
 				Files.move(part, target, StandardCopyOption.REPLACE_EXISTING)
 			} finally {
 				Files.deleteIfExists(part)

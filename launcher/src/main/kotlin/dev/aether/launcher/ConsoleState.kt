@@ -34,9 +34,9 @@ class ConsoleState(private val state: LauncherState) {
 		if (lines.size > MAX_LINES) lines.removeRange(0, lines.size - MAX_LINES + 2_000)
 	}
 
-	fun note(text: String) = append("[лаунчер] $text", Aether.AccentText)
+	fun note(text: String) = append(tr("[лаунчер] $text", "[launcher] $text"), Aether.AccentText)
 
-	fun trace(e: Throwable) = append("[лаунчер] " + StringWriter().also { e.printStackTrace(PrintWriter(it)) }, Aether.Bad)
+	fun trace(e: Throwable) = append(tr("[лаунчер] ", "[launcher]") + StringWriter().also { e.printStackTrace(PrintWriter(it)) }, Aether.Bad)
 
 	fun clear() = lines.clear()
 
@@ -57,7 +57,7 @@ class ConsoleState(private val state: LauncherState) {
 		problem = null
 		lines.clear()
 		lastColor = Aether.Log
-		note("Игра запущена (процесс ${process.pid()})")
+		note(tr("Игра запущена (процесс ${process.pid()})", "Game started (process ${process.pid()})"))
 		val startedAt = System.currentTimeMillis() - 2000
 		val queue = ConcurrentLinkedQueue<String>()
 		// the end of the output, for working out what went wrong
@@ -83,7 +83,7 @@ class ConsoleState(private val state: LauncherState) {
 				live = false
 				// everything up to here was already shown from the process itself
 				position = runCatching { Files.size(logFile()) }.getOrDefault(Long.MAX_VALUE)
-				note("Игра завершилась, код выхода $code")
+				note(tr("Игра завершилась, код выхода $code", "Game ended, exit code $code"))
 				state.ended(profile, code, startedAt, kept.toString())
 				state.refresh()
 			}
@@ -103,7 +103,7 @@ class ConsoleState(private val state: LauncherState) {
 			if (size < position) {
 				position = 0
 				carry = ""
-				append("———— новый запуск ————", Aether.AccentText)
+				append(tr("———— новый запуск ————", "———— new start ————"), Aether.AccentText)
 			}
 			if (size == position) return
 			val chunk = Files.newByteChannel(file).use { channel ->
@@ -173,7 +173,7 @@ class CatalogState(private val state: LauncherState) {
 		if (reset) {
 			offset = 0
 			hits.clear()
-			title = "Загружаю…"
+			title = tr("Загружаю…", "Loading…")
 		}
 		loading = true
 		val from = offset
@@ -190,7 +190,7 @@ class CatalogState(private val state: LauncherState) {
 				hits.addAll(found)
 				offset = from + found.size
 				more = found.size == Modrinth.PAGE
-				title = if (found.isEmpty() && from == 0) "Ничего не найдено" else if (q.isEmpty()) "Популярное" else ""
+				title = if (found.isEmpty() && from == 0) tr("Ничего не найдено", "Nothing found") else if (q.isEmpty()) tr("Популярное", "Popular") else ""
 			}
 		}
 	}

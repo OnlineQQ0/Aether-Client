@@ -357,7 +357,9 @@ public final class Draw {
 		int left = Math.round(x1 * s), top = Math.round(y1 * s), right = Math.round(x2 * s), bottom = Math.round(y2 * s);
 		int radius = Math.min(Math.round(r * s), Math.min((right - left) / 2, (bottom - top) / 2));
 		int line = Math.max(1, Math.round(s * 0.75f));
-		g.fill(x1 - 1, y1 - 1, x2 + 1, y2 + 1, 0);
+		// the game sorts a layer's pieces by how they're drawn, so a hairline in the same layer as the button's ground
+		// could end up under it (at some menu scales the bottom edge vanished); its own layer keeps it on top
+		g.nextStratum();
 		g.pose().pushMatrix();
 		g.pose().scale(1 / s, 1 / s);
 		int pieces = Math.max(2, (right - left - 2 * radius) / Math.max(1, Math.round(8 * s)));

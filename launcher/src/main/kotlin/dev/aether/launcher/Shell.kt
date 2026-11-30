@@ -126,9 +126,9 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 			label = "page",
 		) { shown -> Page(state, shown) }
 
-		val status = if (state.busy && state.status.isEmpty()) "Работаю…" else state.status
+		val status = if (state.busy && state.status.isEmpty()) tr("Работаю…", "Working…") else state.status
 		Label(status, Aether.body(12.5.sp, state.statusColor), Modifier.at(SIDE + 28, H - 36, PW - 56 - if (state.busy) 100 else 0).rise(part(SPLASH_MS + 180, 380), y = 16f))
-		if (state.busy) AetherButton("Отменить", Kind.Glass, Modifier.at(W - 28 - 92, H - 42, 92, 26)) { state.cancel() }
+		if (state.busy) AetherButton(tr("Отменить", "Cancel"), Kind.Glass, Modifier.at(W - 28 - 92, H - 42, 92, 26)) { state.cancel() }
 		val splash = 1 - part(SPLASH_MS - 200, 320)
 		if (splash > 0) Splash(opening.value, splash)
 		}
@@ -288,7 +288,7 @@ private fun Sidebar(state: LauncherState) {
 	Canvas(Modifier.at(24, 22, 22, 22)) { drawPath(markPath(size.width), Aether.Accent) }
 	Text("AETHER", Aether.title(19.sp), Modifier.at(56, 20))
 	Text("L A U N C H E R", Aether.bold(9.5.sp, Aether.Dim), Modifier.at(57, 44))
-	Text("В Е Р С И И", Aether.bold(9.5.sp, Aether.Dim), Modifier.at(24, 90))
+	Text(tr("В Е Р С И И", "V E R S I O N S"), Aether.bold(9.5.sp, Aether.Dim), Modifier.at(24, 90))
 
 	val installed = state.installed
 	Box(
@@ -299,7 +299,7 @@ private fun Sidebar(state: LauncherState) {
 		Row(Modifier.at(14, 33), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
 			Dot(if (installed) Aether.Ok else Aether.Dim)
 			Spacer(Modifier.width(6.dp))
-			Text(if (installed) "установлена" else "не установлена", Aether.body(11.5.sp, Aether.Muted))
+			Text(if (installed) tr("установлена", "installed") else tr("не установлена", "not installed"), Aether.body(11.5.sp, Aether.Muted))
 		}
 	}
 
@@ -307,7 +307,7 @@ private fun Sidebar(state: LauncherState) {
 
 	val update = state.update
 	if (update != null) {
-		AetherButton("Обновить до ${update.version}", Kind.Chip, Modifier.at(14, H - 48, SIDE - 28, 32), enabled = !state.busy, selected = true) { state.installUpdate() }
+		AetherButton(tr("Обновить до ${update.version}", "Update to ${update.version}"), Kind.Chip, Modifier.at(14, H - 48, SIDE - 28, 32), enabled = !state.busy, selected = true) { state.installUpdate() }
 		return
 	}
 	val games = remember(state.revision) { state.playingCount }
@@ -316,9 +316,9 @@ private fun Sidebar(state: LauncherState) {
 		Spacer(Modifier.width(7.dp))
 		Text(
 			when (games) {
-				0 -> "Свой запуск  ·  Java ${Runtime.version().feature()}"
-				1 -> "Игра запущена"
-				else -> "Запущено игр: $games"
+				0 -> tr("Свой запуск  ·  Java ${Runtime.version().feature()}", "Own runtime  ·  Java ${Runtime.version().feature()}")
+				1 -> tr("Игра запущена", "Game running")
+				else -> tr("Запущено игр: $games", "Games running: $games")
 			},
 			Aether.body(11.5.sp, Aether.Muted),
 		)

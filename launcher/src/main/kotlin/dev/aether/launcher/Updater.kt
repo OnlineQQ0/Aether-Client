@@ -42,7 +42,7 @@ object Updater {
 		val now = current ?: return null
 		val manifest = Modrinth.bytes(LATEST + "update.json")
 		val signature = String(Modrinth.bytes(LATEST + "update.json.sig"), Charsets.US_ASCII).trim()
-		if (!verify(manifest, signature)) throw IOException("подпись обновления не сходится")
+		if (!verify(manifest, signature)) throw IOException(tr("подпись обновления не сходится", "the update's signature doesn't match"))
 		val json = JsonParser.parseString(String(manifest, Charsets.UTF_8)).asJsonObject
 		val release = parse(json)
 		return release.takeIf { newer(it.version, now) }
@@ -61,10 +61,10 @@ object Updater {
 
 	/** Downloads and checks the new jar, then restarts into it. Returns only if something went wrong. */
 	fun install(release: Release, progress: (String) -> Unit) {
-		val target = appJar ?: throw IOException("обновлять можно только установленный лаунчер")
-		progress("Скачиваю обновление ${release.version}")
+		val target = appJar ?: throw IOException(tr("обновлять можно только установленный лаунчер", "only an installed launcher can be updated"))
+		progress(tr("Скачиваю обновление ${release.version}", "Downloading update ${release.version}"))
 		val jar = Modrinth.bytes(release.jarUrl)
-		if (jar.size.toLong() != release.size || sha256(jar) != release.sha256) throw IOException("файл обновления повреждён")
+		if (jar.size.toLong() != release.size || sha256(jar) != release.sha256) throw IOException(tr("файл обновления повреждён", "the update file is corrupted"))
 		val staged = target.resolveSibling("aether-launcher.jar.new")
 		Files.write(staged, jar)
 		val exe = target.parent.parent.resolve("Aether Launcher.exe")
@@ -75,7 +75,7 @@ object Updater {
 			"Start-Process -FilePath '${exe.ps()}'"
 		ProcessBuilder("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script)
 			.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
-		progress("Перезапускаю лаунчер")
+		progress(tr("Перезапускаю лаунчер", "Restarting the launcher"))
 		kotlin.system.exitProcess(0)
 	}
 
