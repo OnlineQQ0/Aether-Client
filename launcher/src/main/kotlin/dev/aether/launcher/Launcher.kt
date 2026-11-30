@@ -201,6 +201,11 @@ object Launcher {
 				command == "--import" && args.size >= 2 -> println("imported as " + ProfileFile.importFrom(Path.of(args[1]), Installer.profiles()) { println(it) }.name)
 				// "--new-profile <name> [light]" makes a profile from the main one
 				command == "--new-profile" && args.size >= 2 -> Installer(ver.mc).createProfile(args[1], args.getOrNull(2) == "light") { println(it) }
+				// "--update" installs a newer signed release, like the sidebar button, without the window
+				command == "--update" -> {
+					val release = Updater.check()
+					if (release == null) println("up to date: ${Updater.current}") else Updater.install(release) { println(it) }
+				}
 				command == "--prepare" || command == "--run" -> run(ver, args)
 				else -> return false
 			}
