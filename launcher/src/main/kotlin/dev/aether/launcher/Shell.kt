@@ -305,6 +305,11 @@ private fun Sidebar(state: LauncherState) {
 
 	Sections(state)
 
+	val update = state.update
+	if (update != null) {
+		AetherButton("Обновить до ${update.version}", Kind.Chip, Modifier.at(14, H - 48, SIDE - 28, 32), enabled = !state.busy, selected = true) { state.installUpdate() }
+		return
+	}
 	val games = remember(state.revision) { state.playingCount }
 	Row(Modifier.at(24, H - 38), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
 		Dot(if (games > 0) Aether.Ok else Aether.Dim)

@@ -6,7 +6,7 @@ plugins {
 }
 
 group = 'dev.aether'
-version = '1.0.0'
+version = '2.13.0'
 
 kotlin {
 	jvmToolchain(21)
@@ -40,7 +40,7 @@ processResources {
 
 jar {
 	archiveFileName = 'aether-launcher.jar'
-	manifest { attributes 'Main-Class': 'dev.aether.launcher.Launcher' }
+	manifest { attributes 'Main-Class': 'dev.aether.launcher.Launcher', 'Implementation-Version': project.version }
 	from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
 	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 	exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'module-info.class'

@@ -79,6 +79,9 @@ class LauncherState {
 	/** Bumped whenever something on disk or in the running games may have changed, so lists read it again. */
 	var revision by mutableIntStateOf(0)
 		private set
+	/** A newer signed release, once one is found. */
+	var update by mutableStateOf<Updater.Release?>(null)
+		private set
 	var profile by mutableStateOf("")
 		private set
 	var nick by mutableStateOf("")
@@ -109,6 +112,34 @@ class LauncherState {
 		history.add(Nav(Tab.Play))
 		at = 0
 		updateSignInHint()
+		watchUpdates()
+	}
+
+	/** Looks for a new release a few seconds after start, then every six hours; a failed look just waits for the next. */
+	private fun watchUpdates() {
+		if (!Updater.canUpdate) return
+		scope.launch(Dispatchers.IO) {
+			delay(5_000)
+			while (isActive) {
+				try {
+					Updater.check()?.let { found -> ui { update = found } }
+				} catch (e: Exception) {
+					record(e)
+				}
+				delay(6 * 3_600_000L)
+			}
+		}
+	}
+
+	/** Installs the found update and restarts; a release that needs newer Java opens its page for the installer instead. */
+	fun installUpdate() {
+		val release = update ?: return
+		if (!Updater.runtimeFits(release)) {
+			browse(release.page)
+			say("Для ${release.version} нужен новый установщик: он открыт в браузере", Aether.Muted)
+			return
+		}
+		run { Updater.install(release) { say(it, Aether.Muted) } }
 	}
 
 	private fun select(name: String) {

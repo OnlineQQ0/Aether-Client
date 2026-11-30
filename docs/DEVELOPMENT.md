@@ -5,7 +5,7 @@ This repository holds two programs: a client-side mod for Fabric 1.21.11, and a 
 | | Where | Built with | Output |
 |---|---|---|---|
 | Mod | repository root | Fabric Loom, Mojang mappings, Java 21, MixinExtras | `build/libs/aether-client-2.4.0.jar` |
-| Launcher | `launcher/` | Kotlin, Compose Multiplatform, coroutines | `launcher/dist/Aether Launcher/Aether Launcher.exe` (2.12.0) |
+| Launcher | `launcher/` | Kotlin, Compose Multiplatform, coroutines | `launcher/dist/Aether Launcher/Aether Launcher.exe` (2.13.0) |
 
 The mod jar is bundled inside the launcher jar as `/client/aether-client-1.21.11.jar`, so the launcher installs it on its own. The launcher keeps everything in `~/AetherLauncher`: the game in `versions/1.21.11`, extra profiles in `instances/<name>`, settings in `launcher.properties`. Signing in to Microsoft happens in the game through In-Game Account Switcher; the launcher never stores passwords or tokens.
 
@@ -34,7 +34,13 @@ jlink --module-path <jdk>/jmods --add-modules ALL-MODULE-PATH --strip-debug --no
 
 ### Installer
 
-`python launcher/installer/build_installer.py X.Y.Z` builds `launcher/dist/AetherLauncherSetup-X.Y.Z.exe`: the app archive plus `install.ps1` and `uninstall.ps1`, wrapped with IExpress, which ships with Windows. It installs for the current user into `%LOCALAPPDATA%\Programs\Aether Launcher` with shortcuts and an entry in Installed apps, and never touches the game folder. IExpress can't handle paths with spaces, so the build happens in `~/.aether-installer-build`. With `AETHER_SETUP_TEST=<folder>` set, the installer installs there instead, without shortcuts or registry entries. The file isn't signed, so SmartScreen shows a warning.
+`python launcher/installer/build_installer.py X.Y.Z` builds `launcher/dist/AetherLauncherSetup-X.Y.Z.exe`. Windows' own IExpress wraps the zipped app, `install.ps1`, `uninstall.ps1` and the setup window's pictures and fonts into one exe that unpacks silently and runs `install.ps1`. The setup window is WPF straight from PowerShell: a borderless rounded window over the launcher's night sky (`installer/setup-bg.png`), the logo, the install folder, two switches (a desktop shortcut, start when done), a progress line and the primary button with the flowing violet edge. Unpacking runs in a separate runspace so the window stays responsive. When the app is already installed, the button says Update. It installs for the current user into `%LOCALAPPDATA%\Programs\Aether Launcher` with a Start menu shortcut and an entry in Installed apps, and never touches the game folder. IExpress can't handle paths with spaces, so the build happens in `~/.aether-installer-build`. With `AETHER_SETUP_TEST=<folder>` set, the installer installs there on its own, without shortcuts or registry entries. The file isn't signed, so SmartScreen shows a warning.
+
+### Releases and updates
+
+`python launcher/installer/release.py X.Y.Z` (after building the mod and the launcher with `version` set to the same number in `launcher/build.gradle`) puts the new jar into the packaged app, builds the installer and fills `launcher/dist/release-X.Y.Z/` with what goes on the GitHub release `vX.Y.Z`: the installer, `aether-launcher.jar`, `update.json` (version, the jar's address, size and sha256, the Java version it needs) and `update.json.sig`.
+
+The signature is Ed25519, made by `installer/Sign.java` with a private key kept outside the repository (`~/.aether-release/update-key.pk8`; `java Sign.java keygen <folder>` makes a new pair). The public key is built into `Updater.kt`. An installed launcher checks `releases/latest/download/update.json` five seconds after start and then every six hours, and only takes an update whose signature matches and whose jar matches the signed size and checksum, so neither a tampered download nor a stolen GitHub account can push code to players. A newer release shows as an Update button at the bottom of the sidebar. The client mod is inside the launcher jar, so one jar updates both. Windows won't replace a running jar, so the launcher writes `aether-launcher.jar.new`, starts a hidden PowerShell that waits for it to exit, swaps the file and starts it again. If a release needs a newer Java than the installed runtime, the button opens the release page for the installer instead. Losing the private key means installed launchers can't be updated anymore except by the installer.
 
 ### Launcher flags
 
