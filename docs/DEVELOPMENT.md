@@ -4,8 +4,8 @@ This repository holds two programs: a client-side mod for Fabric 1.21.11, and a 
 
 | | Where | Built with | Output |
 |---|---|---|---|
-| Mod | repository root | Fabric Loom, Mojang mappings, Java 21, MixinExtras | `build/libs/aether-client-2.4.0.jar` |
-| Launcher | `launcher/` | Kotlin, Compose Multiplatform, coroutines | `launcher/dist/Aether Launcher/Aether Launcher.exe` (2.13.0) |
+| Mod | repository root | Fabric Loom, Mojang mappings, Java 21, MixinExtras | `build/libs/aether-client-2.5.0.jar` |
+| Launcher | `launcher/` | Kotlin, Compose Multiplatform, coroutines | `launcher/dist/Aether Launcher/Aether Launcher.exe` (2.14.0) |
 
 The mod jar is bundled inside the launcher jar as `/client/aether-client-1.21.11.jar`, so the launcher installs it on its own. The launcher keeps everything in `~/AetherLauncher`: the game in `versions/1.21.11`, extra profiles in `instances/<name>`, settings in `launcher.properties`. Signing in to Microsoft happens in the game through In-Game Account Switcher; the launcher never stores passwords or tokens.
 
@@ -52,6 +52,7 @@ The signature is Ed25519, made by `installer/Sign.java` with a private key kept 
 | `--analyze file.jfr` | summarizes a Java Flight Recorder file |
 | `--shot file [tab or project id]` | renders the window to an image and exits |
 | `--new-profile <name> [light]` | creates a profile |
+| `--update` | installs a newer signed release and restarts into it |
 | `--export`, `--import` | a profile to a file and back |
 
 ## How the mod is put together
