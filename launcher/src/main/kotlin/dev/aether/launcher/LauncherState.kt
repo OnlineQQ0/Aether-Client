@@ -33,9 +33,12 @@ import javax.swing.SwingUtilities
 
 data class Ver(val mc: String, val loader: String)
 
-enum class Tab(val title: String) {
-	Play("Играть"), Mods("Моды"), Catalog("Каталог"), Packs("Ресурспаки"), Console("Консоль"), Load("Нагрузка"),
-	Settings("Параметры"), Shaders("Шейдеры"), Worlds("Миры"), Shots("Скриншоты")
+enum class Tab(private val ru: String, private val en: String) {
+	Play("Играть", "Play"), Mods("Моды", "Mods"), Catalog("Каталог", "Catalog"), Packs("Ресурспаки", "Resource Packs"),
+	Console("Консоль", "Console"), Load("Нагрузка", "Load"), Settings("Параметры", "Settings"), Shaders("Шейдеры", "Shaders"),
+	Worlds("Миры", "Worlds"), Shots("Скриншоты", "Screenshots");
+
+	val title get() = tr(ru, en)
 }
 
 /** A place in the launcher, for back and forward: a tab, optionally a project page or one mod's version list on it. */
@@ -57,7 +60,7 @@ class LauncherState {
 	private var task: Job? = null
 	val prefs = Properties().apply {
 		runCatching { Files.newInputStream(Installer.home().resolve("launcher.properties")).use { load(it) } }
-	}
+	}.also { Lang.load(it.getProperty("language")) }
 	private val game = Game(ver.mc, ver.loader, Installer.home(), installer.game())
 	/** The games started from here, by profile ("" is the main one). Several can run at once. */
 	private val runs = ConcurrentHashMap<String, Process>()
@@ -136,7 +139,7 @@ class LauncherState {
 		val release = update ?: return
 		if (!Updater.runtimeFits(release)) {
 			browse(release.page)
-			say("Для ${release.version} нужен новый установщик: он открыт в браузере", Aether.Muted)
+			say(tr("Для ${release.version} нужен новый установщик: он открыт в браузере", "${release.version} needs the new installer: it's open in the browser"), Aether.Muted)
 			return
 		}
 		run { Updater.install(release) { say(it, Aether.Muted) } }
@@ -166,11 +169,11 @@ class LauncherState {
 			Files.createDirectories(Installer.home())
 			Files.newOutputStream(Installer.home().resolve("launcher.properties")).use { prefs.store(it, "Aether Launcher") }
 		} catch (e: Exception) {
-			fail("Не удалось сохранить настройки лаунчера", e)
+			fail(tr("Не удалось сохранить настройки лаунчера", "Couldn't save the launcher settings"), e)
 		}
 	}
 
-	fun profileName(name: String) = name.ifEmpty { "Основной" }
+	fun profileName(name: String) = name.ifEmpty { tr("Основной", "Main") }
 
 	/** "Name", or "Name · Profile" for a profile other than the main one. */
 	fun titled(name: String) = if (profile.isEmpty()) name else "$name  ·  $profile"
@@ -191,8 +194,8 @@ class LauncherState {
 		setPref(name, profile, on.toString())
 		storePrefs()
 		say(
-			if (name == "guard") if (on) "Сторож включён: «${profileName(profile)}» будет перезапускаться после вылета" else "Сторож выключен"
-			else if (on) "«${profileName(profile)}» будет запускаться вместе с лаунчером" else "Автозапуск выключен",
+			if (name == "guard") if (on) tr("Сторож включён: «${profileName(profile)}» будет перезапускаться после вылета", "Watchdog on: ${profileName(profile)} will restart after a crash") else tr("Сторож выключен", "Watchdog off")
+			else if (on) tr("«${profileName(profile)}» будет запускаться вместе с лаунчером", "${profileName(profile)} will start with the launcher") else tr("Автозапуск выключен", "Autostart off"),
 			Aether.Ok,
 		)
 		refresh()
@@ -223,9 +226,9 @@ class LauncherState {
 			try {
 				runInterruptible(Dispatchers.IO) { work() }
 			} catch (e: CancellationException) {
-				say("Отменено", Aether.Muted)
+				say(tr("Отменено", "Cancelled"), Aether.Muted)
 			} catch (e: Exception) {
-				fail("Не получилось", e)
+				fail(tr("Не получилось", "That didn't work"), e)
 			} finally {
 				busy = false
 				revision++
@@ -243,14 +246,14 @@ class LauncherState {
 			try {
 				work()
 			} catch (e: Exception) {
-				fail("Не удалось загрузить", e)
+				fail(tr("Не удалось загрузить", "Couldn't load"), e)
 			}
 		}
 	}
 
 	/** A short message in the status line; the full error goes to the console tab and to launcher.log. */
 	fun fail(what: String, e: Throwable) {
-		say("$what: ${e.message ?: e.toString()}. Подробности на вкладке «Консоль»", Aether.Bad)
+		say(tr("$what: ${e.message ?: e.toString()}. Подробности на вкладке «Консоль»", "$what: ${e.message ?: e.toString()}. Details on the Console page"), Aether.Bad)
 		record(e)
 		ui { console.trace(e) }
 	}
@@ -293,7 +296,7 @@ class LauncherState {
 	private fun updateSignInHint() {
 		if (!installer.installed()) return
 		val ias = installer.list().any { it.enabled && (it.id == "ias" || it.name.lowercase().contains("account switcher")) }
-		signInHint = if (ias) "" else "Для входа в аккаунт Microsoft поставь мод In-Game Account Switcher: вкладка «Каталог», поиск «IAS»"
+		signInHint = if (ias) "" else tr("Для входа в аккаунт Microsoft поставь мод In-Game Account Switcher: вкладка «Каталог», поиск «IAS»", "To sign in to a Microsoft account, install In-Game Account Switcher: Catalog, search for IAS")
 	}
 
 	// ---- installing and playing
@@ -307,13 +310,13 @@ class LauncherState {
 		run {
 			installer.install(from) { say(it, Aether.Muted) }
 			game.prepare { say(it, Aether.Muted) }
-			say("Версия установлена в ${installer.game()}", Aether.Ok)
+			say(tr("Версия установлена в ${installer.game()}", "Installed in ${installer.game()}"), Aether.Ok)
 		}
 	}
 
 	fun boost() = run {
 		val added = installer.installPerformance { say(it, Aether.Muted) }
-		say(if (added == 0) "Все моды на производительность уже стоят" else "Добавлено модов на производительность: $added", Aether.Ok)
+		say(if (added == 0) tr("Все моды на производительность уже стоят", "All performance mods are already installed") else tr("Добавлено модов на производительность: $added", "Performance mods added: $added"), Aether.Ok)
 	}
 
 	/** What a profile starts with: its own nickname, memory and window, the rest shared. */
@@ -331,7 +334,7 @@ class LauncherState {
 		val options = options(name, world)
 		var used = options.memoryMb
 		runs.forEach { (other, process) -> if (process.isAlive) used += pref("memory", other, "2048").toLong() }
-		if (used > Installer.totalMemoryMb() - 2048) say("Играм вместе отдано $used МБ из ${Installer.totalMemoryMb()}: может не хватить памяти", Aether.Bad)
+		if (used > Installer.totalMemoryMb() - 2048) say(tr("Играм вместе отдано $used МБ из ${Installer.totalMemoryMb()}: может не хватить памяти", "The games get $used MB of ${Installer.totalMemoryMb()} together: memory may run out"), Aether.Bad)
 		val process = Game(ver.mc, ver.loader, Installer.home(), own.game()).start(ready, options, keepOutput)
 		runs[name] = process
 		stopping.remove(name)
@@ -355,20 +358,20 @@ class LauncherState {
 		val times = restarts.getOrPut(name) { CopyOnWriteArrayList() }
 		times.removeIf { now - it > 15 * 60_000 }
 		if (times.size >= 5) {
-			say("Сторож: «${profileName(name)}» вылетел 5 раз за 15 минут, больше не перезапускаю. Загляни в консоль", Aether.Bad)
+			say(tr("Сторож: «${profileName(name)}» вылетел 5 раз за 15 минут, больше не перезапускаю. Загляни в консоль", "Watchdog: ${profileName(name)} crashed 5 times in 15 minutes, not restarting it again. Check the console"), Aether.Bad)
 			return false
 		}
 		times.add(now)
-		say("Сторож: «${profileName(name)}» вылетел (код $code), перезапуск через 10 секунд", Aether.Bad)
+		say(tr("Сторож: «${profileName(name)}» вылетел (код $code), перезапуск через 10 секунд", "Watchdog: ${profileName(name)} crashed (code $code), restarting in 10 seconds"), Aether.Bad)
 		Thread({
 			try {
 				Thread.sleep(10_000)
 				if (playing(name)) return@Thread
 				val process = launch(name, game.prepare {}, null, name == profile, keepEco = true)
 				if (name == profile) ui { console.attach(process, name) }
-				say("Сторож перезапустил «${profileName(name)}»", Aether.Ok)
+				say(tr("Сторож перезапустил «${profileName(name)}»", "Watchdog restarted ${profileName(name)}"), Aether.Ok)
 			} catch (e: Exception) {
-				fail("Сторож не смог перезапустить «${profileName(name)}»", e)
+				fail(tr("Сторож не смог перезапустить «${profileName(name)}»", "Watchdog couldn't restart ${profileName(name)}"), e)
 			}
 		}, "aether-guard").apply { isDaemon = true }.start()
 		return true
@@ -385,7 +388,7 @@ class LauncherState {
 		try {
 			if (on) Files.writeString(flag, "") else Files.deleteIfExists(flag)
 		} catch (e: Exception) {
-			fail("Не удалось ${if (on) "включить" else "выключить"} эко-режим", e)
+			fail(tr("Не удалось ${if (on) "включить" else "выключить"} эко-режим", "Couldn't turn eco mode ${if (on) "on" else "off"}"), e)
 		}
 	}
 
@@ -397,14 +400,14 @@ class LauncherState {
 	fun setEco(on: Boolean, name: String = profile) {
 		if (!playing(name)) return
 		writeEco(name, on)
-		say(if (on) "Эко-режим: ${profileName(name)}" else "Эко-режим выключен: ${profileName(name)}", Aether.Ok)
+		say(if (on) tr("Эко-режим: ${profileName(name)}", "Eco mode: ${profileName(name)}") else tr("Эко-режим выключен: ${profileName(name)}", "Eco mode off: ${profileName(name)}"), Aether.Ok)
 		refresh()
 	}
 
 	fun setEcoAll(on: Boolean) {
 		val names = running()
 		names.forEach { writeEco(it, on) }
-		say(if (on) "Эко-режим у всех запущенных: ${names.size}" else "Эко-режим выключен у всех", Aether.Ok)
+		say(if (on) tr("Эко-режим у всех запущенных: ${names.size}", "Eco mode for all running games: ${names.size}") else tr("Эко-режим выключен у всех", "Eco mode off for all"), Aether.Ok)
 		refresh()
 	}
 
@@ -418,7 +421,7 @@ class LauncherState {
 			while (isActive) {
 				runCatching {
 					if (!flag("discord", true) || playingCount > 0) discord.show(null)
-					else discord.show(DiscordIpc.Activity("Aether Launcher", "Профиль: ${profileName(profile)}", openedAt, "Aether Client"))
+					else discord.show(DiscordIpc.Activity("Aether Launcher", tr("Профиль: ${profileName(profile)}", "Profile: ${profileName(profile)}"), openedAt, "Aether Client"))
 				}
 				delay(5_000)
 			}
@@ -435,22 +438,22 @@ class LauncherState {
 			for (name in marked) {
 				if (playing(name)) continue
 				if (started > 0) Thread.sleep(8000)
-				say("Автозапуск: ${profileName(name)}", Aether.Muted)
+				say(tr("Автозапуск: ${profileName(name)}", "Autostart: ${profileName(name)}"), Aether.Muted)
 				launch(name, ready, null, false)
 				started++
 			}
-			say("Автозапуск: запущено игр $started", Aether.Ok)
+			say(tr("Автозапуск: запущено игр $started", "Autostart: started $started games"), Aether.Ok)
 		}
 	}
 
 	fun play(world: String? = null) {
 		val name = profile
 		if (!nick.trim().matches(Regex("[A-Za-z0-9_]{3,16}"))) {
-			say("Ник: от 3 до 16 латинских букв, цифр или знаков _", Aether.Bad)
+			say(tr("Ник: от 3 до 16 латинских букв, цифр или знаков _", "Nick: 3 to 16 Latin letters, digits or _"), Aether.Bad)
 			return
 		}
 		if (playing()) {
-			say("Игра этого профиля уже запущена", Aether.Muted)
+			say(tr("Игра этого профиля уже запущена", "This profile's game is already running"), Aether.Muted)
 			return
 		}
 		setPref("nick", name, nick.trim())
@@ -459,7 +462,7 @@ class LauncherState {
 		run {
 			val ready = game.prepare { say(it, Aether.Muted) }
 			val process = launch(name, ready, world, !close)
-			say("Игра запускается: ${profileName(name)}", Aether.Ok)
+			say(tr("Игра запускается: ${profileName(name)}", "Starting the game: ${profileName(name)}"), Aether.Ok)
 			if (close) {
 				Thread.sleep(1500)
 				System.exit(0)
@@ -477,7 +480,7 @@ class LauncherState {
 		for (name in all) {
 			val nick = pref("nick", name, "Player")
 			if (!nick.matches(Regex("[A-Za-z0-9_]{3,16}")) || !nicks.add(nick.lowercase())) {
-				say("У профиля «${profileName(name)}» ник «$nick» не подходит или повторяется. Выбери профиль и поправь ник", Aether.Bad)
+				say(tr("У профиля «${profileName(name)}» ник «$nick» не подходит или повторяется. Выбери профиль и поправь ник", "Profile ${profileName(name)} has an invalid or repeated nick, $nick. Pick the profile and fix the nick"), Aether.Bad)
 				return
 			}
 		}
@@ -488,19 +491,19 @@ class LauncherState {
 				if (playing(name)) continue
 				// one at a time: several games loading together starve each other
 				if (started > 0) Thread.sleep(8000)
-				say("Запускаю: ${profileName(name)}", Aether.Muted)
+				say(tr("Запускаю: ${profileName(name)}", "Starting: ${profileName(name)}"), Aether.Muted)
 				val process = launch(name, ready, null, name == profile)
 				if (name == profile) ui { console.attach(process, name) }
 				started++
 			}
-			say(if (started == 0) "Все профили уже запущены" else "Запущено игр: $started", Aether.Ok)
+			say(if (started == 0) tr("Все профили уже запущены", "All profiles are already running") else tr("Запущено игр: $started", "Games started: $started"), Aether.Ok)
 		}
 	}
 
 	fun stopGame() {
 		val process = runs[profile]
 		if (process == null || !process.isAlive) {
-			say("Игра этого профиля не запущена", Aether.Muted)
+			say(tr("Игра этого профиля не запущена", "This profile's game isn't running"), Aether.Muted)
 			return
 		}
 		stopping.add(profile)
@@ -508,7 +511,7 @@ class LauncherState {
 		// the game is killed, not quit: without this it would take itself back to the server on the next start
 		Files.deleteIfExists(Installer(ver.mc).apply { profile = this@LauncherState.profile }.game().resolve("config/aether/session.json"))
 		process.destroy()
-		say("Закрываю игру: ${profileName(profile)}", Aether.Muted)
+		say(tr("Закрываю игру: ${profileName(profile)}", "Closing the game: ${profileName(profile)}"), Aether.Muted)
 	}
 
 	// ---- profiles
@@ -521,13 +524,13 @@ class LauncherState {
 		storePrefs()
 		nick = pref("nick", name, "Player")
 		catalog.forget()
-		say("Профиль: ${profileName(name)}. Моды, паки и параметры на вкладках теперь его", Aether.Muted)
+		say(tr("Профиль: ${profileName(name)}. Моды, паки и параметры на вкладках теперь его", "Profile: ${profileName(name)}. Mods, packs and settings on the pages are now its own"), Aether.Muted)
 		refresh()
 	}
 
 	fun newProfile(light: Boolean) {
 		val have = Installer.profiles()
-		val base = if (light) "Твинк " else "Профиль "
+		val base = if (light) tr("Твинк ", "Alt") else tr("Профиль ", "Profile")
 		var n = 1
 		while ("$base$n" in have) n++
 		val name = "$base$n"
@@ -543,7 +546,7 @@ class LauncherState {
 			}
 			setPref("fullscreen", name, "false")
 			storePrefs()
-			say("Создан профиль «$name»" + (if (light) ": только клиент и моды на скорость, мало памяти, окно 854×480" else ": копия модов и настроек") + ". Выбери его и проверь ник", Aether.Ok)
+			say(tr("Создан профиль «$name»", "Created profile $name") + (if (light) tr(": только клиент и моды на скорость, мало памяти, окно 854×480", ": only the client and performance mods, little memory, an 854×480 window") else tr(": копия модов и настроек", ": a copy of the mods and settings")) + tr(". Выбери его и проверь ник", ". Pick it and check the nick"), Aether.Ok)
 		}
 	}
 
@@ -551,21 +554,21 @@ class LauncherState {
 		val from = profile
 		val to = newName.trim()
 		if (from.isEmpty()) {
-			say("Основной профиль переименовать нельзя", Aether.Muted)
+			say(tr("Основной профиль переименовать нельзя", "The main profile can't be renamed"), Aether.Muted)
 			return
 		}
-		if (to.isEmpty() || to.contains(Regex("[\\\\/:*?\"<>|]")) || to == "Основной" || to in Installer.profiles()) {
-			say("Имя пустое, занято или с символами, которых не бывает в именах папок", Aether.Bad)
+		if (to.isEmpty() || to.contains(Regex("[\\\\/:*?\"<>|]")) || to == "Основной" || to == "Main" || to in Installer.profiles()) {
+			say(tr("Имя пустое, занято или с символами, которых не бывает в именах папок", "The name is empty, taken, or has characters folder names can't have"), Aether.Bad)
 			return
 		}
 		if (playing()) {
-			say("Сначала закрой игру этого профиля", Aether.Bad)
+			say(tr("Сначала закрой игру этого профиля", "Close this profile's game first"), Aether.Bad)
 			return
 		}
 		try {
 			Installer.renameProfile(from, to)
 		} catch (e: Exception) {
-			fail("Не удалось переименовать профиль", e)
+			fail(tr("Не удалось переименовать профиль", "Couldn't rename the profile"), e)
 			return
 		}
 		// its own settings follow it
@@ -577,7 +580,7 @@ class LauncherState {
 		select(to)
 		prefs.setProperty("profile", to)
 		storePrefs()
-		say("Профиль «$from» теперь называется «$to»", Aether.Ok)
+		say(tr("Профиль «$from» теперь называется «$to»", "Profile $from is now called $to"), Aether.Ok)
 		refresh()
 	}
 
@@ -586,7 +589,7 @@ class LauncherState {
 
 	fun exportProfile() {
 		val name = profileName(profile)
-		val dialog = FileDialog(window, "Сохранить профиль в файл", FileDialog.SAVE)
+		val dialog = FileDialog(window, tr("Сохранить профиль в файл", "Save profile to a file"), FileDialog.SAVE)
 		dialog.file = name + ProfileFile.SUFFIX
 		dialog.isVisible = true
 		val file = dialog.file ?: return
@@ -594,12 +597,12 @@ class LauncherState {
 		val settings = travel.associateWith { pref(it, profile, "") }
 		run {
 			ProfileFile.export(installer, name, settings, target) { say(it, Aether.Muted) }
-			say("Профиль «$name» сохранён в $target (${Files.size(target) shr 20} МБ). Миры в файл не входят", Aether.Ok)
+			say(tr("Профиль «$name» сохранён в $target (${Files.size(target) shr 20} МБ). Миры в файл не входят", "Profile $name saved to $target (${Files.size(target) shr 20} MB). Worlds aren't included"), Aether.Ok)
 		}
 	}
 
 	fun importProfile() {
-		val dialog = FileDialog(window, "Файл профиля Aether", FileDialog.LOAD)
+		val dialog = FileDialog(window, tr("Файл профиля Aether", "Aether profile file"), FileDialog.LOAD)
 		dialog.file = "*.zip"
 		dialog.isVisible = true
 		val file = dialog.file ?: return
@@ -611,25 +614,25 @@ class LauncherState {
 			setPref("nick", got.name, "${baseNick}_${Installer.profiles().size + 1}")
 			storePrefs()
 			val foreign = got.unknown + got.refused
-			if (foreign == 0) say("Профиль «${got.name}» добавлен из файла. Выбери его и проверь ник", Aether.Ok)
-			else say("Профиль «${got.name}» добавлен. Не с Modrinth: $foreign" + if (got.unknown > 0) ", выключены на вкладке «Моды»" else ", не скачаны", Aether.Bad)
+			if (foreign == 0) say(tr("Профиль «${got.name}» добавлен из файла. Выбери его и проверь ник", "Profile ${got.name} added from the file. Pick it and check the nick"), Aether.Ok)
+			else say(tr("Профиль «${got.name}» добавлен. Не с Modrinth: $foreign", "Profile ${got.name} added. Not from Modrinth: $foreign") + if (got.unknown > 0) tr(", выключены на вкладке «Моды»", ", turned off on the Mods page") else tr(", не скачаны", ", not downloaded"), Aether.Bad)
 		}
 	}
 
 	fun removeProfile() {
 		val name = profile
 		if (name.isEmpty()) {
-			say("Основной профиль убрать нельзя", Aether.Muted)
+			say(tr("Основной профиль убрать нельзя", "The main profile can't be removed"), Aether.Muted)
 			return
 		}
 		if (playing()) {
-			say("Сначала закрой игру этого профиля", Aether.Bad)
+			say(tr("Сначала закрой игру этого профиля", "Close this profile's game first"), Aether.Bad)
 			return
 		}
 		switchProfile("")
 		run {
 			Installer.removeProfile(name)
-			say("Профиль «$name» убран. Его папка лежит в AetherLauncher\\instances-removed", Aether.Ok)
+			say(tr("Профиль «$name» убран. Его папка лежит в AetherLauncher\\instances-removed", "Profile $name removed. Its folder is in AetherLauncher\\instances-removed"), Aether.Ok)
 		}
 	}
 
@@ -642,11 +645,11 @@ class LauncherState {
 			val dir = Installer.home().resolve("profiles")
 			Files.createDirectories(dir)
 			val file = dir.resolve("profile-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm")) + ".jfr")
-			say("Идёт запись профиля. Поиграй 5–10 минут и закрой игру как обычно", Aether.Ok)
+			say(tr("Идёт запись профиля. Поиграй 5–10 минут и закрой игру как обычно", "Recording a profile. Play for 5–10 minutes and close the game as usual"), Aether.Ok)
 			lastProfile = file
 			file
 		} catch (e: Exception) {
-			fail("Не удалось подготовить запись профиля", e)
+			fail(tr("Не удалось подготовить запись профиля", "Couldn't prepare the profile recording"), e)
 			null
 		}
 	}
@@ -656,7 +659,7 @@ class LauncherState {
 		try {
 			val exe = Path.of(LauncherState::class.java.protectionDomain.codeSource.location.toURI()).parent.parent.resolve("Aether Launcher.exe")
 			if (!Files.isRegularFile(exe)) {
-				say("Ярлык делается из установленного лаунчера (Aether Launcher.exe), а этот запущен иначе", Aether.Bad)
+				say(tr("Ярлык делается из установленного лаунчера (Aether Launcher.exe), а этот запущен иначе", "Shortcuts are made from the installed launcher (Aether Launcher.exe), and this one was started another way"), Aether.Bad)
 				return
 			}
 			val script = "\$s = (New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop') + '\\Aether Launcher.lnk'); " +
@@ -664,10 +667,10 @@ class LauncherState {
 			val process = ProcessBuilder("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script).redirectErrorStream(true).start()
 			load {
 				val ok = process.waitFor() == 0
-				say(if (ok) "Ярлык «Aether Launcher» лежит на рабочем столе" else "Не удалось создать ярлык", if (ok) Aether.Ok else Aether.Bad)
+				say(if (ok) tr("Ярлык «Aether Launcher» лежит на рабочем столе", "The Aether Launcher shortcut is on the desktop") else tr("Не удалось создать ярлык", "Couldn't create the shortcut"), if (ok) Aether.Ok else Aether.Bad)
 			}
 		} catch (e: Exception) {
-			fail("Не удалось создать ярлык", e)
+			fail(tr("Не удалось создать ярлык", "Couldn't create the shortcut"), e)
 		}
 	}
 
@@ -675,7 +678,7 @@ class LauncherState {
 
 	fun ended(name: String, code: Int, startedAt: Long, output: String) {
 		if (closedOnPurpose.remove(name)) {
-			say("Игра закрыта", Aether.Muted)
+			say(tr("Игра закрыта", "Game closed"), Aether.Muted)
 			return
 		}
 		var crash: Path? = null
@@ -696,15 +699,15 @@ class LauncherState {
 		}
 		lastProfile?.let { recorded ->
 			if (!Files.isRegularFile(recorded)) return@let
-			console.note("Профиль записан: $recorded")
+			console.note(tr("Профиль записан: $recorded", "Profile recorded: $recorded"))
 			lastProfile = null
 			if (code == 0 && crash == null) {
-				say("Профиль записан в папку profiles", Aether.Ok)
+				say(tr("Профиль записан в папку profiles", "Profile recorded to the profiles folder"), Aether.Ok)
 				return
 			}
 		}
 		if (code == 0 && crash == null) {
-			say("Игра закрыта", Aether.Muted)
+			say(tr("Игра закрыта", "Game closed"), Aether.Muted)
 			return
 		}
 		console.problem = analyze(output, crash, installer.game().resolve("logs").resolve("latest.log"), code)
@@ -728,34 +731,34 @@ class LauncherState {
 			mods.filter { !it.isAether && it.enabled }.maxByOrNull { Files.getLastModifiedTime(it.file).toMillis() }
 				?.takeIf { Files.getLastModifiedTime(it.file).toMillis() >= System.currentTimeMillis() - 24 * 3600_000L }
 		}.getOrNull()
-		val recent = newest?.let { " Последним менялся мод «${it.name}»." } ?: ""
-		val blame = suspect?.let { " Похоже, виноват мод «${it.name}»." } ?: recent
+		val recent = newest?.let { tr(" Последним менялся мод «${it.name}».", " The last mod changed was ${it.name}.") } ?: ""
+		val blame = suspect?.let { tr(" Похоже, виноват мод «${it.name}».", " Looks like ${it.name} is to blame.") } ?: recent
 		val file = crash ?: logFile
 
 		if (listOf("Incompatible mods found", "Mod resolution failed", "Incompatible mod set").any { it in all }) {
 			val tail = log.substring(maxOf(0, log.lastIndexOf("ncompatible mod")))
 			val lines = Regex("(?m)^\\s+- (.+)$").findAll(tail).take(3).joinToString("  ") { it.groupValues[1].trim() }
-			return Problem("Моды не подходят друг к другу или к версии игры", lines.ifEmpty { "Подробности в консоли." } + " Нажми «Зависимости» на вкладке «Моды» или выключи лишний мод.", suspect, file)
+			return Problem(tr("Моды не подходят друг к другу или к версии игры", "The mods don't fit each other or the game version"), lines.ifEmpty { tr("Подробности в консоли.", "Details in the console.") } + tr(" Нажми «Зависимости» на вкладке «Моды» или выключи лишний мод.", " Press Dependencies on the Mods page or turn off the extra mod."), suspect, file)
 		}
-		if ("OutOfMemoryError" in all) return Problem("Игре не хватило памяти", "Добавь памяти на вкладке «Параметры» и запусти снова.", suspect, file)
+		if ("OutOfMemoryError" in all) return Problem(tr("Игре не хватило памяти", "The game ran out of memory"), tr("Добавь памяти на вкладке «Параметры» и запусти снова.", "Add memory on the Settings page and start again."), suspect, file)
 		if (crash != null) {
-			val what = Regex("(?m)^Description: (.+)$").find(report)?.groupValues?.get(1)?.trim() ?: "ошибка в Java"
+			val what = Regex("(?m)^Description: (.+)$").find(report)?.groupValues?.get(1)?.trim() ?: tr("ошибка в Java", "a Java error")
 			val why = Regex("(?m)^([\\w.$]+(?:Exception|Error)[^\\r\\n]*)$").find(report)?.groupValues?.get(1)?.trim() ?: ""
-			return Problem("Игра вылетела: $what", why + blame, suspect ?: newest, file)
+			return Problem(tr("Игра вылетела: $what", "The game crashed: $what"), why + blame, suspect ?: newest, file)
 		}
 		val error = log.lastIndexOf("/ERROR]")
 		if (error >= 0) {
 			val end = log.indexOf('\n', error).let { if (it < 0) log.length else it }
-			return Problem("Игра завершилась с ошибкой", log.substring(error + 8, end).trim() + blame, suspect ?: newest, file)
+			return Problem(tr("Игра завершилась с ошибкой", "The game ended with an error"), log.substring(error + 8, end).trim() + blame, suspect ?: newest, file)
 		}
-		return Problem("Игра закрылась с кодом $code", "Ошибки в выводе нет: игру закрыли принудительно или её остановила сама Java.$recent", newest, file)
+		return Problem(tr("Игра закрылась с кодом $code", "The game closed with code $code"), tr("Ошибки в выводе нет: игру закрыли принудительно или её остановила сама Java.$recent", "No error in the output: the game was force-closed or Java itself stopped it.$recent"), newest, file)
 	}
 
 	fun open(dir: Path) {
 		try {
 			Desktop.getDesktop().open(dir.toFile())
 		} catch (e: Exception) {
-			say("Не удалось открыть папку", Aether.Bad)
+			say(tr("Не удалось открыть папку", "Couldn't open the folder"), Aether.Bad)
 		}
 	}
 
@@ -763,7 +766,7 @@ class LauncherState {
 		try {
 			Desktop.getDesktop().browse(URI.create(url))
 		} catch (e: Exception) {
-			say("Открой в браузере: $url", Aether.Muted)
+			say(tr("Открой в браузере: $url", "Open in a browser: $url"), Aether.Muted)
 		}
 	}
 
@@ -776,10 +779,10 @@ class LauncherState {
 		}
 		val next = when (kind) {
 			"mod" -> ""
-			"shader" -> ". Включается в игре: Настройки → Графика → Шейдеры"
-			else -> ". Включи его на вкладке «Ресурспаки»"
+			"shader" -> tr(". Включается в игре: Настройки → Графика → Шейдеры", ". Turn it on in game: Options → Video Settings → Shader Packs")
+			else -> tr(". Включи его на вкладке «Ресурспаки»", ". Turn it on on the Resource Packs page")
 		}
-		say(if (ok) "Установлен: $name$next" else "У «$name» нет сборки для ${ver.mc}", if (ok) Aether.Ok else Aether.Bad)
+		say(if (ok) tr("Установлен: $name$next", "Installed: $name$next") else tr("У «$name» нет сборки для ${ver.mc}", "$name has no build for ${ver.mc}"), if (ok) Aether.Ok else Aether.Bad)
 		catalog.forget()
 		if (ok) ui(done)
 	}

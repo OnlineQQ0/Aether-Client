@@ -58,7 +58,7 @@ object Launcher {
 			LauncherState.record(e)
 			EventQueue.invokeLater {
 				state.console.trace(e)
-				state.say("Ошибка в лаунчере. Подробности на вкладке «Консоль» и в файле launcher.log", Aether.Bad)
+				state.say(tr("Ошибка в лаунчере. Подробности на вкладке «Консоль» и в файле launcher.log", "Launcher error. Details on the Console page and in launcher.log"), Aether.Bad)
 			}
 		}
 		val icon = BitmapPainter(ImageIO.read(Launcher::class.java.getResource("/icon.png")).toComposeImageBitmap())
@@ -66,8 +66,8 @@ object Launcher {
 			val window = rememberWindowState(size = DpSize(W.dp, H.dp), position = WindowPosition.Aligned(Alignment.Center))
 			if (inTray.value) {
 				Tray(icon, tooltip = "Aether Launcher", onAction = { inTray.value = false }, menu = {
-					Item("Открыть") { inTray.value = false }
-					Item("Выход") { exitProcess(0) }
+					Item(tr("Открыть", "Open")) { inTray.value = false }
+					Item(tr("Выход", "Quit")) { exitProcess(0) }
 				})
 			}
 			Window(

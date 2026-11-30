@@ -58,9 +58,9 @@ private const val SHOT_H = 107
 fun ShotsPage(state: LauncherState) {
 	val shots = remember(state.revision) { Installer.screenshots() }
 	Box(Modifier.fillMaxSize()) {
-		AetherButton("Папка", Kind.Glass, Modifier.at(28, 4, 90, 36)) { state.open(state.installer.game().resolve("screenshots")) }
-		AetherButton("Обновить", Kind.Glass, Modifier.at(126, 4, 110, 36)) { state.refresh() }
-		PageTitle(if (shots.isEmpty()) "Пока пусто" else "Скриншоты  ·  ${shots.size}")
+		AetherButton(tr("Папка", "Folder"), Kind.Glass, Modifier.at(28, 4, 90, 36)) { state.open(state.installer.game().resolve("screenshots")) }
+		AetherButton(tr("Обновить", "Refresh"), Kind.Glass, Modifier.at(126, 4, 110, 36)) { state.refresh() }
+		PageTitle(if (shots.isEmpty()) tr("Пока пусто", "Nothing yet") else tr("Скриншоты  ·  ${shots.size}", "Screenshots  ·  ${shots.size}"))
 		val grid = rememberLazyGridState()
 		Box(Modifier.at(28, LIST_Y, PW - 48, PH - LIST_Y - 44)) {
 			LazyVerticalGrid(
@@ -87,7 +87,7 @@ private fun Shot(state: LauncherState, file: Path) {
 		Box(
 			Modifier.fillMaxWidth().height(SHOT_H.dp).clip(shape).pointerHoverIcon(PointerIcon.Hand)
 				.clickable(source, indication = null) {
-					runCatching { Desktop.getDesktop().open(file.toFile()) }.onFailure { state.say("Не удалось открыть ${file.fileName}", Aether.Bad) }
+					runCatching { Desktop.getDesktop().open(file.toFile()) }.onFailure { state.say(tr("Не удалось открыть ${file.fileName}", "Couldn't open ${file.fileName}"), Aether.Bad) }
 				},
 		) {
 			if (picture != null) Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -95,8 +95,8 @@ private fun Shot(state: LauncherState, file: Path) {
 		Row(Modifier.fillMaxWidth().height(34.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
 			if (over) {
 				Label(captionOf(file), Aether.body(11.5.sp, Aether.Muted), Modifier.weight(1f))
-				Caption("Копия") { copy(state, file) }
-				Caption("Удалить") { trash(state, file) }
+				Caption(tr("Копия", "Copy")) { copy(state, file) }
+				Caption(tr("Удалить", "Delete")) { trash(state, file) }
 			} else {
 				Label(captionOf(file), Aether.body(11.5.sp, Aether.Muted), Modifier.weight(1f))
 			}
@@ -115,7 +115,7 @@ private fun Caption(text: String, onClick: () -> Unit) {
 private fun captionOf(file: Path): String {
 	val time = LocalDateTime.ofInstant(Instant.ofEpochMilli(file.toFile().lastModified()), ZoneId.systemDefault())
 	val profile = file.parent.parent.fileName.toString()
-	return DateTimeFormatter.ofPattern("d.MM, HH:mm").format(time) + "  ·  " + if (profile == "1.21.11") "Основной" else profile
+	return DateTimeFormatter.ofPattern("d.MM, HH:mm").format(time) + "  ·  " + if (profile == "1.21.11") tr("Основной", "Main") else profile
 }
 
 private fun copy(state: LauncherState, file: Path) = state.load {
@@ -125,11 +125,11 @@ private fun copy(state: LauncherState, file: Path) = state.load {
 		override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.imageFlavor
 		override fun getTransferData(flavor: DataFlavor) = image
 	}, null)
-	state.say("Скриншот скопирован: вставляй в Discord или куда угодно", Aether.Ok)
+	state.say(tr("Скриншот скопирован: вставляй в Discord или куда угодно", "Screenshot copied: paste it into Discord or anywhere"), Aether.Ok)
 }
 
 private fun trash(state: LauncherState, file: Path) {
 	val ok = Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.MOVE_TO_TRASH) && Desktop.getDesktop().moveToTrash(file.toFile())
-	state.say(if (ok) "${file.fileName} в корзине" else "Не удалось убрать ${file.fileName}", if (ok) Aether.Ok else Aether.Bad)
+	state.say(if (ok) tr("${file.fileName} в корзине", "${file.fileName} moved to the Recycle Bin") else tr("Не удалось убрать ${file.fileName}", "Couldn't remove ${file.fileName}"), if (ok) Aether.Ok else Aether.Bad)
 	state.refresh()
 }

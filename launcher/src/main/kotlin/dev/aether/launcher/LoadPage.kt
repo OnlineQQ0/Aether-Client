@@ -12,7 +12,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.time.Duration
-import java.util.Locale
 
 /** What one game costs the computer: share of the whole processor, of the busiest video card engine, and its memory. */
 data class Load(val cpu: Double, val gpu: Double?, val ramMb: Long)
@@ -96,14 +95,14 @@ class LoadMeter : AutoCloseable {
 	}
 }
 
-private fun percent(value: Double) = if (value >= 10) "${value.toInt()}%" else String.format(Locale.forLanguageTag("ru"), "%.1f%%", value)
+private fun percent(value: Double) = if (value >= 10) "${value.toInt()}%" else String.format(Lang.locale, "%.1f%%", value)
 
 private fun describe(load: Load?) = when (load) {
-	null -> "Замеряю…"
+	null -> tr("Замеряю…", "Measuring…")
 	else -> buildString {
-		append("Процессор ${percent(load.cpu)}")
-		load.gpu?.let { append("  ·  видеокарта ${percent(it)}") }
-		if (load.ramMb > 0) append("  ·  память ${String.format(Locale.forLanguageTag("ru"), "%.1f", load.ramMb / 1024.0)} ГБ")
+		append(tr("Процессор ${percent(load.cpu)}", "Processor ${percent(load.cpu)}"))
+		load.gpu?.let { append(tr("  ·  видеокарта ${percent(it)}", "  ·  video card ${percent(it)}")) }
+		if (load.ramMb > 0) append(tr("  ·  память ", "  ·  memory ") + String.format(Lang.locale, "%.1f", load.ramMb / 1024.0) + tr(" ГБ", " GB"))
 	}
 }
 
@@ -120,21 +119,21 @@ fun LoadPage(state: LauncherState) {
 		}
 	}
 	Box(Modifier.fillMaxSize()) {
-		PageTitle(if (games.isEmpty()) "Игры не запущены" else "Нагрузка  ·  ${games.size}")
+		PageTitle(if (games.isEmpty()) tr("Игры не запущены", "No games running") else tr("Нагрузка  ·  ${games.size}", "Load  ·  ${games.size}"))
 		RowList {
 			if (games.size > 1) item {
 				val all = games.mapNotNull { loads[it] }
 				val total = if (all.size == games.size) Load(all.sumOf { it.cpu }, all.mapNotNull { it.gpu }.takeIf { it.isNotEmpty() }?.sum(), all.sumOf { it.ramMb }) else null
 				val allEco = games.all { eco[it] == true }
-				ListRow("Все игры", describe(total)) {
-					Text("Эко", Aether.body(12.5.sp, Aether.Muted))
+				ListRow(tr("Все игры", "All games"), describe(total)) {
+					Text(tr("Эко", "Eco"), Aether.body(12.5.sp, Aether.Muted))
 					Toggle(allEco) { state.setEcoAll(it) }
 				}
 			}
 			items(games.size, key = { games[it] }) { i ->
 				val name = games[i]
 				ListRow(state.profileName(name), describe(loads[name])) {
-					Text("Эко", Aether.body(12.5.sp, Aether.Muted))
+					Text(tr("Эко", "Eco"), Aether.body(12.5.sp, Aether.Muted))
 					Toggle(eco[name] == true) { state.setEco(it, name) }
 				}
 			}

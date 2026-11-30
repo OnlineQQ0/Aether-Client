@@ -67,7 +67,7 @@ class Installer(private val mc: String) {
 		if (source != null) {
 			val from = Prism.gameDir(source)
 			for (folder in listOf("mods", "config", "resourcepacks", "shaderpacks")) {
-				progress("Переношу $folder из «$source»")
+				progress(tr("Переношу $folder из «$source»", "Moving $folder from $source"))
 				copyTree(from.resolve(folder), game().resolve(folder))
 			}
 			copyFiles(from, game(), SHARED_FILES)
@@ -84,9 +84,9 @@ class Installer(private val mc: String) {
 	fun createProfile(name: String, light: Boolean, progress: (String) -> Unit) {
 		val from = game()
 		val to = home().resolve("instances").resolve(name)
-		if (to.exists()) throw IOException("Профиль «$name» уже есть")
+		if (to.exists()) throw IOException(tr("Профиль «$name» уже есть", "Profile $name already exists"))
 		to.resolve("mods").createDirectories()
-		progress("Создаю профиль «$name»")
+		progress(tr("Создаю профиль «$name»", "Creating profile $name"))
 		copyTree(from.resolve("config"), to.resolve("config"))
 		if (light) {
 			val keep = PERFORMANCE.values.toSet()
@@ -137,7 +137,7 @@ class Installer(private val mc: String) {
 	/** Puts the bundled client jar into the game, replacing any other copy of it. Returns true if it changed. */
 	fun syncClient(): Boolean {
 		val bundled = Installer::class.java.getResourceAsStream("/client/aether-client-$mc.jar")?.use { it.readAllBytes() }
-			?: throw IOException("В лаунчере нет клиента для $mc")
+			?: throw IOException(tr("В лаунчере нет клиента для $mc", "The launcher has no client for $mc"))
 		val target = mods().resolve("aether-client-$mc.jar")
 		val same = target.isRegularFile() && Files.readAllBytes(target).contentEquals(bundled)
 		list().filter { it.isAether && !(same && it.file == target) }.forEach { Files.delete(it.file) }
@@ -150,7 +150,7 @@ class Installer(private val mc: String) {
 		val have = list().mapNotNull { it.id }.toSet()
 		val seen = HashSet<String>()
 		val added = PERFORMANCE.filter { (_, id) -> id !in have }.count { (slug, _) ->
-			progress("Ставлю $slug")
+			progress(tr("Ставлю $slug", "Installing $slug"))
 			Modrinth.install(slug, mc, "fabric", mods(), seen, true, progress)
 		}
 		dedupe()
@@ -166,7 +166,7 @@ class Installer(private val mc: String) {
 
 	/** Looks up every installed mod on Modrinth and installs the required dependencies that are missing. */
 	fun installDependencies(progress: (String) -> Unit): Int {
-		progress("Проверяю зависимости модов")
+		progress(tr("Проверяю зависимости модов", "Checking mod dependencies"))
 		val missing = Modrinth.missingDependencies(list().filter { it.enabled }.map { it.file })
 		val seen = HashSet<String>()
 		val added = missing.count { Modrinth.install(it, mc, "fabric", mods(), seen, false, progress) }
@@ -187,13 +187,13 @@ class Installer(private val mc: String) {
 
 	/** Updates every mod that has a newer stable build for this game version, then fetches newly required dependencies. */
 	fun updateAll(progress: (String) -> Unit): Int {
-		progress("Ищу обновления модов")
+		progress(tr("Ищу обновления модов", "Looking for mod updates"))
 		val mods = list().filter { !it.isAether }
 		val updates = Modrinth.updates(mods.map { it.file }, mc)
 		var done = 0
 		for (mod in mods) {
 			val version = updates[mod.file] ?: continue
-			progress("Обновляю ${mod.name} до ${version.number}")
+			progress(tr("Обновляю ${mod.name} до ${version.number}", "Updating ${mod.name} to ${version.number}"))
 			replace(mod, version, progress)
 			done++
 		}

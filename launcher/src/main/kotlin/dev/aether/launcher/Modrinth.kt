@@ -57,7 +57,7 @@ object Modrinth {
 	private fun json(request: HttpRequest): JsonElement? {
 		val response = http.send(request, HttpResponse.BodyHandlers.ofString())
 		if (response.statusCode() == 404) return null
-		if (response.statusCode() != 200) throw IOException("Modrinth ответил ${response.statusCode()}")
+		if (response.statusCode() != 200) throw IOException(tr("Modrinth ответил ${response.statusCode()}", "Modrinth answered ${response.statusCode()}"))
 		return JsonParser.parseString(response.body())
 	}
 
@@ -186,11 +186,11 @@ object Modrinth {
 	fun download(version: Version, dir: Path, progress: (String) -> Unit): Path {
 		val target = dir.resolve(version.filename)
 		if (target.exists() && sha1(target).equals(version.sha1, ignoreCase = true)) return target
-		progress("Скачиваю ${version.filename}")
+		progress(tr("Скачиваю ${version.filename}", "Downloading ${version.filename}"))
 		val part = Files.createTempFile(dir, "dl", ".part")
 		try {
 			http.send(request(version.url).build(), HttpResponse.BodyHandlers.ofFile(part))
-			if (!version.sha512.equals(sha512(Files.readAllBytes(part)), ignoreCase = true)) throw IOException("Файл ${version.filename} повреждён при загрузке")
+			if (!version.sha512.equals(sha512(Files.readAllBytes(part)), ignoreCase = true)) throw IOException(tr("Файл ${version.filename} повреждён при загрузке", "${version.filename} got corrupted while downloading"))
 			Files.move(part, target, StandardCopyOption.REPLACE_EXISTING)
 		} finally {
 			Files.deleteIfExists(part)

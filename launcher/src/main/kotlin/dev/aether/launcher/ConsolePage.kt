@@ -40,12 +40,12 @@ fun ConsolePage(state: LauncherState) {
 	val console = state.console
 	val problem = console.problem
 	Box(Modifier.fillMaxSize()) {
-		AetherButton("Копировать всё", Kind.Glass, Modifier.at(28, 4, 150, 36)) {
+		AetherButton(tr("Копировать всё", "Copy all"), Kind.Glass, Modifier.at(28, 4, 150, 36)) {
 			Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(console.text()), null)
-			state.say("Лог скопирован", Aether.Muted)
+			state.say(tr("Лог скопирован", "Log copied"), Aether.Muted)
 		}
-		AetherButton("Очистить", Kind.Glass, Modifier.at(186, 4, 110, 36)) { console.clear() }
-		AetherButton("Папка логов", Kind.Glass, Modifier.at(304, 4, 130, 36)) { state.open(state.installer.game().resolve("logs")) }
+		AetherButton(tr("Очистить", "Clear"), Kind.Glass, Modifier.at(186, 4, 110, 36)) { console.clear() }
+		AetherButton(tr("Папка логов", "Logs folder"), Kind.Glass, Modifier.at(304, 4, 130, 36)) { state.open(state.installer.game().resolve("logs")) }
 		if (problem != null) ProblemCard(state, problem)
 
 		val top = if (problem != null) 180 else 48
@@ -79,20 +79,20 @@ private fun ProblemCard(state: LauncherState, problem: Problem) {
 		}
 		Row(Modifier.at(16, 76)) {
 			problem.suspect?.let { mod ->
-				AetherButton("Выключить «${mod.name}»", Kind.Primary, Modifier.size(280.dp, 34.dp).padding(end = 10.dp), !state.busy) {
+				AetherButton(tr("Выключить «${mod.name}»", "Turn off ${mod.name}"), Kind.Primary, Modifier.size(280.dp, 34.dp).padding(end = 10.dp), !state.busy) {
 					try {
 						Installer.toggle(mod)
-						state.say("Мод «${mod.name}» выключен. Попробуй запустить игру снова", Aether.Ok)
+						state.say(tr("Мод «${mod.name}» выключен. Попробуй запустить игру снова", "${mod.name} is off. Try starting the game again"), Aether.Ok)
 					} catch (e: Exception) {
-						state.fail("Не удалось выключить мод", e)
+						state.fail(tr("Не удалось выключить мод", "Couldn't turn the mod off"), e)
 					}
 					state.console.problem = null
 				}
 			}
 			problem.file?.let { file ->
-				AetherButton("Открыть отчёт", Kind.Glass, Modifier.size(160.dp, 34.dp).padding(end = 10.dp)) { state.open(file) }
+				AetherButton(tr("Открыть отчёт", "Open report"), Kind.Glass, Modifier.size(160.dp, 34.dp).padding(end = 10.dp)) { state.open(file) }
 			}
-			AetherButton("Скрыть", Kind.Glass, Modifier.size(100.dp, 34.dp)) { state.console.problem = null }
+			AetherButton(tr("Скрыть", "Hide"), Kind.Glass, Modifier.size(100.dp, 34.dp)) { state.console.problem = null }
 		}
 	}
 }

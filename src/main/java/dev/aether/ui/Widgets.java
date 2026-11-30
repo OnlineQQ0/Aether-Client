@@ -83,7 +83,10 @@ public final class Widgets {
 		Draw.fade = old;
 		Draw.selectedPlate(g, x, y, x + w, y + h, a);
 		int knobX = Math.round(x + 2 + a * (w - 12));
-		Draw.hgradient(g, knobX, y + 2, knobX + 8, y + 10, 3, Draw.mix(t().textMuted(), t().accent(), a), Draw.mix(t().textMuted(), Draw.LILAC, a));
+		// its own layer: in the plate's layer the game may draw pieces of the plate over the knob
+		g.nextStratum();
+		int knob = Draw.mix(t().textMuted(), Draw.LILAC, a);
+		Draw.hgradient(g, knobX, y + 2, knobX + 8, y + 10, 3, knob, knob);
 		hits.add(x - 2, y - 2, x + w + 2, y + h + 2, (mx, my, b) -> onClick.run());
 	}
 

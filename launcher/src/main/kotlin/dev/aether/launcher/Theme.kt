@@ -55,7 +55,7 @@ fun markPath(size: Float): Path {
 }
 
 fun downloads(n: Long): String = when {
-	n >= 1_000_000 -> String.format("%.1f млн", n / 1_000_000.0).replace(",0 ", " ").replace(".0 ", " ")
-	n >= 1_000 -> "${n / 1_000} тыс."
+	n >= 1_000_000 -> String.format(Lang.locale, "%.1f", n / 1_000_000.0).removeSuffix(",0").removeSuffix(".0") + tr(" млн", "M")
+	n >= 1_000 -> "${n / 1_000}" + tr(" тыс.", "K")
 	else -> n.toString()
 }

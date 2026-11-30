@@ -41,7 +41,7 @@ object ProfileFile {
 
 	fun export(installer: Installer, name: String, settings: Map<String, String>, target: Path, progress: (String) -> Unit) {
 		val jars = installer.list().filter { !it.isAether }.map { it.file }
-		progress("Ищу моды на Modrinth")
+		progress(tr("Ищу моды на Modrinth", "Looking up mods on Modrinth"))
 		val links = Modrinth.links(jars)
 		val mods = JsonArray()
 		val manifest = JsonObject().apply {
@@ -58,7 +58,7 @@ object ProfileFile {
 					mod.addProperty("url", link.url)
 					mod.addProperty("sha1", link.sha1)
 				} else {
-					progress("Кладу в файл $file")
+					progress(tr("Кладу в файл $file", "Adding $file"))
 					zip.put("files/mods/$file", jar)
 				}
 				mods.add(mod)
@@ -67,7 +67,7 @@ object ProfileFile {
 			for (folder in folders) {
 				val from = installer.game().resolve(folder)
 				if (!from.isDirectory()) continue
-				progress("Кладу в файл $folder")
+				progress(tr("Кладу в файл $folder", "Adding $folder"))
 				// passwords and where the game last was belong to this computer, not to a shared profile
 				from.walk().filter { it.isRegularFile() && it.fileName.toString() !in PRIVATE }.forEach { zip.put("files/$folder/" + from.relativize(it).toString().replace('\\', '/'), it) }
 			}
@@ -101,12 +101,12 @@ object ProfileFile {
 				if (!entry.name.startsWith("files/")) continue
 				val out = stage.resolve(entry.name.removePrefix("files/")).normalize()
 				// a name like ../../x would write outside the profile
-				if (!out.startsWith(stage)) throw IOException("В файле профиля неправильный путь: ${entry.name}")
+				if (!out.startsWith(stage)) throw IOException(tr("В файле профиля неправильный путь: ${entry.name}", "The profile file has a bad path: ${entry.name}"))
 				out.parent.createDirectories()
 				out.outputStream().use { zip.transferTo(it) }
 			}
 		}
-		val found = manifest ?: throw IOException("Это не файл профиля Aether: в нём нет manifest.json")
+		val found = manifest ?: throw IOException(tr("Это не файл профиля Aether: в нём нет manifest.json", "This isn't an Aether profile file: it has no manifest.json"))
 		val modsDir = stage.resolve("mods").createDirectories()
 		// jars that came inside the file: only those Modrinth knows by hash stay on, the rest wait for the player
 		val packed = modsDir.listDirectoryEntries("*.jar")
@@ -125,16 +125,16 @@ object ProfileFile {
 				refused++
 				return@forEachIndexed
 			}
-			progress("Скачиваю моды: ${i + 1} из ${mods.size()}")
+			progress(tr("Скачиваю моды: ${i + 1} из ${mods.size()}", "Downloading mods: ${i + 1} of ${mods.size()}"))
 			val data = Modrinth.bytes(mod.get("url").asString)
-			if (!Modrinth.sha1(data).equals(mod.get("sha1").asString, ignoreCase = true)) throw IOException("Скачанный $file не совпал с ожидаемым")
+			if (!Modrinth.sha1(data).equals(mod.get("sha1").asString, ignoreCase = true)) throw IOException(tr("Скачанный $file не совпал с ожидаемым", "The downloaded $file doesn't match what was expected"))
 			Files.write(modsDir.resolve(file), data)
 		}
 
-		val base = (if (found.has("name")) found.get("name").asString.replace(Regex("[\\\\/:*?\"<>|]"), "").trim() else "").ifEmpty { "Импорт" }
+		val base = (if (found.has("name")) found.get("name").asString.replace(Regex("[\\\\/:*?\"<>|]"), "").trim() else "").ifEmpty { tr("Импорт", "Import") }
 		var name = base
 		var n = 2
-		while (name in taken || name == "Основной") name = "$base ${n++}"
+		while (name in taken || name == "Основной" || name == "Main") name = "$base ${n++}"
 		val target = Installer.home().resolve("instances").resolve(name)
 		target.parent.createDirectories()
 		stage.moveTo(target)

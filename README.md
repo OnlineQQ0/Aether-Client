@@ -1,14 +1,27 @@
-# Aether Client
+<p align="center">
+  <img src="docs/screenshots/banner.jpg" alt="Aether" width="100%">
+</p>
 
-A Minecraft 1.21.11 client built on Fabric, with its own launcher. It's made for PvP and for long sessions on big servers: it fixes the small desyncs that cost fights, keeps you on the server when you're away from the keyboard, and looks like one consistent thing from the launcher to the loading screens.
+<p align="center">
+  A Minecraft 1.21.11 client on Fabric, with its own launcher.<br>
+  Made for PvP and for long sessions on big servers.
+</p>
 
-| Launcher | Catalog |
-|---|---|
-| ![Launcher](docs/screenshots/launcher.png) | ![Catalog](docs/screenshots/catalog.png) |
+<p align="center">
+  <a href="https://github.com/OnlineQQ0/Aether-Client/releases/latest"><b>Download for Windows</b></a>
+  &nbsp;·&nbsp; English and Russian
+</p>
 
-| Client menu | Loading screen |
-|---|---|
-| ![Client menu](docs/screenshots/menu.png) | ![Loading screen](docs/screenshots/loading.png) |
+<p align="center">
+  <img src="docs/screenshots/main-menu.jpg" alt="Main menu" width="49%">
+  <img src="docs/screenshots/modules.jpg" alt="Client menu" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/arena.jpg" alt="Training arena" width="49%">
+  <img src="docs/screenshots/launcher.jpg" alt="Launcher" width="49%">
+</p>
+
+It fixes the small desyncs that cost fights, keeps you on the server when you're away from the keyboard, and looks like one consistent thing from the launcher to the loading screens.
 
 ## What's inside
 
@@ -33,7 +46,7 @@ A Minecraft 1.21.11 client built on Fabric, with its own launcher. It's made for
 
 ## Getting it
 
-Download the installer from the Releases page and run it. It installs for your user only, needs no administrator rights, and doesn't touch an existing `.minecraft`. Windows SmartScreen may warn because the installer isn't signed yet.
+Download `AetherLauncherSetup` from the [latest release](https://github.com/OnlineQQ0/Aether-Client/releases/latest) and run it. It installs for your user only, needs no administrator rights, and doesn't touch an existing `.minecraft`. The launcher updates itself and the client from new releases; every update is signed and checked before it's installed. Windows SmartScreen may warn because the installer isn't signed yet.
 
 ## Building from source
 

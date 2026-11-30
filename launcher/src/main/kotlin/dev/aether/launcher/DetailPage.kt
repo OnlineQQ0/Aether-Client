@@ -78,7 +78,7 @@ fun DetailPage(state: LauncherState, id: String) {
 	var installedNow by remember(id) { mutableStateOf(false) }
 	LaunchedEffect(id) {
 		state.load {
-			val found = Modrinth.project(id) ?: throw java.io.IOException("страница не найдена")
+			val found = Modrinth.project(id) ?: throw java.io.IOException(tr("страница не найдена", "page not found"))
 			state.catalog.lookUpInstalled()
 			javax.swing.SwingUtilities.invokeLater { project = found }
 		}
@@ -86,11 +86,11 @@ fun DetailPage(state: LauncherState, id: String) {
 	val scroll = rememberScrollState()
 	Box(Modifier.at(28, 0, PW - 48, PH - 44)) {
 		Column(Modifier.fillMaxSize().padding(end = 14.dp).verticalScroll(scroll)) {
-			AetherButton("Назад", Kind.Glass, Modifier.size(90.dp, 30.dp)) { state.back() }
+			AetherButton(tr("Назад", "Back"), Kind.Glass, Modifier.size(90.dp, 30.dp)) { state.back() }
 			val shown = project
 			if (shown == null) {
 				Spacer(Modifier.height(20.dp))
-				Text("Загружаю…", Aether.body(color = Aether.Muted))
+				Text(tr("Загружаю…", "Loading…"), Aether.body(color = Aether.Muted))
 				return@Column
 			}
 			Spacer(Modifier.height(16.dp))
@@ -102,7 +102,7 @@ fun DetailPage(state: LauncherState, id: String) {
 					Label(shown.description, Aether.body(color = Aether.Muted))
 					Spacer(Modifier.height(4.dp))
 					Label(
-						"${downloads(shown.downloads)} загрузок  ·  ${downloads(shown.followers)} подписчиков  ·  " + if (shown.kind == "mod") "мод" else "ресурспак",
+						tr("${downloads(shown.downloads)} загрузок  ·  ${downloads(shown.followers)} подписчиков  ·  ", "${downloads(shown.downloads)} downloads  ·  ${downloads(shown.followers)} followers  ·") + if (shown.kind == "mod") tr("мод", "mod") else tr("ресурспак", "resource pack"),
 						Aether.body(color = Aether.Dim),
 					)
 				}
@@ -110,11 +110,11 @@ fun DetailPage(state: LauncherState, id: String) {
 			Spacer(Modifier.height(18.dp))
 			Row(verticalAlignment = Alignment.CenterVertically) {
 				val have = installedNow || state.catalog.have?.contains(shown.id) == true
-				AetherButton(if (have) "Установлен" else "Установить", Kind.Primary, Modifier.size(160.dp, 40.dp), !have && !state.busy) {
+				AetherButton(if (have) tr("Установлен", "Installed") else tr("Установить", "Install"), Kind.Primary, Modifier.size(160.dp, 40.dp), !have && !state.busy) {
 					state.fetchProject(shown.id, shown.title, shown.kind) { installedNow = true }
 				}
 				Spacer(Modifier.width(12.dp))
-				AetherButton("Открыть на Modrinth", Kind.Glass, Modifier.size(200.dp, 36.dp)) {
+				AetherButton(tr("Открыть на Modrinth", "Open on Modrinth"), Kind.Glass, Modifier.size(200.dp, 36.dp)) {
 					state.browse("https://modrinth.com/${shown.kind}/${shown.slug}")
 				}
 			}
