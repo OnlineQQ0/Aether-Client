@@ -528,6 +528,7 @@
 	"aether.setting.instant_replay.length": "Хранить последние",
 	"aether.setting.instant_replay.fps": "Кадров в секунду",
 	"aether.setting.instant_replay.quality": "Качество",
+	"aether.setting.instant_replay.sound": "Звук игры",
 	"aether.setting.instant_replay.save_key": "Сохранить",
 	"aether.instant_replay.saved": "Повтор сохранён: %s",
 	"aether.instant_replay.not_saved": "Повтор не сохранён: %s",

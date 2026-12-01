@@ -33,6 +33,7 @@ public class InstantReplay extends Module {
 	private final NumberSetting length = number("length", "Keep the last", 60, 15, 300, 15, "s");
 	private final ModeSetting fps = mode("fps", "Frame rate", "60", "60", "120");
 	private final ModeSetting quality = mode("quality", "Quality", "Balanced", "Small", "Balanced", "Best");
+	private final dev.aether.setting.BoolSetting sound = bool("sound", "Game sound", true);
 	private final BindSetting saveKey = add(new BindSetting("save_key", "Save key", GLFW.GLFW_KEY_F8));
 
 	private volatile ReplayRecorder.Encoder encoder;
@@ -78,12 +79,12 @@ public class InstantReplay extends Module {
 			if (recorder != null && (!isEnabled() || EcoMode.active())) stopRecording();
 			return;
 		}
-		String wanted = target.width + "x" + target.height + "@" + fps.get() + "/" + length.intValue() + "/" + quality.get();
+		String wanted = target.width + "x" + target.height + "@" + fps.get() + "/" + length.intValue() + "/" + quality.get() + "/" + sound.get();
 		if (recorder == null || !recorder.alive() || !wanted.equals(recording)) {
 			// a new size, frame rate or quality starts a new ring: pieces of different streams don't glue together
 			stopRecording();
 			try {
-				recorder = ReplayRecorder.start(FFMPEG, encoder, RING, target.width, target.height, Integer.parseInt(fps.get()), length.intValue(), quality.modes.indexOf(quality.get()));
+				recorder = ReplayRecorder.start(FFMPEG, encoder, RING, target.width, target.height, Integer.parseInt(fps.get()), length.intValue(), quality.modes.indexOf(quality.get()), sound.get());
 				recording = wanted;
 			} catch (IOException e) {
 				AetherClient.LOG.warn("Replay: ffmpeg didn't start: {}", e.toString());

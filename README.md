@@ -37,7 +37,7 @@ It fixes the small desyncs that cost fights, keeps you on the server when you're
 - Eco mode from the launcher: a game left running draws almost nothing and barely touches the GPU.
 
 **For everything else**
-- Instant replay: the last minutes of play saved to mp4 with one key, encoded on the GPU.
+- Instant replay: the last minutes of play saved to mp4 with one key, encoded on the GPU, with the game's own sound and nothing else from the computer.
 - Notifications at the edge of the screen instead of chat spam, with a choice per kind.
 - Motion blur, a custom sky with a living aurora, item physics, a flexible cape, an item editor, a packet log.
 - Three themes: Aether, Dark and Light.

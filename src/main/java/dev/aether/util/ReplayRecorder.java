@@ -11,6 +11,9 @@ import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,6 +31,11 @@ import java.util.stream.Stream;
  * waiting for it (the copy finishes a frame or two later), and a writer thread hands ffmpeg exactly fps frames a
  * second, repeating the last one when the game draws fewer. ffmpeg encodes on the video card where it can and writes
  * two-second pieces into a ring of files, overwriting the oldest; saving glues the newest ones into an mp4.
+ *
+ * The game's sound goes to ffmpeg over a local socket. The writer cuts exactly a frame's worth of sound (800 samples at
+ * 60 fps) with every frame, so picture and sound can't drift apart however the game runs, and a thread of its own sends
+ * those slices: ffmpeg reads the start of the picture before it connects for the sound, so one thread for both would
+ * wait on itself.
  */
 public final class ReplayRecorder {
 	private static final int SEGMENT_SECONDS = 2;
@@ -40,6 +48,10 @@ public final class ReplayRecorder {
 	private final Process process;
 	private final OutputStream input;
 	private final Thread writer;
+	private final GameAudio audio;
+	private final ServerSocket soundSocket;
+	private final java.util.concurrent.LinkedBlockingQueue<byte[]> slices = new java.util.concurrent.LinkedBlockingQueue<>(600);
+	private Thread soundSender;
 	private final ArrayBlockingQueue<byte[]> free = new ArrayBlockingQueue<>(FRAMES);
 	private final AtomicReference<byte[]> latest = new AtomicReference<>();
 	private final GpuBuffer[] buffers = new GpuBuffer[2];
@@ -47,7 +59,9 @@ public final class ReplayRecorder {
 	private long lastCapture;
 	private volatile boolean running = true;
 
-	private ReplayRecorder(Path ffmpeg, Path ring, int width, int height, int fps, Process process) {
+	private ReplayRecorder(Path ffmpeg, Path ring, int width, int height, int fps, Process process, GameAudio audio, ServerSocket soundSocket) {
+		this.audio = audio;
+		this.soundSocket = soundSocket;
 		this.ffmpeg = ffmpeg;
 		this.ring = ring;
 		this.width = width;
@@ -56,25 +70,36 @@ public final class ReplayRecorder {
 		this.process = process;
 		this.input = new BufferedOutputStream(process.getOutputStream(), 1 << 20);
 		for (int i = 0; i < FRAMES; i++) free.add(new byte[width * height * 4]);
+		if (soundSocket != null) {
+			soundSender = new Thread(this::sendSound, "Aether replay sound sender");
+			soundSender.setDaemon(true);
+			soundSender.start();
+		}
 		writer = new Thread(this::write, "Aether replay writer");
 		writer.setDaemon(true);
 		writer.start();
 	}
 
-	/** Starts ffmpeg with an empty ring; seconds is how much the ring keeps. */
-	public static ReplayRecorder start(Path ffmpeg, Encoder encoder, Path ring, int width, int height, int fps, int seconds, int quality) throws IOException {
+	/** Starts ffmpeg with an empty ring; seconds is how much the ring keeps; with sound, the game's sound goes in too. */
+	public static ReplayRecorder start(Path ffmpeg, Encoder encoder, Path ring, int width, int height, int fps, int seconds, int quality, boolean sound) throws IOException {
 		clear(ring);
 		Files.createDirectories(ring);
 		int pieces = seconds / SEGMENT_SECONDS + 2;
+		GameAudio audio = sound ? GameAudio.start() : null;
+		ServerSocket soundSocket = audio == null ? null : new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
 		List<String> command = new ArrayList<>(List.of(ffmpeg.toString(), "-hide_banner", "-loglevel", "error",
 				"-f", "rawvideo", "-pix_fmt", "rgba", "-video_size", width + "x" + height, "-framerate", String.valueOf(fps), "-i", "-"));
+		if (soundSocket != null) {
+			command.addAll(List.of("-f", "s16le", "-ar", String.valueOf(GameAudio.RATE), "-ac", "2",
+					"-i", "tcp://127.0.0.1:" + soundSocket.getLocalPort(), "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "160k"));
+		}
 		command.addAll(encoder.args(quality, fps * SEGMENT_SECONDS));
 		command.addAll(List.of("-force_key_frames", "expr:gte(t,n_forced*" + SEGMENT_SECONDS + ")",
 				"-f", "segment", "-segment_time", String.valueOf(SEGMENT_SECONDS), "-segment_wrap", String.valueOf(pieces),
 				"-reset_timestamps", "1", "-segment_format", "mpegts", ring.resolve("piece%03d.ts").toString()));
 		Process process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ring.resolve("ffmpeg.log").toFile()).start();
-		AetherClient.LOG.info("Replay: recording {}x{} at {} fps with {}, {} s kept", width, height, fps, encoder.name, seconds);
-		return new ReplayRecorder(ffmpeg, ring, width, height, fps, process);
+		AetherClient.LOG.info("Replay: recording {}x{} at {} fps with {}, {} s kept, {}", width, height, fps, encoder.name, seconds, audio != null ? "with sound" : "no sound");
+		return new ReplayRecorder(ffmpeg, ring, width, height, fps, process, audio, soundSocket);
 	}
 
 	public boolean fits(RenderTarget target) {
@@ -120,6 +145,7 @@ public final class ReplayRecorder {
 	private void write() {
 		long step = 1_000_000_000L / fps, next = System.nanoTime();
 		byte[] current = null;
+		int sliceBytes = GameAudio.RATE / fps * GameAudio.BYTES_PER_FRAME;
 		try {
 			while (running) {
 				byte[] fresh = latest.getAndSet(null);
@@ -128,7 +154,14 @@ public final class ReplayRecorder {
 					current = fresh;
 				}
 				// the same picture again when the game drew no new one: the video keeps real time
-				if (current != null) input.write(current);
+				if (current != null) {
+					input.write(current);
+					if (audio != null) {
+						byte[] slice = new byte[sliceBytes];
+						audio.read(slice);
+						slices.offer(slice);
+					}
+				}
 				next += step;
 				long wait = next - System.nanoTime();
 				if (wait > 0) TimeUnit.NANOSECONDS.sleep(wait);
@@ -137,6 +170,24 @@ public final class ReplayRecorder {
 		} catch (IOException e) {
 			AetherClient.LOG.warn("Replay: ffmpeg stopped taking frames: {}", e.toString());
 			running = false;
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	private void sendSound() {
+		try {
+			soundSocket.setSoTimeout(10_000);
+			try (Socket connection = soundSocket.accept(); OutputStream out = new BufferedOutputStream(connection.getOutputStream(), 1 << 16)) {
+				while (running) {
+					byte[] slice = slices.poll(100, TimeUnit.MILLISECONDS);
+					if (slice == null) continue;
+					out.write(slice);
+					if (slices.isEmpty()) out.flush();
+				}
+			}
+		} catch (IOException e) {
+			if (running) AetherClient.LOG.warn("Replay: ffmpeg stopped taking sound: {}", e.toString());
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 		}
@@ -172,7 +223,7 @@ public final class ReplayRecorder {
 		Files.createDirectories(folder);
 		Path out = folder.resolve(name + ".mp4");
 		Process glue = new ProcessBuilder(ffmpeg.toString(), "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0",
-				"-i", listFile.toString(), "-c", "copy", "-movflags", "+faststart", out.toString())
+				"-i", listFile.toString(), "-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", out.toString())
 				.redirectErrorStream(true).redirectOutput(stage.resolve("glue.log").toFile()).start();
 		boolean done = glue.waitFor(60, TimeUnit.SECONDS);
 		String log = Files.exists(stage.resolve("glue.log")) ? Files.readString(stage.resolve("glue.log")).trim() : "";
@@ -194,6 +245,15 @@ public final class ReplayRecorder {
 	public void stop() {
 		running = false;
 		writer.interrupt();
+		if (audio != null) audio.stop();
+		if (soundSender != null) soundSender.interrupt();
+		if (soundSocket != null) {
+			try {
+				soundSocket.close();
+			} catch (IOException ignored) {
+				// the socket only ever served this recording
+			}
+		}
 		try {
 			input.close();
 		} catch (IOException ignored) {
