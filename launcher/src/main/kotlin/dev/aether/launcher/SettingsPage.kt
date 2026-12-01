@@ -71,6 +71,9 @@ fun SettingsPage(state: LauncherState) {
 			}
 		}
 
+		Text(tr("Версия", "Version"), heading, Modifier.at(PW - 28 - 200, 102))
+		Text(tr("Лаунчер ", "Launcher ") + (Updater.current ?: "dev") + tr("  ·  клиент ", "  ·  client ") + (Updater.client ?: "?"), note, Modifier.at(PW - 28 - 200, 128))
+
 		Text(state.titled(tr("Окно игры", "Game window")), heading, Modifier.at(30, 102))
 		Field(winW, { winW = it }, tr("ширина", "width"), Modifier.at(28, 128, 96, 36))
 		Text("×", note, Modifier.at(133, 137))

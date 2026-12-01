@@ -10,6 +10,13 @@ $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AetherLauncher
 $installed = Get-ItemProperty $key -ErrorAction SilentlyContinue
 $target = if ($installed -and $installed.InstallLocation) { $installed.InstallLocation } else { Join-Path $env:LOCALAPPDATA 'Programs\Aether Launcher' }
 
+# The launcher's language: the one already chosen in it, otherwise the language of Windows. The choice made here is
+# written to the launcher's settings, so it starts in that language.
+$settings = Join-Path $env:USERPROFILE 'AetherLauncher\launcher.properties'
+$saved = if (Test-Path $settings) { Select-String -Path $settings -Pattern '^language=(\w+)' | Select-Object -First 1 } else { $null }
+$script:english = if ($saved) { $saved.Matches[0].Groups[1].Value -eq 'en' } else { (Get-UICulture).TwoLetterISOLanguageName -ne 'ru' }
+function T($ru, $en) { if ($script:english) { $en } else { $ru } }
+
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -133,6 +140,26 @@ $target = if ($installed -and $installed.InstallLocation) { $installed.InstallLo
       </Setter>
     </Style>
 
+    <Style x:Key="Chip" TargetType="Button">
+      <Setter Property="Foreground" Value="#A4A8B4"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border CornerRadius="10" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="12,0,12,0">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="#FFFFFF"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style x:Key="Bare" TargetType="Button">
       <Setter Property="Foreground" Value="#A4A8B4"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -159,6 +186,10 @@ $target = if ($installed -and $installed.InstallLocation) { $installed.InstallLo
       <ImageBrush x:Name="Sky" Stretch="UniformToFill"/>
     </Border.Background>
     <Grid x:Name="Root" Background="Transparent">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,13,50,0">
+        <Button x:Name="LangRu" Style="{StaticResource Chip}" Height="28" Background="Transparent" BorderBrush="Transparent">Русский</Button>
+        <Button x:Name="LangEn" Style="{StaticResource Chip}" Height="28" Margin="4,0,0,0" Background="Transparent" BorderBrush="Transparent">English</Button>
+      </StackPanel>
       <Button x:Name="Close" Style="{StaticResource Bare}" Width="30" Height="30" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,12,0" FontSize="12">&#x2715;</Button>
 
       <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="32,34,0,0">
@@ -177,12 +208,12 @@ $target = if ($installed -and $installed.InstallLocation) { $installed.InstallLo
             <TextBox x:Name="Folder" Background="Transparent" BorderThickness="0" Foreground="#E6E8EE" CaretBrush="#B79BFF"
                      SelectionBrush="#8A5CFF" FontSize="13" VerticalContentAlignment="Center" Padding="12,0,12,0"/>
           </Border>
-          <Button x:Name="Browse" Grid.Column="2" Style="{StaticResource Glass}" Height="38">Изменить</Button>
+          <Button x:Name="Browse" Grid.Column="2" Style="{StaticResource Glass}" Height="38"/>
         </Grid>
 
         <StackPanel Orientation="Horizontal" Margin="2,16,0,0">
-          <CheckBox x:Name="Desktop" Style="{StaticResource Switch}" IsChecked="True">Ярлык на рабочем столе</CheckBox>
-          <CheckBox x:Name="Run" Style="{StaticResource Switch}" IsChecked="True" Margin="28,0,0,0">Запустить</CheckBox>
+          <CheckBox x:Name="Desktop" Style="{StaticResource Switch}" IsChecked="True"/>
+          <CheckBox x:Name="Run" Style="{StaticResource Switch}" IsChecked="True" Margin="28,0,0,0"/>
         </StackPanel>
 
         <Grid Margin="0,20,0,0">
@@ -200,7 +231,7 @@ $target = if ($installed -and $installed.InstallLocation) { $installed.InstallLo
               </Border>
             </Grid>
           </StackPanel>
-          <Button x:Name="Install" Style="{StaticResource Primary}" Width="164" Height="44" HorizontalAlignment="Right">Установить</Button>
+          <Button x:Name="Install" Style="{StaticResource Primary}" Width="164" Height="44" HorizontalAlignment="Right"/>
         </Grid>
       </StackPanel>
     </Grid>
@@ -221,7 +252,36 @@ $install.FontFamily = New-Object Windows.Media.FontFamily(([Uri]$uri), './inter_
 $window.Icon = New-Object Windows.Media.Imaging.BitmapImage([Uri](Join-Path $here 'icon.ico'))
 (Find 'Caption').Text = "Launcher  ·  $version"
 $folder.Text = $target
-if ($installed) { $install.Content = 'Обновить' }
+$langRu = Find 'LangRu'; $langEn = Find 'LangEn'
+
+function Brush($color) { New-Object Windows.Media.SolidColorBrush ([Windows.Media.ColorConverter]::ConvertFromString($color)) }
+
+# every label in the chosen language; the chosen chip is the selected plate, the other is bare text
+function Texts {
+    $browse.Content = T 'Изменить' 'Change'
+    $desktop.Content = T 'Ярлык на рабочем столе' 'Desktop shortcut'
+    $run.Content = T 'Запустить' 'Start'
+    if ($install.Tag -eq 'close') { $install.Content = T 'Закрыть' 'Close' }
+    elseif ($installed) { $install.Content = T 'Обновить' 'Update' }
+    else { $install.Content = T 'Установить' 'Install' }
+    foreach ($chip in @($langRu, $langEn)) {
+        $on = ($chip -eq $langEn) -eq $script:english
+        $chip.Background = Brush $(if ($on) { '#F0110F1F' } else { '#00000000' })
+        $chip.BorderBrush = Brush $(if ($on) { '#998A5CFF' } else { '#00000000' })
+        $chip.Foreground = Brush $(if ($on) { '#FFFFFF' } else { '#A4A8B4' })
+    }
+}
+Texts
+$langRu.Add_Click({ $script:english = $false; Texts })
+$langEn.Add_Click({ $script:english = $true; Texts })
+
+# the launcher reads its language from its settings file (Java properties: one key=value per line)
+function SaveLanguage {
+    $value = if ($script:english) { 'en' } else { 'ru' }
+    New-Item -ItemType Directory -Path (Split-Path $settings) -Force | Out-Null
+    $lines = if (Test-Path $settings) { @(Get-Content $settings | Where-Object { $_ -notmatch '^language=' }) } else { @() }
+    Set-Content -Path $settings -Value ($lines + "language=$value") -Encoding Ascii
+}
 
 (Find 'Root').Add_MouseLeftButtonDown({ $window.DragMove() })
 $close.Add_Click({ $window.Close() })
@@ -259,14 +319,15 @@ $timer.Add_Tick({
 
 function Finish($ok) {
     if (-not $ok) {
-        Say ('Не получилось: ' + $job.Error) '#EF6B6B'
+        Say ((T 'Не получилось: ' 'Failed: ') + $job.Error) '#EF6B6B'
         $install.IsEnabled = $true; $browse.IsEnabled = $true; $folder.IsEnabled = $true
         return
     }
     $dir = $folder.Text.Trim()
     $exe = Join-Path $dir 'Aether Launcher.exe'
     Copy-Item (Join-Path $here 'uninstall.ps1') (Join-Path $dir 'uninstall.ps1') -Force
-    if ($env:AETHER_SETUP_TEST) { 'ok' | Out-File (Join-Path $dir 'setup-test.txt'); $window.Close(); return }
+    if ($env:AETHER_SETUP_TEST) { "ok $(if ($script:english) { 'en' } else { 'ru' })" | Out-File (Join-Path $dir 'setup-test.txt'); $window.Close(); return }
+    SaveLanguage
     Shortcut (Join-Path ([Environment]::GetFolderPath('Programs')) 'Aether Launcher.lnk') $exe
     if ($desktop.IsChecked) { Shortcut (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Aether Launcher.lnk') $exe }
     New-Item -Path $key -Force | Out-Null
@@ -280,7 +341,7 @@ function Finish($ok) {
     Set-ItemProperty $key 'EstimatedSize' $size -Type DWord
     Set-ItemProperty $key 'NoModify' 1 -Type DWord
     Set-ItemProperty $key 'NoRepair' 1 -Type DWord
-    Say 'Готово' '#5FE0B8'
+    Say (T 'Готово' 'Done') '#5FE0B8'
     if ($run.IsChecked) {
         Start-Process $exe -WorkingDirectory $dir
         $done = New-Object Windows.Threading.DispatcherTimer
@@ -288,21 +349,21 @@ function Finish($ok) {
         $done.Add_Tick({ $window.Close() })
         $done.Start()
     } else {
-        $install.Content = 'Закрыть'
-        $install.IsEnabled = $true
         $install.Tag = 'close'
+        $install.IsEnabled = $true
+        Texts
     }
 }
 
 $install.Add_Click({
     if ($install.Tag -eq 'close') { $window.Close(); return }
     $dir = $folder.Text.Trim()
-    if ($dir -eq '') { Say 'Укажи папку' '#EF6B6B'; return }
+    if ($dir -eq '') { Say (T 'Укажи папку' 'Choose a folder') '#EF6B6B'; return }
     # a launcher or a game started from this folder keeps its files open
     $busy = Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($dir, [System.StringComparison]::OrdinalIgnoreCase) }
-    if ($busy) { Say 'Закрой лаунчер и игру из этой папки' '#EF6B6B'; return }
-    $install.IsEnabled = $false; $browse.IsEnabled = $false; $folder.IsEnabled = $false
-    Say 'Распаковка' '#A4A8B4'
+    if ($busy) { Say (T 'Закрой лаунчер и игру из этой папки' 'Close the launcher and the game started from this folder') '#EF6B6B'; return }
+    $install.IsEnabled = $false; $browse.IsEnabled = $false; $folder.IsEnabled = $false; $langRu.IsEnabled = $false; $langEn.IsEnabled = $false
+    Say (T 'Распаковка' 'Unpacking') '#A4A8B4'
     $line.Visibility = 'Visible'
     $script:shown = 0.0
     $job.Done = 0; $job.Error = $null; $job.Finished = $false

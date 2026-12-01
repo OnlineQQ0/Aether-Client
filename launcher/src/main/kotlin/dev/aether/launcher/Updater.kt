@@ -31,6 +31,15 @@ object Updater {
 	/** This launcher's version, from its jar; null when running from the build folder, where there's nothing to update. */
 	val current: String? = Updater::class.java.`package`?.implementationVersion
 
+	/** The version of the client mod bundled in this launcher, from its `fabric.mod.json`. */
+	val client: String? by lazy {
+		val jar = Updater::class.java.getResourceAsStream("/client/aether-client-1.21.11.jar") ?: return@lazy null
+		java.util.zip.ZipInputStream(jar).use { zip ->
+			generateSequence { zip.nextEntry }.firstOrNull { it.name == "fabric.mod.json" } ?: return@lazy null
+			JsonParser.parseString(String(zip.readAllBytes(), Charsets.UTF_8)).asJsonObject.get("version")?.asString
+		}
+	}
+
 	/** The jar the app runs from, or null outside a packaged app (`app/aether-launcher.jar` next to the exe). */
 	private val appJar: Path? = System.getProperty("jpackage.app-path")?.let { Path.of(it).parent.resolve("app").resolve("aether-launcher.jar") }
 		?.takeIf { Files.isRegularFile(it) }
