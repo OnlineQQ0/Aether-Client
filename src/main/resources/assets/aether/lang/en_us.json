@@ -528,6 +528,7 @@
   "aether.setting.instant_replay.length": "Keep the last",
   "aether.setting.instant_replay.fps": "Frames per second",
   "aether.setting.instant_replay.quality": "Quality",
+  "aether.setting.instant_replay.sound": "Game sound",
   "aether.setting.instant_replay.save_key": "Save",
   "aether.instant_replay.saved": "Replay saved: %s",
   "aether.instant_replay.not_saved": "Replay not saved: %s",
