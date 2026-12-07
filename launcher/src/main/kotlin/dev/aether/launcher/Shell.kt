@@ -104,9 +104,11 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 		// the sky is brightest along the top, where the profile row and the page headers are: darkened there so the words read
 		Box(Modifier.at(SIDE, 0, PW, 230).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(8, 9, 14, 190), Color(8, 9, 14, 120), Color(8, 9, 14, 0)))))
 		WindowDraggableArea(Modifier.at(0, 0, W, TOP)) { Box(Modifier.fillMaxSize()) }
-		Box(Modifier.fillMaxSize().rise(part(SPLASH_MS + 40, 360), x = -20f)) { Sidebar(state) }
-		Box(Modifier.at(SIDE, 0, 1, H).background(Color.White.copy(alpha = 16 / 255f)).alpha(part(SPLASH_MS, 300)))
-		Box(Modifier.fillMaxSize().rise(part(SPLASH_MS + 120, 320), y = -8f)) {
+		// the window gathers while the splash fades, not after it: in between only the sky and the rail's line showed,
+		// which read as a stall
+		Box(Modifier.fillMaxSize().rise(part(SPLASH_MS - 160, 360), x = -20f)) { Sidebar(state) }
+		Box(Modifier.at(SIDE, 0, 1, H).background(Color.White.copy(alpha = 16 / 255f)).alpha(part(SPLASH_MS - 160, 360)))
+		Box(Modifier.fillMaxSize().rise(part(SPLASH_MS - 100, 320), y = -8f)) {
 			Box(Modifier.at(W - 78, 14)) { WindowButton(close = false, onClick = minimise) }
 			Box(Modifier.at(W - 44, 14)) { WindowButton(close = true, onClick = close) }
 		}
@@ -114,7 +116,7 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 		val drift = with(LocalDensity.current) { 14.dp.roundToPx() }
 		AnimatedContent(
 			targetState = nav,
-			modifier = Modifier.at(SIDE, TOP, PW, PH).rise(part(SPLASH_MS + 180, 380), y = 16f),
+			modifier = Modifier.at(SIDE, TOP, PW, PH).rise(part(SPLASH_MS - 60, 380), y = 16f),
 			transitionSpec = {
 				val dir = state.direction
 				// the new page fades in from the first frame and drifts into place; the old one is gone within the first
@@ -127,7 +129,7 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 		) { shown -> Page(state, shown) }
 
 		val status = if (state.busy && state.status.isEmpty()) tr("Работаю…", "Working…") else state.status
-		Label(status, Aether.body(12.5.sp, state.statusColor), Modifier.at(SIDE + 28, H - 36, PW - 56 - if (state.busy) 100 else 0).rise(part(SPLASH_MS + 180, 380), y = 16f))
+		Label(status, Aether.body(12.5.sp, state.statusColor), Modifier.at(SIDE + 28, H - 36, PW - 56 - if (state.busy) 100 else 0).rise(part(SPLASH_MS - 60, 380), y = 16f))
 		if (state.busy) AetherButton(tr("Отменить", "Cancel"), Kind.Glass, Modifier.at(W - 28 - 92, H - 42, 92, 26)) { state.cancel() }
 		val splash = 1 - part(SPLASH_MS - 200, 320)
 		if (splash > 0) Splash(opening.value, splash)
