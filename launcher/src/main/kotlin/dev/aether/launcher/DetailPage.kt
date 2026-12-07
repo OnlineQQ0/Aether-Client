@@ -102,7 +102,7 @@ fun DetailPage(state: LauncherState, id: String) {
 					Label(shown.description, Aether.body(color = Aether.Muted))
 					Spacer(Modifier.height(4.dp))
 					Label(
-						tr("${downloads(shown.downloads)} загрузок  ·  ${downloads(shown.followers)} подписчиков  ·  ", "${downloads(shown.downloads)} downloads  ·  ${downloads(shown.followers)} followers  ·") + if (shown.kind == "mod") tr("мод", "mod") else tr("ресурспак", "resource pack"),
+						tr("${downloads(shown.downloads)} загрузок  ·  ${downloads(shown.followers)} подписчиков  ·  ", "${downloads(shown.downloads)} downloads  ·  ${downloads(shown.followers)} followers  ·  ") + if (shown.kind == "mod") tr("мод", "mod") else tr("ресурспак", "resource pack"),
 						Aether.body(color = Aether.Dim),
 					)
 				}

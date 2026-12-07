@@ -81,8 +81,10 @@ class Installer(private val mc: String) {
 	 * for a second window that only has to stay in the game: just the client and the performance mods, a short view
 	 * distance, a low frame limit, no sound.
 	 */
-	fun createProfile(name: String, light: Boolean, progress: (String) -> Unit) {
-		val from = game()
+	/** A new profile from source (a profile name, "" for the main one): its mods and settings, or only the light set. */
+	fun createProfile(name: String, light: Boolean, source: String = profile, progress: (String) -> Unit) {
+		val origin = Installer(mc).also { it.profile = source }
+		val from = origin.game()
 		val to = home().resolve("instances").resolve(name)
 		if (to.exists()) throw IOException(tr("Профиль «$name» уже есть", "Profile $name already exists"))
 		to.resolve("mods").createDirectories()
@@ -90,7 +92,7 @@ class Installer(private val mc: String) {
 		copyTree(from.resolve("config"), to.resolve("config"))
 		if (light) {
 			val keep = PERFORMANCE.values.toSet()
-			list().filter { it.enabled && (it.isAether || it.id in keep) }.forEach { it.file.copyTo(to.resolve("mods").resolve(it.file.name)) }
+			origin.list().filter { it.enabled && (it.isAether || it.id in keep) }.forEach { it.file.copyTo(to.resolve("mods").resolve(it.file.name)) }
 		} else {
 			listOf("mods", "resourcepacks", "shaderpacks").forEach { copyTree(from.resolve(it), to.resolve(it)) }
 		}

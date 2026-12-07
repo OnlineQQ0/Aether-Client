@@ -36,7 +36,7 @@ class ConsoleState(private val state: LauncherState) {
 
 	fun note(text: String) = append(tr("[лаунчер] $text", "[launcher] $text"), Aether.AccentText)
 
-	fun trace(e: Throwable) = append(tr("[лаунчер] ", "[launcher]") + StringWriter().also { e.printStackTrace(PrintWriter(it)) }, Aether.Bad)
+	fun trace(e: Throwable) = append(tr("[лаунчер] ", "[launcher] ") + StringWriter().also { e.printStackTrace(PrintWriter(it)) }, Aether.Bad)
 
 	fun clear() = lines.clear()
 
