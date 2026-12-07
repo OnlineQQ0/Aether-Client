@@ -69,6 +69,8 @@ fun PlayPage(state: LauncherState) {
 	val installed = state.installed
 	val playing = remember(state.revision, state.profile) { state.playing() }
 	var renaming by remember { mutableStateOf(false) }
+	// the profile a new copy is made from, while that choice is open
+	var copyFrom by remember { mutableStateOf<String?>(null) }
 	var newName by remember { mutableStateOf("") }
 	Box(Modifier.fillMaxSize()) {
 		if (installed) {
@@ -79,6 +81,7 @@ fun PlayPage(state: LauncherState) {
 					val eco = remember(state.revision, name) { live && state.eco(name) }
 					AetherButton(state.profileName(name), Kind.Chip, Modifier.height(30.dp).padding(horizontal = 0.dp), selected = name == state.profile, live = live, eco = eco) {
 						renaming = false
+						copyFrom = null
 						state.switchProfile(name)
 					}
 				}
@@ -93,10 +96,14 @@ fun PlayPage(state: LauncherState) {
 						val all = state.allEco()
 						add(MenuItem(if (all) tr("Выключить эко всем", "Eco off for all") else tr("Эко для всех", "Eco for all")) { state.setEcoAll(!all) })
 					}
-					add(MenuItem(tr("Новый — копия этого", "New, a copy of this"), !state.busy) { state.newProfile(false) })
+					add(MenuItem(tr("Новый — копия…", "New, a copy…"), !state.busy) {
+						renaming = false
+						copyFrom = state.profile
+					})
 					add(MenuItem(tr("Новый — лёгкий", "New, light"), !state.busy) { state.newProfile(true) })
 					if (state.profile.isNotEmpty()) add(MenuItem(tr("Переименовать", "Rename"), !state.busy) {
 						newName = state.profile
+						copyFrom = null
 						renaming = true
 					})
 					add(MenuItem(tr("Сохранить в файл", "Save to file"), !state.busy) { state.exportProfile() })
@@ -107,7 +114,20 @@ fun PlayPage(state: LauncherState) {
 			if (remember(state.revision) { Installer.profiles().isNotEmpty() }) {
 				AetherButton(tr("Запустить все", "Start all"), Kind.Glass, Modifier.at(154, 70, 132, 32), !state.busy) { state.playAll() }
 			}
-			if (renaming) {
+			val source = copyFrom
+			if (source != null) {
+				Row(Modifier.at(28, 114), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+					Text(tr("Копия", "Copy of"), Aether.body(12.5.sp, Aether.Muted), Modifier.padding(end = 6.dp))
+					remember(state.revision) { state.profiles() }.forEach { name ->
+						AetherButton(state.profileName(name), Kind.Chip, Modifier.height(30.dp), selected = name == source) { copyFrom = name }
+					}
+					AetherButton(tr("Создать", "Create"), Kind.Glass, Modifier.padding(start = 8.dp).size(104.dp, 32.dp), !state.busy) {
+						copyFrom = null
+						state.newProfile(false, source)
+					}
+					AetherButton(tr("Отмена", "Cancel"), Kind.Glass, Modifier.size(100.dp, 32.dp)) { copyFrom = null }
+				}
+			} else if (renaming) {
 				Field(newName, { newName = it }, tr("Новое имя профиля", "New profile name"), Modifier.at(28, 112, 300, 36)) {
 					renaming = false
 					state.renameProfile(newName)

@@ -528,16 +528,16 @@ class LauncherState {
 		refresh()
 	}
 
-	fun newProfile(light: Boolean) {
+	fun newProfile(light: Boolean, source: String = profile) {
 		val have = Installer.profiles()
-		val base = if (light) tr("Твинк ", "Alt") else tr("Профиль ", "Profile")
+		val base = if (light) tr("Твинк ", "Alt ") else tr("Профиль ", "Profile ")
 		var n = 1
 		while ("$base$n" in have) n++
 		val name = "$base$n"
 		val number = have.size + 2
 		val baseNick = nick.trim().take(13)
 		run {
-			installer.createProfile(name, light) { say(it, Aether.Muted) }
+			installer.createProfile(name, light, source) { say(it, Aether.Muted) }
 			setPref("nick", name, "${baseNick}_$number")
 			if (light) {
 				setPref("memory", name, "1536")
@@ -546,7 +546,7 @@ class LauncherState {
 			}
 			setPref("fullscreen", name, "false")
 			storePrefs()
-			say(tr("Создан профиль «$name»", "Created profile $name") + (if (light) tr(": только клиент и моды на скорость, мало памяти, окно 854×480", ": only the client and performance mods, little memory, an 854×480 window") else tr(": копия модов и настроек", ": a copy of the mods and settings")) + tr(". Выбери его и проверь ник", ". Pick it and check the nick"), Aether.Ok)
+			say(tr("Создан профиль «$name»", "Created profile $name") + (if (light) tr(": только клиент и моды на скорость, мало памяти, окно 854×480", ": only the client and performance mods, little memory, an 854×480 window") else tr(": копия модов и настроек «${profileName(source)}»", ": a copy of the mods and settings of ${profileName(source)}")) + tr(". Выбери его и проверь ник", ". Pick it and check the nick"), Aether.Ok)
 		}
 	}
 
