@@ -21,11 +21,6 @@ import java.util.regex.Pattern;
  * (see LoginVault) and only ever sent to the server and nick it was typed for. Registering is never done for you.
  */
 public class AutoLogin extends Module {
-	/** What servers' login plugins say: "/login <password>", "Авторизуйтесь", "Please, login with...". */
-	private static final Pattern ASKS = Pattern.compile("/l(?:ogin)?\\s*[<\\[({]|/login\\b|авториз|войдите в (?:аккаунт|игру)|залогин|введите пароль|please,? log ?in|log ?in with|use /login", Pattern.UNICODE_CHARACTER_CLASS);
-	private static final Pattern REGISTER = Pattern.compile("/reg|зарегистр|регистрац|register", Pattern.UNICODE_CHARACTER_CLASS);
-	/** "Вы успешно авторизовались" says "авториз" too. */
-	private static final Pattern DONE = Pattern.compile("успешн|уже авториз|already logged|logged in successfully|successful", Pattern.UNICODE_CHARACTER_CLASS);
 	private static final Pattern WRONG = Pattern.compile("(?:неверный|неправильный) пароль|пароль (?:неверн|неправильн|не подходит)|wrong password|incorrect password|invalid password", Pattern.UNICODE_CHARACTER_CLASS);
 	/** Commands that carry the password: /login and its short forms, /register, /changepassword. */
 	private static final Pattern LOGIN = Pattern.compile("(?i)(l|log|login)\\s+(\\S+)\\s*");
@@ -111,7 +106,7 @@ public class AutoLogin extends Module {
 			tries = TRIES;
 			return;
 		}
-		if (!ASKS.matcher(lower).find() || REGISTER.matcher(lower).find() || DONE.matcher(lower).find()) return;
+		if (!dev.aether.util.LoginPrompt.asksToLogIn(text)) return;
 		if (mc.level != level) {
 			level = mc.level;
 			tries = 0;
