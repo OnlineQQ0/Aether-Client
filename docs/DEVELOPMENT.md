@@ -4,8 +4,8 @@ This repository holds two programs: a client-side mod for Fabric 1.21.11, and a 
 
 | | Where | Built with | Output |
 |---|---|---|---|
-| Mod | repository root | Fabric Loom, Mojang mappings, Java 21, MixinExtras | `build/libs/aether-client-2.5.1.jar` |
-| Launcher | `launcher/` | Kotlin, Compose Multiplatform, coroutines | `launcher/dist/Aether Launcher/Aether Launcher.exe` (2.14.2) |
+| Mod | repository root | Fabric Loom, Mojang mappings, Java 21, MixinExtras | `build/libs/aether-client-2.5.2.jar` |
+| Launcher | `launcher/` | Kotlin, Compose Multiplatform, coroutines | `launcher/dist/Aether Launcher/Aether Launcher.exe` (2.14.3) |
 
 The mod jar is bundled inside the launcher jar as `/client/aether-client-1.21.11.jar`, so the launcher installs it on its own. The launcher keeps everything in `~/AetherLauncher`: the game in `versions/1.21.11`, extra profiles in `instances/<name>`, settings in `launcher.properties`. Signing in to Microsoft happens in the game through In-Game Account Switcher; the launcher never stores passwords or tokens.
 
