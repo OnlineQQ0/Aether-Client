@@ -329,6 +329,8 @@ public class ItemHud extends Module {
 
 		@Override
 		public void draw(GuiGraphics g, int x, int y, boolean background) {
+			boolean light = background && dev.aether.config.ConfigManager.THEME.light();
+			int color = light && this.color == 0xFFFFFFFF ? dev.aether.config.ConfigManager.THEME.text() : this.color;
 			int base = y + 13;
 			for (int i = 0; i < heights.length; i++) {
 				int h = Math.max(1, Math.round(heights[i] * TALL));
@@ -337,7 +339,8 @@ public class ItemHud extends Module {
 				int bx = x + i * (BAR + GAP);
 				g.fill(bx, base - h, bx + BAR, base, (alpha << 24) | (color & 0xFFFFFF));
 			}
-			Draw.textShadow(g, label, x + barsWidth() + 4, y + 5, color);
+			if (light) Draw.text(g, label, x + barsWidth() + 4, y + 5, color);
+			else Draw.textShadow(g, label, x + barsWidth() + 4, y + 5, color);
 		}
 	}
 
@@ -487,7 +490,9 @@ public class ItemHud extends Module {
 		float before = Draw.pixelScale;
 		Draw.pixelScale *= group.scale;
 		int iw = Math.round(b.w / group.scale), ih = Math.round(b.h / group.scale);
-		if (group.background) Draw.round(g, 0, 0, iw, ih, 3, (group.bgAlpha << 24) | 0x0B0D14);
+		boolean light = group.background && dev.aether.config.ConfigManager.THEME.light();
+		// on the light theme a group's background is white glass, dense enough for dark text over a bright world
+		if (group.background) Draw.round(g, 0, 0, iw, ih, 3, light ? (Math.max(group.bgAlpha, 0xD8) << 24) | 0xF7F8FB : (group.bgAlpha << 24) | 0x0B0D14);
 		for (int i = 0; i < b.cells.size(); i++) {
 			Cell c = b.cells.get(i);
 			int[] r = b.rects.get(i);
@@ -499,10 +504,12 @@ public class ItemHud extends Module {
 			if (c.sprite != null) g.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, c.sprite, x, y, 16, 16);
 			else if (!c.icon.isEmpty()) g.renderItem(c.icon, x, y);
 			int tx = x + (hasIcon(c) ? 17 : 0);
-			Draw.textShadow(g, c.text, tx, y + 5, c.color);
+			// on white, plain text turns dark and warning colors a third darker, or mint and amber barely read
+			if (light) Draw.text(g, c.text, tx, y + 5, c.color == 0xFFFFFFFF ? dev.aether.config.ConfigManager.THEME.text() : Draw.mix(c.color, 0xFF000000, 0.33f));
+			else Draw.textShadow(g, c.text, tx, y + 5, c.color);
 			if (c.bar >= 0) {
 				int w = Draw.width(c.text);
-				g.fill(tx, y + 15, tx + w, y + 16, 0x50000000);
+				g.fill(tx, y + 15, tx + w, y + 16, light ? 0x20000000 : 0x50000000);
 				g.fill(tx, y + 15, tx + Math.max(1, Math.round(w * c.bar)), y + 16, (c.color & 0xFFFFFF) | 0xE0000000);
 			}
 		}
