@@ -117,7 +117,7 @@ public class ArenaScreen extends Screen {
 		String action = Arena.active() ? L.tr("aether.arena.apply", "Apply") : L.tr("aether.arena.play", "Play");
 		float hover = Draw.eased("arena:play", hits.hovered(x2 - bw, by, x2, by + bh));
 		Draw.auroraButton(g, x2 - bw, by, x2, by + bh, 7, hover);
-		Draw.textCenterScaled(g, action, x2 - bw / 2f, by + (bh - 7) / 2f, 0.9f, 0xFFFFFFFF);
+		Draw.textCenterScaled(g, action, x2 - bw / 2f, by + (bh - 7) / 2f, 0.9f, t().text());
 		hits.add(x2 - bw, by, x2, by + bh, (mx, my, b) -> Arena.enter(minecraft, parent));
 		int lx2 = x2 - bw - 6, lx1 = lx2 - bw;
 		float layoutHover = Draw.eased("arena:layout", hits.hovered(lx1, by, lx2, by + bh));

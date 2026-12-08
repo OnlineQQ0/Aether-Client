@@ -60,6 +60,9 @@ public final class WidgetStyle {
 
 	/** The label in the client's font (children keep their own colors and styles). */
 	public static Component label(Component message) {
-		return Component.empty().withStyle(Draw.UI).append(message);
+		Component label = Component.empty().withStyle(Draw.UI).append(message);
+		if (!t().light()) return label;
+		int color = t().text() & 0xFFFFFF;
+		return Component.empty().withStyle(s -> s.withColor(color).withoutShadow()).append(label);
 	}
 }

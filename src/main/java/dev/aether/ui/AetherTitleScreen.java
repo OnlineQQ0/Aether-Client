@@ -128,7 +128,7 @@ public class AetherTitleScreen extends Screen {
 		float hover = Draw.eased("title:" + icon, hits.hovered(x, y, x + w, y + h));
 		if (primary) Draw.auroraButton(g, x, y, x + w, y + h, 7, hover);
 		else Draw.glassPlate(g, x, y, x + w, y + h, hover, glass(false));
-		int color = primary ? 0xFFFFFFFF : t().text();
+		int color = t().text();
 		String font = primary ? SEMIBOLD : MEDIUM;
 		String text = label;
 		while (text.length() > 4 && Draw.crispWidth(text, font, LABEL_EM) > w - 44) text = text.substring(0, text.length() - 2).stripTrailing() + "…";
@@ -217,10 +217,11 @@ public class AetherTitleScreen extends Screen {
 		// the name rasterized from the font at its real size, so it stays sharp
 		float em = 30;
 		int tw = Math.round(Draw.crispWidth("AETHER", "space_grotesk_bold.ttf", em)), mark = 26, lx = cx - (mark + 9 + tw) / 2;
-		Draw.icon(g, "logo", lx, y + 2, mark, t().text());
+		// over the night sky in every theme, so always white
+		Draw.icon(g, "logo", lx, y + 2, mark, 0xFFFFFFFF);
 		Draw.icon(g, "logo-inner", lx, y + 2, mark, t().accent());
-		Draw.crisp(g, "AETHER", "space_grotesk_bold.ttf", lx + mark + 8, y - 3, em, t().text());
-		textCenter(g, L.ui("title.sub", "client  ·  ") + "v" + AetherClient.VERSION, MEDIUM, cx, y + 38, 6.4f, Draw.withAlpha(t().text(), 0xB0));
+		Draw.crisp(g, "AETHER", "space_grotesk_bold.ttf", lx + mark + 8, y - 3, em, 0xFFFFFFFF);
+		textCenter(g, L.ui("title.sub", "client  ·  ") + "v" + AetherClient.VERSION, MEDIUM, cx, y + 38, 6.4f, 0xB0FFFFFF);
 		y += 44 + 16;
 
 		if (!last.isEmpty()) {
