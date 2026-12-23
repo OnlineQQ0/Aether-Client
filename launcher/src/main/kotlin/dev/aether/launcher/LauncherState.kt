@@ -9,9 +9,11 @@ import androidx.compose.ui.graphics.Color
 import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
+import java.io.IOException
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.net.URI
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
@@ -192,7 +194,7 @@ class LauncherState {
 	fun storePrefs() {
 		try {
 			Files.createDirectories(Installer.home())
-			Files.newOutputStream(Installer.home().resolve("launcher.properties")).use { prefs.store(it, "Aether Launcher") }
+			prefs.save(Installer.home().resolve("launcher.properties"), "Aether Launcher")
 		} catch (e: Exception) {
 			fail(tr("Не удалось сохранить настройки лаунчера", "Couldn't save the launcher settings"), e)
 		}
@@ -675,17 +677,19 @@ class LauncherState {
 		dialog.file = "*.zip"
 		dialog.isVisible = true
 		val file = dialog.file ?: return
-		val from = Path.of(dialog.directory, file)
+		run { takeProfile(Path.of(dialog.directory, file)) }
+	}
+
+	/** Unpacks a profile file next to the other profiles. Runs on a worker thread. */
+	private fun takeProfile(from: Path) {
 		val baseNick = nick.trim().take(13)
-		run {
-			val got = ProfileFile.importFrom(from, Installer.profiles()) { say(it, Aether.Muted) }
-			got.settings.forEach { (k, v) -> if (k in travel && v.isNotEmpty()) setPref(k, got.name, v) }
-			setPref("nick", got.name, "${baseNick}_${Installer.profiles().size + 1}")
-			storePrefs()
-			val foreign = got.unknown + got.refused
-			if (foreign == 0) say(tr("Профиль «${got.name}» добавлен из файла. Выбери его и проверь ник", "Profile ${got.name} added from the file. Pick it and check the nick"), Aether.Ok)
-			else say(tr("Профиль «${got.name}» добавлен. Не с Modrinth: $foreign", "Profile ${got.name} added. Not from Modrinth: $foreign") + if (got.unknown > 0) tr(", выключены на вкладке «Моды»", ", turned off on the Mods page") else tr(", не скачаны", ", not downloaded"), Aether.Bad)
-		}
+		val got = ProfileFile.importFrom(from, Installer.profiles()) { say(it, Aether.Muted) }
+		got.settings.forEach { (k, v) -> if (k in travel && v.isNotEmpty()) setPref(k, got.name, v) }
+		setPref("nick", got.name, "${baseNick}_${Installer.profiles().size + 1}")
+		storePrefs()
+		val foreign = got.unknown + got.refused
+		if (foreign == 0) say(tr("Профиль «${got.name}» добавлен из файла. Выбери его и проверь ник", "Profile ${got.name} added from the file. Pick it and check the nick"), Aether.Ok)
+		else say(tr("Профиль «${got.name}» добавлен. Не с Modrinth: $foreign", "Profile ${got.name} added. Not from Modrinth: $foreign") + if (got.unknown > 0) tr(", выключены на вкладке «Моды»", ", turned off on the Mods page") else tr(", не скачаны", ", not downloaded"), Aether.Bad)
 	}
 
 	fun removeProfile() {
@@ -701,7 +705,90 @@ class LauncherState {
 		switchProfile("")
 		run {
 			Installer.removeProfile(name)
-			say(tr("Профиль «$name» убран. Его папка лежит в AetherLauncher\\instances-removed", "Profile $name removed. Its folder is in AetherLauncher\\instances-removed"), Aether.Ok)
+			say(tr("Профиль «$name» убран", "Profile $name removed"), Aether.Ok)
+		}
+	}
+
+	/** Brings a removed profile back. Its settings are still kept under its name. */
+	fun restoreProfile(removed: Installer.Companion.Removed) = run {
+		val name = Installer.restoreProfile(removed)
+		if (name != removed.name) {
+			for (k in prefs.stringPropertyNames().filter { it.endsWith("@${removed.name}") }) prefs.setProperty(k.removeSuffix(removed.name) + name, prefs.getProperty(k))
+			storePrefs()
+		}
+		say(tr("Профиль «$name» снова здесь", "Profile $name is back"), Aether.Ok)
+	}
+
+	// ---- files from outside
+
+	/** Adds files dropped on the window or picked in a dialog: each goes where its contents belong. */
+	fun addFiles(files: List<Path>) = if (files.isEmpty() || !installed) Unit else run {
+		val refused = mutableListOf<String>()
+		var added = ""
+		var count = 0
+		var tab: Tab? = null
+		for (file in files) try {
+			when (Installer.kindOf(file)) {
+				Installer.Companion.Kind.Mod -> {
+					added = installer.addMod(file).name
+					tab = Tab.Mods
+				}
+				Installer.Companion.Kind.Pack -> {
+					installer.addPack(file)
+					added = file.fileName.toString()
+					tab = Tab.Packs
+				}
+				Installer.Companion.Kind.Shader -> {
+					installer.addShader(file)
+					added = file.fileName.toString()
+					tab = Tab.Shaders
+				}
+				Installer.Companion.Kind.Profile -> {
+					takeProfile(file)
+					added = file.fileName.toString()
+					tab = Tab.Play
+				}
+				null -> throw IOException(tr("${file.fileName}: не мод, не пак и не профиль", "${file.fileName} isn't a mod, a pack or a profile"))
+			}
+			count++
+		} catch (e: FileSystemException) {
+			// a running game keeps its files open
+			refused.add(tr("${file.fileName}: закрой игру и попробуй снова", "${file.fileName}: close the game and try again"))
+			record(e)
+		} catch (e: IOException) {
+			refused.add(e.message ?: e.toString())
+		}
+		when {
+			refused.isNotEmpty() -> say((if (count > 0) tr("Добавлено: $count.  ", "Added: $count.  ") else "") + refused.joinToString(";  "), Aether.Bad)
+			// a profile has already said what came with it
+			tab == Tab.Play -> Unit
+			count == 1 -> say(tr("Добавлено: $added", "Added: $added"), Aether.Ok)
+			else -> say(tr("Добавлено файлов: $count", "Files added: $count"), Aether.Ok)
+		}
+		catalog.forget()
+		tab?.let { ui { go(Nav(it)) } }
+	}
+
+	/** Mod files of a running game can't be moved; says so and returns true when it runs. */
+	private fun modsLocked(): Boolean {
+		if (!playing()) return false
+		say(tr("Сначала закрой игру этого профиля", "Close this profile's game first"), Aether.Bad)
+		return true
+	}
+
+	fun updateMods() {
+		if (modsLocked()) return
+		run {
+			val n = installer.updateAll { say(it, Aether.Muted) }
+			say(if (n == 0) tr("Все моды уже последних версий", "All mods are up to date") else tr("Обновлено модов: $n", "Mods updated: $n"), Aether.Ok)
+		}
+	}
+
+	fun rollBackMods() {
+		if (modsLocked()) return
+		run {
+			val n = installer.rollBack()
+			say(tr("Прежние версии на месте: $n", "Previous versions are back: $n"), Aether.Ok)
 		}
 	}
 

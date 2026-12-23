@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.animation.AnimatedContent
@@ -37,9 +38,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.awtTransferable
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
@@ -55,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.WindowScope
 import kotlinx.coroutines.launch
+import java.awt.datatransfer.DataFlavor
+import java.io.File
 
 const val W = 1100
 const val H = 640
@@ -85,6 +93,30 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 		opening.animateTo(INTRO_MS.toFloat(), tween(INTRO_MS, easing = androidx.compose.animation.core.LinearEasing))
 	}
 	fun part(delay: Int, ms: Int) = EaseOut.transform(((opening.value - delay) / ms).coerceIn(0f, 1f))
+	var dropping by remember { mutableStateOf(false) }
+	val drop = remember {
+		object : DragAndDropTarget {
+			override fun onEntered(event: DragAndDropEvent) {
+				dropping = true
+			}
+
+			override fun onExited(event: DragAndDropEvent) {
+				dropping = false
+			}
+
+			override fun onEnded(event: DragAndDropEvent) {
+				dropping = false
+			}
+
+			override fun onDrop(event: DragAndDropEvent): Boolean {
+				dropping = false
+				val files = event.awtTransferable.getTransferData(DataFlavor.javaFileListFlavor) as List<*>
+				state.addFiles(files.filterIsInstance<File>().map { it.toPath() })
+				return true
+			}
+		}
+	}
+	val dropLit by animateFloatAsState(if (dropping) 1f else 0f, tween(150, easing = EaseOut))
 	val nav = state.nav
 	val reading = nav.project != null || nav.tab != Tab.Play
 	val dim by animateFloatAsState(if (reading) 150 / 255f else 0f, tween(300, easing = EaseOut))
@@ -93,7 +125,8 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 			.onPointerEvent(PointerEventType.Press) {
 				// back and forward like in a browser: the mouse's side buttons
 				if (it.buttons.isBackPressed) state.back() else if (it.buttons.isForwardPressed) state.forward()
-			},
+			}
+			.dragAndDropTarget({ state.installed && !state.busy && it.awtTransferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor) }, drop),
 	) {
 		val settle = part(0, 2000)
 		// the clock is read inside the drawing: only the sky redraws every frame, nothing is composed again
@@ -131,6 +164,9 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 		val status = if (state.busy && state.status.isEmpty()) tr("Работаю…", "Working…") else state.status
 		Label(status, Aether.body(12.5.sp, state.statusColor), Modifier.at(SIDE + 28, H - 36, PW - 56 - if (state.busy) 100 else 0).rise(part(SPLASH_MS - 60, 380), y = 16f))
 		if (state.busy) AetherButton(tr("Отменить", "Cancel"), Kind.Glass, Modifier.at(W - 28 - 92, H - 42, 92, 26)) { state.cancel() }
+		if (dropLit > 0) Box(Modifier.at(SIDE + 14, TOP - 6, PW - 28, PH - 38).alpha(dropLit).background(Color(0xD90A0A12), RoundedCornerShape(12.dp)).drawBehind { selectedPlate() }, contentAlignment = androidx.compose.ui.Alignment.Center) {
+			Text(tr("Добавить в «${state.profileName(state.profile)}»", "Add to ${state.profileName(state.profile)}"), Aether.bold(18.sp))
+		}
 		val splash = 1 - part(SPLASH_MS - 200, 320)
 		if (splash > 0) Splash(opening.value, splash)
 		}

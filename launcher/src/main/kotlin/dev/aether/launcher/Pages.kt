@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.runtime.Composable
@@ -72,6 +74,7 @@ fun PlayPage(state: LauncherState) {
 	// the profile a new copy is made from, while that choice is open
 	var copyFrom by remember { mutableStateOf<String?>(null) }
 	var newName by remember { mutableStateOf("") }
+	var restoring by remember { mutableStateOf(false) }
 	Box(Modifier.fillMaxSize()) {
 		if (installed) {
 			Row(Modifier.at(24, 31), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -82,6 +85,7 @@ fun PlayPage(state: LauncherState) {
 					AetherButton(state.profileName(name), Kind.Chip, Modifier.height(30.dp).padding(horizontal = 0.dp), selected = name == state.profile, live = live, eco = eco) {
 						renaming = false
 						copyFrom = null
+						restoring = false
 						state.switchProfile(name)
 					}
 				}
@@ -98,23 +102,31 @@ fun PlayPage(state: LauncherState) {
 					}
 					add(MenuItem(tr("Новый — копия…", "New, a copy…"), !state.busy) {
 						renaming = false
+						restoring = false
 						copyFrom = state.profile
 					})
 					add(MenuItem(tr("Новый — лёгкий", "New, light"), !state.busy) { state.newProfile(true) })
 					if (state.profile.isNotEmpty()) add(MenuItem(tr("Переименовать", "Rename"), !state.busy) {
 						newName = state.profile
 						copyFrom = null
+						restoring = false
 						renaming = true
 					})
 					add(MenuItem(tr("Сохранить в файл", "Save to file"), !state.busy) { state.exportProfile() })
 					add(MenuItem(tr("Добавить из файла", "Add from file"), !state.busy) { state.importProfile() })
 					if (state.profile.isNotEmpty()) add(MenuItem(tr("Убрать", "Remove"), !state.busy) { state.removeProfile() })
+					if (Installer.removed().isNotEmpty()) add(MenuItem(tr("Вернуть убранный…", "Bring one back…"), !state.busy) {
+						renaming = false
+						copyFrom = null
+						restoring = true
+					})
 				}
 			}, Modifier.at(28, 70, 120, 32), !state.busy)
 			if (remember(state.revision) { Installer.profiles().isNotEmpty() }) {
 				AetherButton(tr("Запустить все", "Start all"), Kind.Glass, Modifier.at(154, 70, 132, 32), !state.busy) { state.playAll() }
 			}
 			val source = copyFrom
+			val removed = remember(state.revision, restoring) { if (restoring) Installer.removed() else emptyList() }
 			if (source != null) {
 				Row(Modifier.at(28, 114), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
 					Text(tr("Копия", "Copy of"), Aether.body(12.5.sp, Aether.Muted), Modifier.padding(end = 6.dp))
@@ -126,6 +138,20 @@ fun PlayPage(state: LauncherState) {
 						state.newProfile(false, source)
 					}
 					AetherButton(tr("Отмена", "Cancel"), Kind.Glass, Modifier.size(100.dp, 32.dp)) { copyFrom = null }
+				}
+			} else if (restoring) {
+				val day = remember(Lang.english) { DateTimeFormatter.ofPattern("d MMM, HH:mm", Lang.locale) }
+				Row(Modifier.at(28, 114, PW - 56), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+					Text(tr("Вернуть", "Bring back"), Aether.body(12.5.sp, Aether.Muted), Modifier.padding(end = 6.dp))
+					LazyRow(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+						items(removed) { gone ->
+							AetherButton("${gone.name}  ·  ${gone.at.format(day)}", Kind.Chip, Modifier.height(30.dp), !state.busy) {
+								restoring = false
+								state.restoreProfile(gone)
+							}
+						}
+					}
+					AetherButton(tr("Отмена", "Cancel"), Kind.Glass, Modifier.padding(start = 8.dp).size(100.dp, 32.dp)) { restoring = false }
 				}
 			} else if (renaming) {
 				Field(newName, { newName = it }, tr("Новое имя профиля", "New profile name"), Modifier.at(28, 112, 300, 36)) {
@@ -181,19 +207,24 @@ fun ModsPage(state: LauncherState) {
 		state.shownMods = value
 	}
 	Box(Modifier.fillMaxSize()) {
-		Field(filter, { filter = it }, tr("Фильтр по названию", "Filter by name"), Modifier.at(28, 4, PW - 56 - 264, 36))
-		AetherButton(tr("Обновить всё", "Update all"), Kind.Glass, Modifier.at(PW - 28 - 256, 4, 124, 36), !state.busy) {
-			state.run {
-				val n = state.installer.updateAll { state.say(it, Aether.Muted) }
-				state.say(if (n == 0) tr("Все моды уже последних версий", "All mods are up to date") else tr("Обновлено модов: $n. Старые файлы лежат в папке aether-backup", "Mods updated: $n. The old files are in the aether-backup folder"), Aether.Ok)
-			}
+		val undo by produceState(false, state.revision, state.profile) { value = withContext(Dispatchers.IO) { state.installer.canRollBack() } }
+		var x = PW - 28
+		@Composable
+		fun button(text: String, width: Int, onClick: () -> Unit) {
+			x -= width
+			AetherButton(text, Kind.Glass, Modifier.at(x, 4, width, 36), !state.busy, onClick = onClick)
+			x -= 8
 		}
-		AetherButton(tr("Зависимости", "Dependencies"), Kind.Glass, Modifier.at(PW - 28 - 124, 4, 124, 36), !state.busy) {
+		button(tr("Зависимости", "Dependencies"), 124) {
 			state.run {
 				val added = state.installer.installDependencies { state.say(it, Aether.Muted) }
 				state.say(if (added == 0) tr("Все зависимости на месте", "All dependencies are in place") else tr("Докачано зависимостей: $added", "Dependencies downloaded: $added"), Aether.Ok)
 			}
 		}
+		if (undo) button(tr("Откатить", "Undo update"), 124) { state.rollBackMods() }
+		button(tr("Обновить всё", "Update all"), 124) { state.updateMods() }
+		button(tr("Добавить файл", "Add file"), 124) { state.addFiles(chooseFiles(state, tr("Моды (.jar)", "Mods (.jar)"), "*.jar")) }
+		Field(filter, { filter = it }, tr("Фильтр по названию", "Filter by name"), Modifier.at(28, 4, x - 28, 36))
 		PageTitle(state.titled(tr("Моды  ·  ${mods.size}", "Mods  ·  ${mods.size}")))
 		val shown = mods.filter { filter.isBlank() || it.name.lowercase().contains(filter.trim().lowercase()) }
 		RowList {
@@ -205,6 +236,16 @@ fun ModsPage(state: LauncherState) {
 				}
 				ListRow(mod.name, mod.description, active = mod.enabled, onClick = { about(state, mod) }) {
 					Small(tr("Версии", "Versions")) { state.go(Nav(Tab.Mods, versionsOf = mod)) }
+					Small(tr("Убрать", "Remove"), !state.busy) {
+						try {
+							state.installer.putAway(mod.file)
+							state.catalog.forget()
+							state.say(tr("${mod.name} убран. Файл лежит в папке aether-backup", "${mod.name} removed. The file is in the aether-backup folder"), Aether.Ok)
+						} catch (e: Exception) {
+							state.say(tr("Не удалось убрать ${mod.name}. Если игра запущена, закрой её", "Couldn't remove ${mod.name}. If the game is running, close it"), Aether.Bad)
+						}
+						state.refresh()
+					}
 					Toggle(mod.enabled) {
 						try {
 							Installer.toggle(mod)
@@ -308,12 +349,12 @@ fun CatalogPage(state: LauncherState) {
 	}
 }
 
-private fun chooseFile(state: LauncherState, title: String): Path? {
+private fun chooseFiles(state: LauncherState, title: String, mask: String): List<Path> {
 	val dialog = FileDialog(state.window, title, FileDialog.LOAD)
-	dialog.file = "*.zip"
+	dialog.file = mask
+	dialog.isMultipleMode = true
 	dialog.isVisible = true
-	val file = dialog.file ?: return null
-	return Path.of(dialog.directory, file)
+	return dialog.files.map { it.toPath() }
 }
 
 @Composable
@@ -321,14 +362,7 @@ fun PacksPage(state: LauncherState) {
 	val packs = remember(state.revision, state.profile) { state.installer.packs() }
 	Box(Modifier.fillMaxSize()) {
 		AetherButton(tr("Добавить файл", "Add file"), Kind.Glass, Modifier.at(28, 4, 140, 36), !state.busy) {
-			val file = chooseFile(state, tr("Ресурспак (.zip)", "Resource pack (.zip)")) ?: return@AetherButton
-			try {
-				state.installer.addPack(file)
-				state.say(tr("Добавлен: ${file.fileName}. Включи его переключателем", "Added: ${file.fileName}. Turn it on with its switch"), Aether.Ok)
-			} catch (e: Exception) {
-				state.say(tr("Не удалось добавить файл", "Couldn't add the file"), Aether.Bad)
-			}
-			state.refresh()
+			state.addFiles(chooseFiles(state, tr("Ресурспаки (.zip)", "Resource packs (.zip)"), "*.zip"))
 		}
 		AetherButton(tr("Найти новые", "Find more"), Kind.Glass, Modifier.at(176, 4, 130, 36)) {
 			state.catalog.kind = "resourcepack"
