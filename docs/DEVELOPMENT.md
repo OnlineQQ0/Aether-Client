@@ -50,7 +50,7 @@ The signature is Ed25519, made by `installer/Sign.java` with a private key kept 
 | `-Daether.profile=<name>` | the profile for `--run` |
 | `--prepare` | only downloads libraries and assets |
 | `--analyze file.jfr` | summarizes a Java Flight Recorder file |
-| `--shot file [tab or project id]` | renders the window to an image and exits |
+| `--shot file [tab, replays, clip.mp4 or project id]` | renders the window to an image and exits |
 | `--new-profile <name> [light]` | creates a profile |
 | `--update` | installs a newer signed release and restarts into it |
 | `--export`, `--import` | a profile to a file and back |
@@ -118,56 +118,6 @@ Opens with I. Sections on the left, the section's content in the middle, the ite
 - In creative mode the item is applied with a creative inventory packet; in survival the editor shows the data and copies a `/give` command.
 - `util/ColorText` parses colored text (`&c`, `&l`, `&#rrggbb`, gradients); the collection is kept in `config/aether/items.json` as `/give` commands.
 
-### Training arena
-
-Separate from the Training Bot module (a dummy that only exists on the client), the arena is its own single-player world, `saves/aether-arena` (flat, no structures), where bots fight like real players. It opens from the crossed swords icon in the main menu, the Arena button in the pause menu while inside, and the `/arena` command. `ui/ArenaScreen` picks the style, map, number of bots (1–4) and difficulty; settings are in `config/aether/arena.json` (`arena/ArenaSettings`). Inside the arena, Apply starts a new round with the new settings, and the score resets when the style or map changes.
-
-**Kit layout.** The Layout button (outside the arena it opens the world first) hands out the chosen style's kit and opens the inventory; while it's open there's no damage and the bots stand still. When you close it, `Kits.layoutOf` records which kit slot each of your stacks came from (`{to, from, count}`, so split and merged stacks are remembered too), the layout is saved in `arena.json` per style, and the round starts. `Kits.give` lays the kit out accordingly; anything the layout doesn't cover (the kit changed) goes to its own slot or a free one. Bots get the kit in the default order. The client opens the inventory itself (`Arena.tickLayout`), and closing it is sent to the server, which waits two ticks so the window close and the cursor stack both arrive.
-
-The code is in `src/main/java/dev/aether/arena`:
-
-| File | Responsible for |
-|---|---|
-| `Arena` | integrated server events (tick, `ALLOW_DAMAGE`, `ALLOW_DEATH`, stop), creating and opening the world, the pause menu button, `/arena` |
-| `ArenaSession` | rounds on the world's server: game rules, a 3 s countdown, the fight, 2.5 s of results, then rebuilding the arena and handing out gear |
-| `ArenaMaps` | a 29×29 arena at the origin, rebuilt every round; a barrier up to height 26 sits over the walls |
-| `Kits` | identical gear for the player and the bots, per style |
-| `ArenaBot` | a bot: a `ServerPlayer` on a connection that goes nowhere |
-| `BotBrain` | the bot's behavior on every server tick |
-
-**The bot.** `ArenaBot.join` creates a `ServerPlayer` and calls the normal `PlayerList.placeNewPlayer` with a `Nowhere` connection that drops everything sent to it. So the client sees the bot as a player with a skin (the default skin for its UUID; each slot has a fixed UUID), in the player list, with real damage, armor, shields and totems. Nobody sends the bot's movement, so it calls `doTick()` after `tick()` itself, the way the network handler does for a real player, and `BotBrain` sets `xxa`, `zza`, jumping, sprinting and rotation. Three mixins: `ServerGamePacketListenerInvoker` marks the bot's "client" as having loaded the world (otherwise it can't be hurt for the first 3 s); `ArenaKnockbackMixin` keeps the player's knockback on the bot (vanilla `causeExtraKnockback` sends it to the player's client and resets the velocity on the server); `ArenaJoinMessageMixin` hides "Bot1 joined the game" from the chat.
-
-**Death.** The killing blow is caught in `ALLOW_DEATH`. A totem in hand works as usual. The player gets their health back at once and the round is lost. A bot stays at zero health: the client plays the death animation, `ArenaBot.tickDeath` keeps the body for 20 ticks, then a puff of smoke and the bot disappears from clients (`ServerChunkCache.removeEntity`). Next round it's back at the start and tracked again, so the client gets a fresh entity with no leftover animation. During the countdown and the results there's no damage. Hunger stays full without saturation, so health regenerates slowly.
-
-**Behavior (`BotBrain`).** The bot sees the player with a reaction delay (a queue of snapshots `reactionMs / 50` ticks long), turns toward them at a limited speed with a wandering aim error, and only hits if its line of sight crosses the player's hitbox within reach, so poor aim really misses. Difficulty is set by `ArenaSettings.Skill`: presets Easy, Medium, Hard and Master, and moving a slider switches to Custom. The Dummy preset turns behavior off: the bot stands still and only turns to face the player, but takes damage, armor and knockback as usual.
-
-| Setting | What it changes |
-|---|---|
-| Reaction | perception delay, 50–600 ms; it's also how fast the bot puts a totem back in the off hand |
-| Aim | error spread and turn speed (12–60° per tick), leading the player's movement |
-| Hit timing | how charged a hit it waits for (0.5–1.0), chance of jump crits; in spam style, 5–14 clicks per second; how fast it uses crystals and mace launches |
-| Strafing | strength and unpredictability of sideways movement, jumps when closing in |
-| W-tap | chance of letting go of forward for 1–2 ticks after a hit, so the next one is a sprint hit again |
-| Shield | chance of raising the shield when the player is close with a full charge and its own hit isn't ready |
-| Healing | the health threshold, 4–12 points, for a golden apple or healing potion (it saves enchanted apples for really low health), and the time to move potions into the hotbar |
-| Dodging | chance of backing off from a charged player, a player falling from above with a mace, or crystals nearby; backing off while eating; using fewer crystals near itself at low health |
-
-Styles and kits (`Kits`). The kits and their layouts follow the MCTiers tier-test kits as PvP Club shows them (mcpvp.club/tiertest): "Sword and shield" is Axe, "Spam" is Sword, "Crystals" is Vanilla, "Mace" is Mace, "Potions" is Pot, "Netherite pot" is Netherite OP, and "SMP" and "UHC" are the same names; "OP" is the OP kit of duel servers. Style chips on the arena screen wrap onto a second line.
-
-- "Sword and shield": diamond armor, diamond sword and axe, a bow, a loaded crossbow, 5 arrows, a shield. Against a raised shield the bot switches to the axe, which disables it.
-- "Spam": diamond armor (Protection IV/IV/III/III, Unbreaking III) and a diamond sword. Base attack speed is 1024, so hits don't charge, like before 1.9; other styles set it back to 4.
-- "Crystals": netherite armor with Blast Protection IV on the leggings and boots; in the hotbar a sword, pearls, apples, obsidian, crystals, anchors, glowstone, a crossbow and a totem; in the inventory six stacks of pearls, 12 totems, an axe, a pickaxe, spare apples, obsidian and crystals, XP bottles, slow falling arrows and a shield; a totem in the off hand. The bot places a crystal on obsidian or bedrock at the player's feet and hits it; if there's no such block, it places obsidian next to the player.
-- "Mace": netherite armor with Protection IV, boots with Feather Falling IV; in the hotbar a sword, an axe, pearls, apples, elytra, wind charges, two maces (Breach IV; Density V and Wind Burst) and a shield; in the inventory pearls, splash Strength II and Speed II potions, a shulker box with more of them, wind charges and a totem; a totem in the off hand. The bot jumps, throws a wind charge under itself, hovers over the player in the air and hits with the Density mace on the way down.
-- "Potions": diamond armor with Protection IV, a Sharpness V sword, 8 splash Healing II potions in the hotbar, in each inventory row 6 Healing plus Strength II, Speed II and Regeneration, and 5 steaks in the off hand. The bot throws potions at its feet and refills the hotbar from the inventory.
-- "Netherite pot": netherite armor with Protection IV, a sword with Sharpness V and Fire Aspect II; in the hotbar 5 splash Healing II, Strength II, Speed II and a totem; in the inventory 17 more Healing, 4 each of Strength and Speed, XP bottles and a totem; golden apples in the off hand. The bot heals with potions, keeps Strength and Speed up and holds a totem in the off hand (the apples move to the inventory then).
-- "SMP": fully enchanted netherite armor, two netherite swords (the second with Knockback), an axe, pearls, apples, XP bottles, 12 splash Strength II, 12 Speed II, 3 Fire Resistance, a totem and a shield in the off hand. The bot keeps Strength, Speed and Fire Resistance up, eats apples, blocks with the shield and takes the axe against a shield.
-- "UHC": diamond armor (Protection III/II/II/III), a Sharpness III sword, an axe, golden heads (they look like a golden player head, with a texture from the open TheSilentPro/heads catalog; inside they're golden apples with Regeneration II for 9 s, so right-clicking the ground eats the head instead of placing it), 8 golden apples, water and lava buckets, a loaded Piercing crossbow, a bow, 10 arrows, a pickaxe, planks, cobwebs and a shield. Natural regeneration is off in this style (`NATURAL_HEALTH_REGENERATION`); only apples and heads heal.
-- "OP": fully enchanted netherite armor (Protection IV, Mending, Unbreaking III and the slot's own enchantments), a Sharpness V netherite sword without Fire Aspect, 5 stacks of ender pearls, golden apples in the off hand and inventory, and every other slot alternating splash Strength II and Speed II. No healing potions and no totems. The bot keeps Strength and Speed up and eats apples from the off hand.
-
-In every style with pearls the bot throws one in an arc when the player is more than 10 blocks away. In "Crystals", "Mace" and "Netherite pot", after a totem pops the bot takes a new one into the off hand after its reaction time; whatever was there stays in the inventory.
-
-Maps: "Platform", "Pillars" (four 2×2 pillars and a low block in the middle), "Obsidian" (obsidian floor and walls for crystals) and "Steps" (a three-level hill for the mace).
-
 ## The launcher
 
 The launcher is all Kotlin, with the interface in Compose Multiplatform (drawn with Skia on the GPU). The code is in `launcher/src/main/kotlin/dev/aether/launcher`:
@@ -184,10 +134,12 @@ The launcher is all Kotlin, with the interface in Compose Multiplatform (drawn w
 | `*Page.kt`, `Pages.kt` | the pages; project descriptions from Markdown are drawn node by node with commonmark |
 | `Game.kt` | preparing libraries and launching the game |
 | `Installer.kt` | installing and updating mods, with a backup in `aether-backup/<date>` |
+| `ShotsPage.kt`, `TrimPage.kt`, `Replays.kt` | the gallery: screenshots and replays, cutting a replay, ffmpeg behind both |
+| `Changes.kt` | what the last update brought, from `resources/changes.json` |
 | `Modrinth.kt`, `Images.kt` | the catalog, mod versions, cached images from the web |
 | `ProfileFile.kt`, `Profile.kt`, `Prism.kt`, `DiscordIpc.kt` | profile files, JFR analysis, reading Prism Launcher lists |
 
-The sections (`Tab`) are listed down the sidebar under the version card, in groups split by a thin line: play; mods, catalog, resource packs, shaders; worlds and screenshots; console, load, settings (`Shell.SECTIONS`). Rows are 32 units apart, and a single highlight for the whole list slides to the chosen section. There are no tabs across the top: ten of them in a row ran into the window buttons.
+The sections (`Tab`) are listed down the sidebar under the version card, in groups split by a thin line: play; mods, catalog, resource packs, shaders; worlds and gallery; console, load, settings (`Shell.SECTIONS`). Rows are 32 units apart, and a single highlight for the whole list slides to the chosen section. There are no tabs across the top: ten of them in a row ran into the window buttons.
 
 The launcher speaks Russian and English. Texts sit in the code as pairs, `tr("Играть", "Play")`, so each keeps its context and template values; `Lang.english` is Compose state, so switching on the Settings page redraws everything at once. The first start follows the Windows language, the choice is saved as `language` in `launcher.properties`, and `-Daether.lang=en|ru` overrides it for one run (screenshots). Numbers follow the language too (`Lang.locale`). The Settings page shows the launcher version (`Updater.current`, from the jar manifest) and the bundled client version (`Updater.client`, read from the bundled jar's `fabric.mod.json`). The JFR summary (`Profile.kt`) stays Russian.
 
@@ -198,6 +150,10 @@ A profile is a separate game folder with its own mods and settings; libraries an
 The Load page (`LoadPage.kt`) shows every game started from the launcher: its share of the whole CPU, the busiest GPU engine and memory, plus an "All games" row with the totals when two or more are running. Each row has an eco mode toggle, and the "All games" row switches them all. CPU time comes from `ProcessHandle`; memory and GPU come from Windows counters (`Get-Counter`, `Get-Process javaw`), printed once a second by a single PowerShell process (`LoadMeter`) that lives while the page is open and exits on its own if the launcher goes away. Eco mode is also in the Profile menu, for the chosen profile or all running ones. The launcher only adds and removes the `aether-eco` file in the profile's game folder (`LauncherState.ECO_FLAG`); the client does the rest. A game chip in eco mode shows a green ring instead of the green dot. The file stays when the watchdog restarts a crashed game, and goes away when the game is closed or started again normally.
 
 Before starting the game, `Game.trueFullscreen` marks its `javaw.exe` with the Windows compatibility flag `DISABLEDXMAXIMIZEDWINDOWEDMODE` (`HKCU\...\AppCompatFlags\Layers`, keeping any flags already set for that file). Without it Windows shows a fullscreen game through the desktop compositor, much like a borderless window; with it the game is either windowed or truly fullscreen.
+
+The gallery (`ShotsPage.kt`) shows the screenshots of every profile or, on its second chip, the clips Instant Replay saved to `Videos/Aether`. Everything about a clip comes from the ffmpeg the recorder already uses (`Replays.kt`): a cover from one second in, its length, and for the cutting page (`TrimPage.kt`) a picture of every keyframe, read with `-skip_frame nokey` so that only keyframes are decoded (half a second for a 20-second clip). Covers and keyframes are cached in the temp folder by path and modification time. Cutting copies the streams, so nothing is lost and it takes no time, but a part can only start on a keyframe: the left handle steps between them (the client records one every two seconds), the right one moves freely. The part is saved next to the original as a new file. "Copy" puts the file itself on the clipboard, which Discord takes as an upload. Without ffmpeg clips still open and copy, just without covers and trimming.
+
+After an update the Play page shows a card with what's new until it's closed. The texts are in `resources/changes.json`, two languages per version, inside the jar, so nothing is fetched. `seenVersion` in `launcher.properties` remembers the last version shown: someone who skipped a few releases sees them all (five lines at most), and a launcher without an installed game is a new player and sees none. `release.py` stops if the version being released has no entry, and turns the English lines into the release notes.
 
 The Worlds page enters a world with `-Daether.world=<folder>`: the client opens it from the main menu itself. The standard `--quickPlaySingleplayer` opened the world too early, and XaeroLib crashed the integrated server.
 

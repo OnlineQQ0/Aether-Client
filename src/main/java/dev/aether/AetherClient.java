@@ -24,7 +24,7 @@ import org.slf4j.LoggerFactory;
 
 public class AetherClient implements ClientModInitializer {
 	public static final String MOD_ID = "aether";
-	public static final String VERSION = "2.4.0";
+	public static final String VERSION = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("aether").orElseThrow().getMetadata().getVersion().getFriendlyString();
 	public static final Logger LOG = LoggerFactory.getLogger("Aether");
 
 	public static KeyMapping openMenu;
@@ -43,8 +43,6 @@ public class AetherClient implements ClientModInitializer {
 		warmUp.setDaemon(true);
 		warmUp.start();
 		dev.aether.ui.AccountChip.register();
-		dev.aether.arena.Arena.register();
-		dev.aether.arena.Arena.registerClient();
 		ModuleManager.init();
 		ConfigManager.init();
 		Friends.load();
