@@ -17,7 +17,7 @@
   <img src="docs/screenshots/modules.jpg" alt="Client menu" width="49%">
 </p>
 <p align="center">
-  <img src="docs/screenshots/arena.jpg" alt="Training arena" width="49%">
+  <img src="docs/screenshots/item-editor.jpg" alt="Item editor" width="49%">
   <img src="docs/screenshots/launcher.jpg" alt="Launcher" width="49%">
 </p>
 
@@ -28,7 +28,6 @@ It fixes the small desyncs that cost fights, keeps you on the server when you're
 **For fights**
 - Hit, arrow, totem and hotbar slot fixes that remove client-side timing problems (they change what you see and when, never what the server accepts).
 - Trajectories for arrows, pearls, potions and wind charges, effect timers, item counters and a ping graph in a HUD you arrange by dragging.
-- A training arena: an offline world with bots that move, aim, strafe, heal and use crystals, maces and pearls like players, with tier-test kits and adjustable difficulty.
 
 **For long sessions**
 - Server shortcuts: walk through a lobby menu once, and the client can do it again for you.
@@ -37,7 +36,7 @@ It fixes the small desyncs that cost fights, keeps you on the server when you're
 - Eco mode from the launcher: a game left running draws almost nothing and barely touches the GPU.
 
 **For everything else**
-- Instant replay: the last minutes of play saved to mp4 with one key, encoded on the GPU, with the game's own sound and nothing else from the computer.
+- Instant replay: the last minutes of play saved to mp4 with one key, encoded on the GPU, with the game's own sound and nothing else from the computer. The launcher's gallery shows the clips and trims them without re-encoding.
 - Notifications at the edge of the screen instead of chat spam, with a choice per kind.
 - Motion blur, a custom sky with a living aurora, item physics, a flexible cape, an item editor, a packet log.
 - Three themes: Aether, Dark and Light.
