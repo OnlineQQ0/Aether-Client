@@ -1,5 +1,22 @@
 [
   {
+    "version": "2.16.0",
+    "ru": [
+      "«Параметры» сохраняются сразу",
+      "Моды можно убирать и добавлять из файла",
+      "Файлы можно перетащить в окно",
+      "«Откатить» возвращает моды после обновления",
+      "Убранный профиль можно вернуть"
+    ],
+    "en": [
+      "Settings save as you change them",
+      "Mods can be removed and added from a file",
+      "Files can be dropped on the window",
+      "Undo update brings the old mods back",
+      "A removed profile can be brought back"
+    ]
+  },
+  {
     "version": "2.15.0",
     "ru": [
       "«Галерея»: скриншоты и повторы, повтор можно обрезать",
