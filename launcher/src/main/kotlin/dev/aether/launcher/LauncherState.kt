@@ -20,6 +20,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Properties
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +46,7 @@ enum class Tab(private val ru: String, private val en: String) {
 data class Nav(val tab: Tab, val project: String? = null, val versionsOf: Installer.Mod? = null, val replay: Path? = null)
 
 /** What went wrong with the game, in plain words, and what can be done about it. */
-data class Problem(val title: String, val detail: String, val suspect: Installer.Mod?, val file: Path?)
+data class Problem(val title: String, val detail: String, val suspect: Installer.Mod?, val file: Path?, val profile: String = "")
 
 /**
  * Everything the launcher knows and does, apart from drawing it: settings, the games it started, the guard that
@@ -62,8 +63,9 @@ class LauncherState {
 		runCatching { Files.newInputStream(Installer.home().resolve("launcher.properties")).use { load(it) } }
 	}.also { Lang.load(it.getProperty("language")) }
 	private val game = Game(ver.mc, ver.loader, Installer.home(), installer.game())
-	/** The games started from here, by profile ("" is the main one). Several can run at once. */
-	private val runs = ConcurrentHashMap<String, Process>()
+	/** The games running, by profile ("" is the main one): started from here or by the launcher before this one. */
+	private val runs = ConcurrentHashMap<String, Run>()
+	private val running = Running(Installer.home().resolve("running.properties"))
 	/** Games closed from here on purpose: the guard leaves those alone. */
 	private val stopping: MutableSet<String> = ConcurrentHashMap.newKeySet()
 	/** The same, for the console: a game closed with the button ended well whatever its exit code says. */
@@ -109,11 +111,14 @@ class LauncherState {
 	/** What the last update brought, until the card with it is closed. */
 	var changes by mutableStateOf<List<Changes.Entry>>(emptyList())
 		private set
-	private var lastProfile: Path? = null
+	/** The performance recording being made: whose game writes it, and where. */
+	private var recording: Pair<String, Path>? = null
 	/** The last list of mods read, shown while the page reads it again. */
 	var shownMods: List<Installer.Mod> = emptyList()
 
 	init {
+		// before anything looks at what is running: autostart would open a second game in the same folder
+		running.find().forEach { (name, run) -> follow(name, run, shown = false) }
 		val last = prefs.getProperty("profile", "")
 		if (last.isNotEmpty() && last in Installer.profiles()) select(last)
 		nick = pref("nick", profile, Prism.accounts().firstOrNull() ?: "Player")
@@ -343,12 +348,12 @@ class LauncherState {
 	private fun options(name: String, world: String?) = Game.Options(
 		pref("nick", name, "Player"), pref("memory", name, Installer.defaultMemoryMb().toString()).toLong(),
 		prefs.getProperty("jvmArgs", Installer.DEFAULT_JVM), pref("winW", name, ""), pref("winH", name, ""),
-		pref("fullscreen", name, "false") == "true", flag("priority", true), profileFile(), world, name,
+		pref("fullscreen", name, "false") == "true", flag("priority", true), profileFile(name), world, name,
 	)
 
 	/** Starts one profile's game. Runs on a worker thread. Only the guard's restart keeps eco mode on. */
 	private fun launch(name: String, ready: Game.Ready, world: String?, keepOutput: Boolean, keepEco: Boolean = false): Process {
-		val own = Installer(ver.mc).apply { profile = name }
+		val own = installerOf(name)
 		own.syncClient()
 		if (!keepEco) writeEco(name, false)
 		val options = options(name, world)
@@ -356,16 +361,45 @@ class LauncherState {
 		runs.forEach { (other, process) -> if (process.isAlive) used += pref("memory", other, "2048").toLong() }
 		if (used > Installer.totalMemoryMb() - 2048) say(tr("Играм вместе отдано $used МБ из ${Installer.totalMemoryMb()}: может не хватить памяти", "The games get $used MB of ${Installer.totalMemoryMb()} together: memory may run out"), Aether.Bad)
 		val process = Game(ver.mc, ver.loader, Installer.home(), own.game()).start(ready, options, keepOutput)
-		runs[name] = process
+		val run = Run(process)
 		stopping.remove(name)
 		closedOnPurpose.remove(name)
+		running.add(name, run)
+		follow(name, run, keepOutput)
 		refresh()
-		process.onExit().thenAccept { done ->
-			if (!guard(name, done.exitValue())) writeEco(name, false)
-			refresh()
-		}
 		return process
 	}
+
+	/** Looks after a running game until it ends. shown: the console reads its output and says how it ended. */
+	private fun follow(name: String, run: Run, shown: Boolean) {
+		runs[name] = run
+		run.exit.thenAccept { code ->
+			running.remove(name, run)
+			if (!shown) {
+				val output = logOf(name, run.startedAt)
+				ui { ended(name, code, run.startedAt, output) }
+			}
+			if (!guard(name, code)) writeEco(name, false)
+			refresh()
+		}
+	}
+
+	private fun installerOf(name: String) = Installer(ver.mc).apply { profile = name }
+
+	/** The end of a game's log file, for a game whose output nobody read. */
+	private fun logOf(name: String, startedAt: Long): String = runCatching {
+		val file = installerOf(name).game().resolve("logs").resolve("latest.log")
+		if (Files.getLastModifiedTime(file).toMillis() < startedAt) return ""
+		java.io.RandomAccessFile(file.toFile(), "r").use { log ->
+			val size = minOf(log.length(), 2_000_000L).toInt()
+			log.seek(log.length() - size)
+			String(ByteArray(size).also(log::readFully), Charsets.UTF_8)
+		}
+	}.getOrDefault("")
+
+	/** Says a game is on its way, and what it goes without if something couldn't be fetched. */
+	private fun sayStarted(text: String, ready: Game.Ready) =
+		if (ready.missing == null) say(text, Aether.Ok) else say("$text. ${ready.missing}", Aether.Bad)
 
 	/**
 	 * The guard: a game that ended by itself with an error is started again after a short pause. A game closed
@@ -387,9 +421,11 @@ class LauncherState {
 			try {
 				Thread.sleep(10_000)
 				if (playing(name)) return@Thread
-				val process = launch(name, game.prepare {}, null, name == profile, keepEco = true)
-				if (name == profile) ui { console.attach(process, name) }
-				say(tr("Сторож перезапустил «${profileName(name)}»", "Watchdog restarted ${profileName(name)}"), Aether.Ok)
+				val ready = game.prepare {}
+				val shown = name == profile
+				val process = launch(name, ready, null, shown, keepEco = true)
+				if (shown) ui { console.attach(process, name) }
+				sayStarted(tr("Сторож перезапустил «${profileName(name)}»", "Watchdog restarted ${profileName(name)}"), ready)
 			} catch (e: Exception) {
 				fail(tr("Сторож не смог перезапустить «${profileName(name)}»", "Watchdog couldn't restart ${profileName(name)}"), e)
 			}
@@ -399,7 +435,7 @@ class LauncherState {
 
 	// ---- eco mode: the launcher only puts a file into the game folder, the client reads it once a second
 
-	private fun ecoFlag(name: String) = Installer(ver.mc).apply { profile = name }.game().resolve(ECO_FLAG)
+	private fun ecoFlag(name: String) = installerOf(name).game().resolve(ECO_FLAG)
 
 	fun eco(name: String = profile) = Files.exists(ecoFlag(name))
 
@@ -413,9 +449,7 @@ class LauncherState {
 	}
 
 	/** The games running now, by profile. */
-	fun runningGames(): Map<String, Process> = runs.filterValues { it.isAlive }
-
-	private fun running() = runningGames().keys
+	fun runningGames(): Map<String, ProcessHandle> = runs.filterValues { it.isAlive }.mapValues { it.value.handle }
 
 	fun setEco(on: Boolean, name: String = profile) {
 		if (!playing(name)) return
@@ -425,14 +459,14 @@ class LauncherState {
 	}
 
 	fun setEcoAll(on: Boolean) {
-		val names = running()
+		val names = runningGames().keys
 		names.forEach { writeEco(it, on) }
 		say(if (on) tr("Эко-режим у всех запущенных: ${names.size}", "Eco mode for all running games: ${names.size}") else tr("Эко-режим выключен у всех", "Eco mode off for all"), Aether.Ok)
 		refresh()
 	}
 
 	/** Whether every running game is in eco mode, for the menu's wording. */
-	fun allEco() = running().let { it.isNotEmpty() && it.all(::eco) }
+	fun allEco() = runningGames().keys.let { it.isNotEmpty() && it.all(::eco) }
 
 	/** The launcher's Discord status. While a game runs the launcher steps aside: the client shows where the player is. */
 	fun discordLoop() {
@@ -462,7 +496,7 @@ class LauncherState {
 				launch(name, ready, null, false)
 				started++
 			}
-			say(tr("Автозапуск: запущено игр $started", "Autostart: started $started games"), Aether.Ok)
+			if (started > 0) sayStarted(tr("Автозапуск: запущено игр $started", "Autostart: started $started games"), ready) else say("", Aether.Muted)
 		}
 	}
 
@@ -482,7 +516,7 @@ class LauncherState {
 		run {
 			val ready = game.prepare { say(it, Aether.Muted) }
 			val process = launch(name, ready, world, !close)
-			say(tr("Игра запускается: ${profileName(name)}", "Starting the game: ${profileName(name)}"), Aether.Ok)
+			sayStarted(tr("Игра запускается: ${profileName(name)}", "Starting the game: ${profileName(name)}"), ready)
 			if (close) {
 				Thread.sleep(1500)
 				System.exit(0)
@@ -512,26 +546,41 @@ class LauncherState {
 				// one at a time: several games loading together starve each other
 				if (started > 0) Thread.sleep(8000)
 				say(tr("Запускаю: ${profileName(name)}", "Starting: ${profileName(name)}"), Aether.Muted)
-				val process = launch(name, ready, null, name == profile)
-				if (name == profile) ui { console.attach(process, name) }
+				val shown = name == profile
+				val process = launch(name, ready, null, shown)
+				if (shown) ui { console.attach(process, name) }
 				started++
 			}
-			say(if (started == 0) tr("Все профили уже запущены", "All profiles are already running") else tr("Запущено игр: $started", "Games started: $started"), Aether.Ok)
+			if (started == 0) say(tr("Все профили уже запущены", "All profiles are already running"), Aether.Ok) else sayStarted(tr("Запущено игр: $started", "Games started: $started"), ready)
 		}
 	}
 
+	/**
+	 * Asks the game to close the way its own window button does, so the world and the settings are saved. A game that
+	 * doesn't answer (still loading, or hung) is ended by force: at once on a second press, otherwise after a while.
+	 */
 	fun stopGame() {
-		val process = runs[profile]
-		if (process == null || !process.isAlive) {
+		val name = profile
+		val run = runs[name]
+		if (run == null || !run.isAlive) {
 			say(tr("Игра этого профиля не запущена", "This profile's game isn't running"), Aether.Muted)
 			return
 		}
-		stopping.add(profile)
-		closedOnPurpose.add(profile)
-		// the game is killed, not quit: without this it would take itself back to the server on the next start
-		Files.deleteIfExists(Installer(ver.mc).apply { profile = this@LauncherState.profile }.game().resolve("config/aether/session.json"))
-		process.destroy()
-		say(tr("Закрываю игру: ${profileName(profile)}", "Closing the game: ${profileName(profile)}"), Aether.Muted)
+		closedOnPurpose.add(name)
+		if (!stopping.add(name)) {
+			run.handle.destroyForcibly()
+			return
+		}
+		say(tr("Закрываю игру: ${profileName(name)}", "Closing the game: ${profileName(name)}"), Aether.Muted)
+		// a game ended by force would take itself back to the server on the next start
+		run.exit.thenRun { runCatching { Files.deleteIfExists(installerOf(name).game().resolve("config/aether/session.json")) } }
+		load {
+			val asked = ProcessBuilder("taskkill", "/PID", run.handle.pid().toString())
+				.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor() == 0
+			// no window to ask yet: the game is only starting, there is nothing to save
+			if (asked) runCatching { run.exit.get(CLOSE_SECONDS, TimeUnit.SECONDS) }
+			if (run.isAlive) run.handle.destroyForcibly()
+		}
 	}
 
 	// ---- profiles
@@ -657,7 +706,7 @@ class LauncherState {
 	}
 
 	/** One recording per request: the switch in the settings turns itself off once it has been used. */
-	private fun profileFile(): Path? {
+	private fun profileFile(name: String): Path? {
 		if (!flag("profileNext")) return null
 		prefs.setProperty("profileNext", "false")
 		storePrefs()
@@ -666,7 +715,7 @@ class LauncherState {
 			Files.createDirectories(dir)
 			val file = dir.resolve("profile-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm")) + ".jfr")
 			say(tr("Идёт запись профиля. Поиграй 5–10 минут и закрой игру как обычно", "Recording a profile. Play for 5–10 minutes and close the game as usual"), Aether.Ok)
-			lastProfile = file
+			recording = name to file
 			file
 		} catch (e: Exception) {
 			fail(tr("Не удалось подготовить запись профиля", "Couldn't prepare the profile recording"), e)
@@ -701,9 +750,10 @@ class LauncherState {
 			say(tr("Игра закрыта", "Game closed"), Aether.Muted)
 			return
 		}
+		val own = installerOf(name)
 		var crash: Path? = null
 		try {
-			for (dir in listOf(installer.game().resolve("crash-reports"), installer.game())) {
+			for (dir in listOf(own.game().resolve("crash-reports"), own.game())) {
 				if (!Files.isDirectory(dir)) continue
 				Files.list(dir).use { files ->
 					for (f in files.toList()) {
@@ -717,10 +767,10 @@ class LauncherState {
 		} catch (e: Exception) {
 			record(e)
 		}
-		lastProfile?.let { recorded ->
+		recording?.takeIf { it.first == name }?.second?.let { recorded ->
 			if (!Files.isRegularFile(recorded)) return@let
 			console.note(tr("Профиль записан: $recorded", "Profile recorded: $recorded"))
-			lastProfile = null
+			recording = null
 			if (code == 0 && crash == null) {
 				say(tr("Профиль записан в папку profiles", "Profile recorded to the profiles folder"), Aether.Ok)
 				return
@@ -730,15 +780,17 @@ class LauncherState {
 			say(tr("Игра закрыта", "Game closed"), Aether.Muted)
 			return
 		}
-		console.problem = analyze(output, crash, installer.game().resolve("logs").resolve("latest.log"), code)
-		go(Nav(Tab.Console))
+		console.problem = analyze(own, output, crash, own.game().resolve("logs").resolve("latest.log"), code).copy(profile = name)
+		// another profile's crash waits on the Console page instead of taking the player there
+		if (name == profile) go(Nav(Tab.Console))
+		else say(tr("«${profileName(name)}» вылетел: причина на вкладке «Консоль»", "${profileName(name)} crashed: the cause is on the Console page"), Aether.Bad)
 	}
 
 	/** Turns a log and a crash report into a readable cause. Known causes first, then the general case. */
-	fun analyze(log: String, crash: Path?, logFile: Path, code: Int): Problem {
+	private fun analyze(own: Installer, log: String, crash: Path?, logFile: Path, code: Int): Problem {
 		val report = crash?.let { runCatching { Files.readString(it) }.getOrNull() } ?: ""
 		val all = "$log\n$report"
-		val mods = installer.list()
+		val mods = own.list()
 		var suspect: Installer.Mod? = null
 		val named = Regex("Mixin apply for mod (\\S+) failed|from mod (\\S+?)[ ,)\\]]|provided by '(\\S+?)'")
 		for (m in named.findAll(all)) {
@@ -820,6 +872,9 @@ class LauncherState {
 	companion object {
 		/** The file in a game folder that keeps that game in eco mode (see EcoMode in the client). */
 		const val ECO_FLAG = "aether-eco"
+
+		/** How long a game gets to save and close by itself; a big world takes a few seconds. */
+		private const val CLOSE_SECONDS = 20L
 
 		/** One line in launcher.log. */
 		fun note(text: String) = write("${LocalDateTime.now().withNano(0)} $text")

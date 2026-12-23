@@ -54,7 +54,7 @@ class ConsoleState(private val state: LauncherState) {
 	/** Shows everything the game process prints, as it prints it, and looks at how it ended. */
 	fun attach(process: Process, profile: String) {
 		live = true
-		problem = null
+		if (problem?.profile == profile) problem = null
 		lines.clear()
 		lastColor = Aether.Log
 		note(tr("Игра запущена (процесс ${process.pid()})", "Game started (process ${process.pid()})"))

@@ -12,6 +12,8 @@ import dev.aether.setting.BoolSetting;
 import dev.aether.setting.NumberSetting;
 import dev.aether.ui.AetherTitleScreen;
 import dev.aether.ui.L;
+import dev.aether.util.BanNotice;
+import dev.aether.util.SafeFile;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
@@ -47,9 +49,6 @@ import java.util.regex.Pattern;
  * straight back there. Leaving for the menus, quitting, or the launcher's Stop button removes the file.
  */
 public class AutoReconnect extends Module {
-	private static final Pattern BAN = Pattern.compile("забан|заблокир|\\bбан\\b|бан(?:а|ом)?\\s+(?:до|навсегда|по причине)|причин\\S* бана|banned|\\bban\\b|blacklist|черн\\S* спис|чёрн\\S* спис", Pattern.UNICODE_CHARACTER_CLASS);
-	/** Antibots that block a too eager reconnect say "blocked" too, and they mean "wait", not a ban. */
-	private static final Pattern NOT_A_BAN = Pattern.compile("подожд|слишком част|слишком быстр|повторите|попробуйте (?:позже|снова|ещё)|бот|wait|too fast|too many|try again", Pattern.UNICODE_CHARACTER_CLASS);
 	private static final Pattern ELSEWHERE = Pattern.compile("другого места|другого устройства|другом месте|уже (?:в игре|на сервере|онлайн|играет|подключ)|logged in from another location|already (?:connected|logged in|online|playing)", Pattern.UNICODE_CHARACTER_CLASS);
 	private static final Pattern NEEDS_PACK = Pattern.compile("resource ?pack|ресурс-?пак|текстур-?пак|пакет ресурсов|набор ресурсов", Pattern.UNICODE_CHARACTER_CLASS);
 
@@ -134,8 +133,8 @@ public class AutoReconnect extends Module {
 			if (key.equals("multiplayer.disconnect.duplicate_login")) return Kick.ELSEWHERE;
 			if (key.equals("multiplayer.requiredTexturePrompt.disconnect")) return Kick.NEEDS_PACK;
 		}
+		if (BanNotice.isBan(reason.getString())) return Kick.BAN;
 		String text = reason.getString().toLowerCase(Locale.ROOT);
-		if (BAN.matcher(text).find() && !NOT_A_BAN.matcher(text).find()) return Kick.BAN;
 		if (ELSEWHERE.matcher(text).find()) return Kick.ELSEWHERE;
 		if (NEEDS_PACK.matcher(text).find()) return Kick.NEEDS_PACK;
 		return Kick.OTHER;
@@ -281,8 +280,7 @@ public class AutoReconnect extends Module {
 		}
 		session.addProperty("at", sessionWritten);
 		try {
-			Files.createDirectories(SESSION.getParent());
-			Files.writeString(SESSION, session.toString(), StandardCharsets.UTF_8);
+			SafeFile.write(SESSION, session.toString());
 		} catch (IOException e) {
 			AetherClient.LOG.warn("Auto Reconnect: couldn't write {}: {}", SESSION, e.toString());
 		}

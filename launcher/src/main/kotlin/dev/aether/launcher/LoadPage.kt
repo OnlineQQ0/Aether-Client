@@ -50,14 +50,14 @@ class LoadMeter : AutoCloseable {
 	}
 
 	/** The load of each game since the last call; a game seen for the first time has no processor share yet. */
-	fun sample(games: Map<String, Process>): Map<String, Load> {
+	fun sample(games: Map<String, ProcessHandle>): Map<String, Load> {
 		val now = System.nanoTime()
 		val cores = Runtime.getRuntime().availableProcessors()
 		val seen = counters
 		return buildMap {
 			for ((name, process) in games) {
 				val pid = process.pid()
-				val cpu = process.toHandle().info().totalCpuDuration().orElse(null) ?: continue
+				val cpu = process.info().totalCpuDuration().orElse(null) ?: continue
 				val before = previous.put(pid, Seen(cpu, now)) ?: continue
 				val share = (cpu - before.cpu).toNanos().toDouble() / (now - before.at) / cores * 100
 				val counted = seen[pid]

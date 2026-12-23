@@ -21,9 +21,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -39,6 +42,8 @@ import java.util.stream.Stream;
  */
 public final class ReplayRecorder {
 	private static final int SEGMENT_SECONDS = 2;
+	private static final String FOLDER = "aether-replay-";
+	private static final Pattern LEFT = Pattern.compile(FOLDER + "(\\d{1,10})(?:-save\\d+)?");
 	/** Frames on their way: read back, waiting for the writer, being written, one spare. */
 	private static final int FRAMES = 4;
 
@@ -211,7 +216,7 @@ public final class ReplayRecorder {
 		int keep = Math.min(pieces.size(), seconds / SEGMENT_SECONDS + 1);
 		pieces = pieces.subList(pieces.size() - keep, pieces.size());
 		// the pieces are copied first: ffmpeg goes on overwriting the oldest one while this one reads
-		Path stage = Files.createTempDirectory(ring.getParent(), "save");
+		Path stage = Files.createTempDirectory(ring.getParent(), ring.getFileName() + "-save");
 		StringBuilder list = new StringBuilder();
 		for (int i = 0; i < pieces.size(); i++) {
 			Path copy = stage.resolve(i + ".ts");
@@ -268,6 +273,28 @@ public final class ReplayRecorder {
 		RenderSystem.queueFencedTask(() -> {
 			for (GpuBuffer buffer : buffers) if (buffer != null) buffer.close();
 		});
+	}
+
+	/** Where this game records: a temp folder named after its process, so what a killed game leaves can be told apart. */
+	public static Path ring() {
+		return Path.of(System.getProperty("java.io.tmpdir"), FOLDER + ProcessHandle.current().pid());
+	}
+
+	/** Removes the recordings of games that were killed or crashed and couldn't do it themselves: gigabytes otherwise. */
+	public static void sweep() {
+		try (Stream<Path> files = Files.list(ring().getParent())) {
+			for (Path left : files.toList()) {
+				Matcher name = LEFT.matcher(left.getFileName().toString());
+				if (name.matches() && !recording(Long.parseLong(name.group(1)))) clear(left);
+			}
+		} catch (IOException e) {
+			AetherClient.LOG.warn("Replay: couldn't look for old recordings: {}", e.toString());
+		}
+	}
+
+	/** Whether the process is still a game; Windows hands the numbers of ended processes to new ones. */
+	private static boolean recording(long pid) {
+		return ProcessHandle.of(pid).filter(ProcessHandle::isAlive).map(p -> p.info().command().map(c -> c.toLowerCase(Locale.ROOT).contains("java")).orElse(true)).orElse(false);
 	}
 
 	public static void clear(Path folder) {

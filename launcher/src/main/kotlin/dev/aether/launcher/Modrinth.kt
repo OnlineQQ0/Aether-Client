@@ -42,7 +42,7 @@ object Modrinth {
 
 	const val PAGE = 30
 	private const val API = "https://api.modrinth.com/v2"
-	private val http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()
+	private val http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(java.time.Duration.ofSeconds(15)).build()
 
 	private fun request(url: String) = HttpRequest.newBuilder(URI.create(url)).header("User-Agent", "aether-launcher/1.0")
 
@@ -52,6 +52,38 @@ object Modrinth {
 		val response = http.send(request(url).build(), HttpResponse.BodyHandlers.ofByteArray())
 		if (response.statusCode() != 200) throw IOException("HTTP ${response.statusCode()}")
 		return response.body()
+	}
+
+	/** A big download that gives up when nothing has arrived for half a minute; Java's own client would wait for ever. */
+	fun steadily(url: String, patience: Long = 30_000): ByteArray {
+		val part = Files.createTempFile("aether-download", ".part")
+		try {
+			val download = http.sendAsync(request(url).build(), HttpResponse.BodyHandlers.ofFile(part))
+			try {
+				var size = 0L
+				var movedAt = System.currentTimeMillis()
+				while (!download.isDone) {
+					Thread.sleep(200)
+					val now = Files.size(part)
+					if (now != size) {
+						size = now
+						movedAt = System.currentTimeMillis()
+					} else if (System.currentTimeMillis() - movedAt > patience) throw IOException(tr("загрузка остановилась", "the download stalled"))
+				}
+			} finally {
+				download.cancel(true)
+			}
+			val response = try {
+				download.get()
+			} catch (e: java.util.concurrent.ExecutionException) {
+				throw e.cause as? IOException ?: IOException(e.cause)
+			}
+			if (response.statusCode() != 200) throw IOException("HTTP ${response.statusCode()}")
+			return Files.readAllBytes(part)
+		} finally {
+			// a cancelled download can hold the file for a moment longer
+			runCatching { Files.deleteIfExists(part) }.onFailure { part.toFile().deleteOnExit() }
+		}
 	}
 
 	private fun json(request: HttpRequest): JsonElement? {

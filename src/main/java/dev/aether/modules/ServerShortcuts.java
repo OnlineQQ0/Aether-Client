@@ -13,7 +13,6 @@ import dev.aether.module.Module;
 import dev.aether.setting.BoolSetting;
 import dev.aether.setting.NumberSetting;
 import dev.aether.ui.L;
-import dev.aether.util.Chat;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -578,8 +577,7 @@ public class ServerShortcuts extends Module {
 		root.add("shortcuts", list);
 		if (navigatorRoute != null) root.add("navigator", write(navigatorRoute));
 		try {
-			Files.createDirectories(FILE.getParent());
-			Files.writeString(FILE, GSON.toJson(root), StandardCharsets.UTF_8);
+			dev.aether.util.SafeFile.write(FILE, GSON.toJson(root));
 		} catch (IOException e) {
 			AetherClient.LOG.error("Could not save shortcuts", e);
 		}
