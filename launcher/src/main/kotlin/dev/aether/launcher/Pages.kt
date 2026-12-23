@@ -147,6 +147,8 @@ fun PlayPage(state: LauncherState) {
 			}
 		}
 
+		if (installed && state.changes.isNotEmpty()) ChangesCard(state.changes, Modifier.at(28, 162, 440)) { state.closeChanges() }
+
 		val showSource = !installed && state.sources.isNotEmpty()
 		val base = PH - if (showSource) 244 else 194
 		Text("Aether Client", Aether.title(50.sp), Modifier.at(26, base - 52))

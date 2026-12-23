@@ -23,6 +23,9 @@ with zipfile.ZipFile(jar) as z:
     manifest = z.read('META-INF/MANIFEST.MF').decode()
 built = re.search(r'Implementation-Version: (\S+)', manifest)
 assert built and built.group(1) == version, 'the launcher jar is %s, not %s: set version in launcher/build.gradle and rebuild' % (built and built.group(1), version)
+changes = json.load(open(os.path.join(launcher, 'src', 'main', 'resources', 'changes.json'), encoding='utf-8'))
+news = next((entry['en'] for entry in changes if entry['version'] == version), None)
+assert news, 'changes.json says nothing about ' + version
 assert os.path.isfile(key), 'no update key at ' + key
 runtime = re.search(r'JAVA_VERSION="([^"]+)"', open(os.path.join(launcher, 'build', 'runtime', 'release')).read()).group(1)
 
@@ -57,4 +60,7 @@ subprocess.run([java, os.path.join(here, 'Sign.java'), 'sign', key, os.path.join
 print(out)
 for name in sorted(os.listdir(out)):
     print('  %-34s %8.1f MB' % (name, os.path.getsize(os.path.join(out, name)) / 1e6))
-print('\ngh release create v%s --repo %s --title "Aether %s" "%s"' % (version, REPO, version, '" "'.join(os.path.join(out, n) for n in sorted(os.listdir(out)))))
+notes = os.path.join(launcher, 'dist', 'release-%s.md' % version)
+with open(notes, 'w', encoding='utf-8', newline='\n') as f:
+    f.write(''.join('- %s\n' % line for line in news))
+print('\ngh release create v%s --repo %s --title "Aether %s" --notes-file "%s" "%s"' % (version, REPO, version, notes, '" "'.join(os.path.join(out, n) for n in sorted(os.listdir(out)))))
