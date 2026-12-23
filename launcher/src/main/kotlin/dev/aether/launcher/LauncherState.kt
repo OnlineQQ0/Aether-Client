@@ -36,13 +36,13 @@ data class Ver(val mc: String, val loader: String)
 enum class Tab(private val ru: String, private val en: String) {
 	Play("Играть", "Play"), Mods("Моды", "Mods"), Catalog("Каталог", "Catalog"), Packs("Ресурспаки", "Resource Packs"),
 	Console("Консоль", "Console"), Load("Нагрузка", "Load"), Settings("Параметры", "Settings"), Shaders("Шейдеры", "Shaders"),
-	Worlds("Миры", "Worlds"), Shots("Скриншоты", "Screenshots");
+	Worlds("Миры", "Worlds"), Shots("Галерея", "Gallery");
 
 	val title get() = tr(ru, en)
 }
 
-/** A place in the launcher, for back and forward: a tab, optionally a project page or one mod's version list on it. */
-data class Nav(val tab: Tab, val project: String? = null, val versionsOf: Installer.Mod? = null)
+/** A place in the launcher, for back and forward: a tab, optionally a project page, one mod's version list or a replay being cut on it. */
+data class Nav(val tab: Tab, val project: String? = null, val versionsOf: Installer.Mod? = null, val replay: Path? = null)
 
 /** What went wrong with the game, in plain words, and what can be done about it. */
 data class Problem(val title: String, val detail: String, val suspect: Installer.Mod?, val file: Path?)
@@ -104,6 +104,11 @@ class LauncherState {
 	val catalog = CatalogState(this)
 	var signInHint by mutableStateOf("")
 		private set
+	/** Whether the gallery shows replays rather than screenshots. */
+	var replaysShown by mutableStateOf(false)
+	/** What the last update brought, until the card with it is closed. */
+	var changes by mutableStateOf<List<Changes.Entry>>(emptyList())
+		private set
 	private var lastProfile: Path? = null
 	/** The last list of mods read, shown while the page reads it again. */
 	var shownMods: List<Installer.Mod> = emptyList()
@@ -116,6 +121,21 @@ class LauncherState {
 		at = 0
 		updateSignInHint()
 		watchUpdates()
+		// a launcher with no game yet is a fresh install: nothing is new to that player
+		if (installer.installed()) changes = Updater.current?.let { Changes.since(prefs.getProperty("seenVersion"), it) } ?: emptyList()
+		else rememberVersion()
+	}
+
+	private fun rememberVersion() {
+		val current = Updater.current ?: return
+		if (prefs.getProperty("seenVersion") == current) return
+		prefs.setProperty("seenVersion", current)
+		storePrefs()
+	}
+
+	fun closeChanges() {
+		changes = emptyList()
+		rememberVersion()
 	}
 
 	/** Looks for a new release a few seconds after start, then every six hours; a failed look just waits for the next. */
@@ -285,7 +305,7 @@ class LauncherState {
 
 	private fun direction(from: Nav, to: Nav) = when {
 		to.tab != from.tab -> if (to.tab.ordinal > from.tab.ordinal) 1 else -1
-		to.project != null || to.versionsOf != null -> 1
+		to.project != null || to.versionsOf != null || to.replay != null -> 1
 		else -> -1
 	}
 
@@ -752,6 +772,16 @@ class LauncherState {
 			return Problem(tr("Игра завершилась с ошибкой", "The game ended with an error"), log.substring(error + 8, end).trim() + blame, suspect ?: newest, file)
 		}
 		return Problem(tr("Игра закрылась с кодом $code", "The game closed with code $code"), tr("Ошибки в выводе нет: игру закрыли принудительно или её остановила сама Java.$recent", "No error in the output: the game was force-closed or Java itself stopped it.$recent"), newest, file)
+	}
+
+	/** Saves a part of a replay as a clip of its own and goes back to the gallery, where it comes first. */
+	fun cutReplay(file: Path, from: Double, to: Double) = run {
+		val saved = Replays.cut(file, from, to)
+		say(tr("Сохранено: ${saved.fileName}", "Saved: ${saved.fileName}"), Aether.Ok)
+		ui {
+			replaysShown = true
+			if (nav.replay == file) go(Nav(Tab.Shots))
+		}
 	}
 
 	fun open(dir: Path) {

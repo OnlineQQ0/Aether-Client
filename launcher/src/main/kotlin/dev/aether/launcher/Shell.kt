@@ -210,6 +210,7 @@ private fun Modifier.rise(progress: Float, x: Float = 0f, y: Float = 0f) = graph
 private fun Page(state: LauncherState, nav: Nav) {
 	when {
 		nav.project != null -> DetailPage(state, nav.project)
+		nav.replay != null -> TrimPage(state, nav.replay)
 		nav.tab == Tab.Mods && nav.versionsOf != null -> VersionsPage(state, nav.versionsOf)
 		else -> when (nav.tab) {
 			Tab.Play -> PlayPage(state)

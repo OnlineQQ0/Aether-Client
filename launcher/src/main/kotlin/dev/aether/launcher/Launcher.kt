@@ -137,11 +137,19 @@ object Launcher {
 		}
 	}
 
-	/** Dev: "--shot file.png [tab|project id]" opens a view, takes a picture of the window and quits. */
+	/** Dev: "--shot file.png [tab|replays|clip.mp4|project id]" opens a view, takes a picture of the window and quits. */
 	private suspend fun shot(state: LauncherState, args: Array<String>, frame: Frame) {
 		val view = args.getOrElse(2) { "" }
 		val tab = Tab.entries.firstOrNull { it.name.equals(view, ignoreCase = true) }
-		if (view.isNotEmpty() && state.installed) state.go(if (tab != null) Nav(tab) else Nav(Tab.Catalog, project = view))
+		state.replaysShown = view == "replays"
+		if (view.isNotEmpty() && state.installed) state.go(
+			when {
+				tab != null -> Nav(tab)
+				view == "replays" -> Nav(Tab.Shots)
+				view.endsWith(".mp4") -> Nav(Tab.Shots, replay = Path.of(view))
+				else -> Nav(Tab.Catalog, project = view)
+			},
+		)
 		frame.isAlwaysOnTop = true
 		frame.toFront()
 		kotlinx.coroutines.delay(if (tab == null && view.isNotEmpty() || tab == Tab.Catalog) 8000 else 4500)
