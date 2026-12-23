@@ -31,7 +31,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -143,7 +146,8 @@ fun PlayPage(state: LauncherState) {
 				val day = remember(Lang.english) { DateTimeFormatter.ofPattern("d MMM, HH:mm", Lang.locale) }
 				Row(Modifier.at(28, 114, PW - 56), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
 					Text(tr("Вернуть", "Bring back"), Aether.body(12.5.sp, Aether.Muted), Modifier.padding(end = 6.dp))
-					LazyRow(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+					val chips = rememberLazyListState()
+					LazyRow(Modifier.weight(1f, fill = false).wheelAcross(chips), chips, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
 						items(removed) { gone ->
 							AetherButton("${gone.name}  ·  ${gone.at.format(day)}", Kind.Chip, Modifier.height(30.dp), !state.busy) {
 								restoring = false
@@ -482,3 +486,7 @@ fun WorldsPage(state: LauncherState) {
 		}
 	}
 }
+
+/** A row that scrolls sideways follows the plain wheel too; on its own it answers only to Shift and the wheel. */
+@OptIn(ExperimentalComposeUiApi::class)
+private fun Modifier.wheelAcross(row: LazyListState) = onPointerEvent(PointerEventType.Scroll) { row.dispatchRawDelta(it.changes.first().scrollDelta.y * 60.dp.toPx()) }

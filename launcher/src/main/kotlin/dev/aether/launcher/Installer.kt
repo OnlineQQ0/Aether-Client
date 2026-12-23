@@ -167,13 +167,13 @@ class Installer(private val mc: String) {
 		return ok
 	}
 
-	/** Looks up every installed mod on Modrinth and installs the required dependencies that are missing. */
-	fun installDependencies(progress: (String) -> Unit): Int {
+	/** Looks up every installed mod on Modrinth and installs the required dependencies that are missing. The builds they pushed out go to displaced. */
+	fun installDependencies(displaced: MutableList<Swap> = mutableListOf(), progress: (String) -> Unit): Int {
 		progress(tr("Проверяю зависимости модов", "Checking mod dependencies"))
 		val missing = Modrinth.missingDependencies(list().filter { it.enabled }.map { it.file })
 		val seen = HashSet<String>()
 		val added = missing.count { Modrinth.install(it, mc, "fabric", mods(), seen, false, progress) }
-		dedupe()
+		displaced += dedupe()
 		return added
 	}
 
@@ -200,8 +200,8 @@ class Installer(private val mc: String) {
 	/** One mod of an update: the file it had (was), where that file is kept in the backup, and the file it has now. */
 	data class Swap(val id: String?, val was: String, val kept: String, val now: String)
 
-	/** What the last "update all" did, for undoing it: the swaps and the dependencies that came along. */
-	private class Update(val swaps: List<Swap>, val added: List<String>)
+	/** What the last "update all" did, for undoing it: the swaps, the dependencies that came along and the builds those pushed out. */
+	private class Update(val swaps: List<Swap>, val added: List<String>, val displaced: List<Swap>)
 
 	private fun updateFile() = backups().resolve("last-update.json")
 
@@ -217,18 +217,24 @@ class Installer(private val mc: String) {
 		val updates = Modrinth.updates(mods.map { it.file }, mc)
 		val before = modNames()
 		val swaps = mutableListOf<Swap>()
+		val displaced = mutableListOf<Swap>()
 		try {
 			for (mod in mods) {
 				val version = updates[mod.file] ?: continue
 				progress(tr("Обновляю ${mod.name} до ${version.number}", "Updating ${mod.name} to ${version.number}"))
 				replace(mod, version, progress)?.let(swaps::add)
 			}
-			if (swaps.isNotEmpty()) installDependencies(progress)
+			if (swaps.isNotEmpty()) installDependencies(displaced, progress)
 		} finally {
 			// also when it was cancelled or broke off halfway, which is when undoing it matters most; an interrupted thread
 			// can't write files until the interruption is set aside
 			val interrupted = Thread.interrupted()
-			if (swaps.isNotEmpty()) Files.writeString(updateFile(), gson.toJson(Update(swaps, (modNames() - before - swaps.map { it.now }.toSet()).toList())))
+			if (swaps.isNotEmpty()) {
+				val fresh = swaps.map { it.now }.toSet()
+				// a build this very update had put in is not one to go back to
+				val update = Update(swaps, (modNames() - before - fresh).toList(), displaced.filter { it.was.removeSuffix(".disabled") !in fresh })
+				Files.writeString(updateFile(), gson.toJson(update))
+			}
 			if (interrupted) Thread.currentThread().interrupt()
 		}
 		return swaps.size
@@ -240,6 +246,11 @@ class Installer(private val mc: String) {
 		val current = list()
 		fun away(match: (Mod) -> Boolean) = current.filter { it.file.exists() && match(it) }.forEach { backup(it.file) }
 		away { it.file.name.removeSuffix(".disabled") in update.added }
+		for (old in update.displaced) {
+			val kept = backups().resolve(old.kept)
+			val target = mods().resolve(old.was)
+			if (kept.exists() && !target.exists()) kept.moveTo(target)
+		}
 		var back = 0
 		for (swap in update.swaps) {
 			val kept = backups().resolve(swap.kept)
@@ -264,17 +275,23 @@ class Installer(private val mc: String) {
 		if (mod.id == null) throw IOException(tr("${file.name}: это не мод Fabric", "${file.name} isn't a Fabric mod"))
 		if (mod.isAether) throw IOException(tr("Клиент обновляется вместе с лаунчером", "The client is updated with the launcher"))
 		if (file.toAbsolutePath().parent == mods().toAbsolutePath()) return mod
-		val fresh = incoming().resolve(file.name)
+		val name = named(file, ".jar")
+		val fresh = incoming().resolve(name)
 		Files.copy(file, fresh, StandardCopyOption.REPLACE_EXISTING)
 		// of two builds the newest file wins, and this one has just been chosen
 		Files.setLastModifiedTime(fresh, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis()))
-		list().filter { it.id == mod.id || it.file.name.removeSuffix(".disabled") == file.name }.forEach { backup(it.file) }
-		fresh.moveTo(mods().resolve(file.name))
+		list().filter { it.id == mod.id || it.file.name.removeSuffix(".disabled") == name }.forEach { backup(it.file) }
+		fresh.moveTo(mods().resolve(name))
 		return mod
 	}
 
-	/** When two jars carry the same mod (an old and a freshly downloaded build), keeps the newest file. */
-	private fun dedupe() {
+	/** The file's name with the extension the game looks for: it passes over "Mod.JAR". */
+	private fun named(file: Path, extension: String) =
+		(if (file.name.endsWith(extension, ignoreCase = true)) file.name.dropLast(extension.length) else file.name) + extension
+
+	/** When two jars carry the same mod (an old and a freshly downloaded build), keeps the newest file. Returns what went to the backup. */
+	private fun dedupe(): List<Swap> {
+		val displaced = mutableListOf<Swap>()
 		val newest = HashMap<String, Mod>()
 		for (mod in list()) {
 			val id = mod.id ?: continue
@@ -284,9 +301,11 @@ class Installer(private val mc: String) {
 				continue
 			}
 			val newer = mod.file.getLastModifiedTime() > other.file.getLastModifiedTime()
-			backup(if (newer) other.file else mod.file)
-			if (newer) newest[id] = mod
+			val (stays, goes) = if (newer) mod to other else other to mod
+			displaced += Swap(id, goes.file.name, backups().relativize(backup(goes.file)).toString(), stays.file.name)
+			newest[id] = stays
 		}
+		return displaced
 	}
 
 	// ---- resource packs (the list of switched-on packs is the game's own, in options.txt)
@@ -321,12 +340,12 @@ class Installer(private val mc: String) {
 
 	fun addShader(file: Path) {
 		shadersDir().createDirectories()
-		Files.copy(file, shadersDir().resolve(file.name), StandardCopyOption.REPLACE_EXISTING)
+		Files.copy(file, shadersDir().resolve(named(file, ".zip")), StandardCopyOption.REPLACE_EXISTING)
 	}
 
 	fun addPack(file: Path) {
 		packsDir().createDirectories()
-		Files.copy(file, packsDir().resolve(file.name), StandardCopyOption.REPLACE_EXISTING)
+		Files.copy(file, packsDir().resolve(named(file, ".zip")), StandardCopyOption.REPLACE_EXISTING)
 	}
 
 	/** Takes a pack out of the game: switched off, and the file moved to "aether-backup". */
@@ -411,10 +430,10 @@ class Installer(private val mc: String) {
 			home().resolve("instances").listDirectoryEntries().filter { it.isDirectory() }.map { it.name }.sorted()
 		}.getOrDefault(emptyList())
 
-		/** Takes a profile away: its folder is moved to "instances-removed", nothing is deleted. */
-		fun removeProfile(name: String) {
+		/** Takes a profile away: its folder is moved to "instances-removed", nothing is deleted. Returns the folder's new name. */
+		fun removeProfile(name: String): String {
 			val dir = home().resolve("instances-removed").createDirectories()
-			home().resolve("instances").resolve(name).moveTo(dir.resolve(name + "-" + LocalDateTime.now().format(REMOVED_AT)))
+			return home().resolve("instances").resolve(name).moveTo(dir.resolve(name + "-" + LocalDateTime.now().format(REMOVED_AT))).name
 		}
 
 		/** A profile that was taken away: its folder in "instances-removed", its name and when that was. */

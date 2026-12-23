@@ -642,17 +642,20 @@ class LauncherState {
 			fail(tr("Не удалось переименовать профиль", "Couldn't rename the profile"), e)
 			return
 		}
-		// its own settings follow it
-		for (k in prefs.stringPropertyNames().toList()) {
-			if (!k.endsWith("@$from")) continue
-			prefs.setProperty(k.removeSuffix(from) + to, prefs.getProperty(k))
-			prefs.remove(k)
-		}
+		moveSettings(from, to)
 		select(to)
 		prefs.setProperty("profile", to)
 		storePrefs()
 		say(tr("Профиль «$from» теперь называется «$to»", "Profile $from is now called $to"), Aether.Ok)
 		refresh()
+	}
+
+	/** A profile's own launcher settings follow it to its new name. */
+	private fun moveSettings(from: String, to: String) {
+		for (k in prefs.stringPropertyNames().filter { it.endsWith("@$from") }) {
+			prefs.setProperty(k.removeSuffix(from) + to, prefs.getProperty(k))
+			prefs.remove(k)
+		}
 	}
 
 	/** The profile's own launcher settings that travel with it in a profile file. */
@@ -704,18 +707,20 @@ class LauncherState {
 		}
 		switchProfile("")
 		run {
-			Installer.removeProfile(name)
+			// kept under the removed folder's name: a new profile may take this one's
+			moveSettings(name, Installer.removeProfile(name))
+			storePrefs()
 			say(tr("Профиль «$name» убран", "Profile $name removed"), Aether.Ok)
 		}
 	}
 
-	/** Brings a removed profile back. Its settings are still kept under its name. */
+	/** Brings a removed profile back, with the settings kept under its folder's name. */
 	fun restoreProfile(removed: Installer.Companion.Removed) = run {
 		val name = Installer.restoreProfile(removed)
-		if (name != removed.name) {
-			for (k in prefs.stringPropertyNames().filter { it.endsWith("@${removed.name}") }) prefs.setProperty(k.removeSuffix(removed.name) + name, prefs.getProperty(k))
-			storePrefs()
-		}
+		moveSettings(removed.folder.fileName.toString(), name)
+		// removed before its settings were kept apart, and its name went to another profile since
+		if (prefs.getProperty(key("nick", name)) == null) setPref("nick", name, "${nick.trim().take(13)}_${Installer.profiles().size + 1}")
+		storePrefs()
 		say(tr("Профиль «$name» снова здесь", "Profile $name is back"), Aether.Ok)
 	}
 
