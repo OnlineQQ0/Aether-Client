@@ -91,8 +91,7 @@ public final class ItemCollection {
 		JsonObject root = new JsonObject();
 		root.add("items", array);
 		try {
-			Files.createDirectories(FILE.getParent());
-			Files.writeString(FILE, new GsonBuilder().setPrettyPrinting().create().toJson(root), StandardCharsets.UTF_8);
+			SafeFile.write(FILE, new GsonBuilder().setPrettyPrinting().create().toJson(root));
 		} catch (Exception e) {
 			AetherClient.LOG.error("Could not save items", e);
 		}

@@ -141,8 +141,7 @@ public final class LoginVault {
 		}
 		root.add("logins", logins);
 		try {
-			Files.createDirectories(FILE.getParent());
-			Files.writeString(FILE, root.toString(), StandardCharsets.UTF_8);
+			SafeFile.write(FILE, root.toString());
 		} catch (IOException e) {
 			AetherClient.LOG.warn("Couldn't write {}: {}", FILE, e.toString());
 		}

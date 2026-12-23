@@ -2,15 +2,17 @@
   {
     "version": "2.15.0",
     "ru": [
-      "«Галерея»: скриншоты и повторы в одном месте",
-      "Повтор можно обрезать и сразу вставить в Discord",
-      "После обновления видно, что изменилось",
+      "«Галерея»: скриншоты и повторы, повтор можно обрезать",
+      "«Остановить» сохраняет мир и настройки",
+      "Запущенные игры видны и после перезапуска лаунчера",
+      "Автоперезаход точнее узнаёт бан",
       "Арена с ботами убрана"
     ],
     "en": [
-      "Gallery: screenshots and replays in one place",
-      "Trim a replay and paste it straight into Discord",
-      "What changed is shown after an update",
+      "Gallery: screenshots and replays, with trimming",
+      "Stop saves the world and the settings",
+      "Running games are found again after a launcher restart",
+      "Auto Reconnect tells a ban better",
       "The bot arena is gone"
     ]
   }

@@ -74,7 +74,7 @@ private fun ProblemCard(state: LauncherState, problem: Problem) {
 	val shape = RoundedCornerShape(8.dp)
 	Box(Modifier.at(28, 48, PW - 56, 122).clip(shape).background(Color(0xFF3A1620)).border(1.dp, Aether.Bad.copy(alpha = 150 / 255f), shape)) {
 		Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp)) {
-			Label(problem.title, Aether.bold(14.5.sp))
+			Label(if (problem.profile == state.profile) problem.title else state.profileName(problem.profile) + "  ·  " + problem.title, Aether.bold(14.5.sp))
 			BasicText(problem.detail, style = Aether.body(12.5.sp, Color(0xFFE3C6CC)), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 		}
 		Row(Modifier.at(16, 76)) {

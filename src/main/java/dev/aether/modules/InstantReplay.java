@@ -8,9 +8,9 @@ import dev.aether.setting.BindSetting;
 import dev.aether.setting.ModeSetting;
 import dev.aether.setting.NumberSetting;
 import dev.aether.ui.L;
-import dev.aether.util.Chat;
 import dev.aether.util.EcoMode;
 import dev.aether.util.ReplayRecorder;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
@@ -27,7 +27,7 @@ import java.time.format.DateTimeFormatter;
 public class InstantReplay extends Module {
 	private static final Path FFMPEG = Path.of(System.getProperty("user.home"), "AetherLauncher", "tools", "ffmpeg", "ffmpeg.exe");
 	private static final Path FOLDER = Path.of(System.getProperty("user.home"), "Videos", "Aether");
-	private static final Path RING = Path.of(System.getProperty("java.io.tmpdir"), "aether-replay-" + ProcessHandle.current().pid());
+	private static final Path RING = ReplayRecorder.ring();
 	private static final DateTimeFormatter NAME = DateTimeFormatter.ofPattern("'Replay' yyyy-MM-dd HHmmss");
 
 	private final NumberSetting length = number("length", "Keep the last", 60, 15, 300, 15, "s");
@@ -38,11 +38,31 @@ public class InstantReplay extends Module {
 
 	private volatile ReplayRecorder.Encoder encoder;
 	private volatile boolean detecting, saving;
+	private volatile Thread save;
+	private boolean quitting;
 	private ReplayRecorder recorder;
 	private String recording = "";
 
 	public InstantReplay() {
 		super("instant_replay", "Instant Replay", "Saves the last minutes of the game on a key", Category.MISC, "camera");
+		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> quit());
+		Thread sweep = new Thread(ReplayRecorder::sweep, "Aether replay sweep");
+		sweep.setDaemon(true);
+		sweep.start();
+	}
+
+	/** The game is closing: a replay being saved gets to finish, and the recording goes with the game. */
+	private void quit() {
+		// a few more frames are drawn while the world is saved, and they would start a new recording
+		quitting = true;
+		Thread last = save;
+		try {
+			if (last != null) last.join(10_000);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+		stopRecording();
+		ReplayRecorder.clear(RING);
 	}
 
 	@Override
@@ -71,11 +91,12 @@ public class InstantReplay extends Module {
 	@Override
 	public void onDisable() {
 		stopRecording();
+		if (!saving) ReplayRecorder.clear(RING);
 	}
 
 	/** Every frame on the render thread, once the picture is complete and before it is shown. */
 	public void frame(RenderTarget target) {
-		if (!isEnabled() || encoder == null || EcoMode.active() || mc.getWindow().isMinimized()) {
+		if (quitting || !isEnabled() || encoder == null || EcoMode.active() || mc.getWindow().isMinimized()) {
 			if (recorder != null && (!isEnabled() || EcoMode.active())) stopRecording();
 			return;
 		}
@@ -130,6 +151,7 @@ public class InstantReplay extends Module {
 			}
 		}, "Aether replay save");
 		thread.setDaemon(true);
+		save = thread;
 		thread.start();
 	}
 }

@@ -37,7 +37,7 @@ class Game(private val mc: String, private val loader: String, private val home:
 		val folder = home.resolve("tools").resolve("ffmpeg").createDirectories()
 		if (!folder.resolve("ffmpeg.exe").isRegularFile()) {
 			progress(tr("Скачиваю ffmpeg для повтора", "Downloading ffmpeg for replays"))
-			val zip = Modrinth.bytes(FFMPEG_URL)
+			val zip = Modrinth.steadily(FFMPEG_URL)
 			val sum = java.security.MessageDigest.getInstance("SHA-256").digest(zip).joinToString("") { "%02x".format(it) }
 			if (sum != FFMPEG_SHA256) throw IOException(tr("ffmpeg повреждён при загрузке", "ffmpeg got corrupted while downloading"))
 			java.util.zip.ZipInputStream(zip.inputStream()).use { entries ->
@@ -55,8 +55,8 @@ class Game(private val mc: String, private val loader: String, private val home:
 		Files.deleteIfExists(request)
 	}
 
-	/** Everything needed to start: verified to be on disk. */
-	class Ready(val vanilla: JsonObject, val fabric: JsonObject, val classpath: List<Path>, val natives: Path, val assetIndex: String)
+	/** Everything needed to start: verified to be on disk. missing: what the game has to do without this time. */
+	class Ready(val vanilla: JsonObject, val fabric: JsonObject, val classpath: List<Path>, val natives: Path, val assetIndex: String, val missing: String?)
 
 	fun prepare(progress: (String) -> Unit): Ready {
 		val meta = home.resolve("meta").createDirectories()
@@ -133,9 +133,16 @@ class Game(private val mc: String, private val loader: String, private val home:
 				pool.shutdownNow()
 			}
 		}
-		ffmpeg(progress)
+		// only Instant Replay needs it, and it is asked for again on the next start: no reason to keep the game from starting
+		val lacking = try {
+			ffmpeg(progress)
+			null
+		} catch (e: IOException) {
+			LauncherState.record(e)
+			tr("Повтор пока не пишется: ffmpeg не скачался", "No replays for now: ffmpeg didn't download")
+		}
 		val natives = home.resolve("natives").resolve(mc).createDirectories()
-		return Ready(vanilla, fabric, classpath.values.plusElement(client), natives, indexId)
+		return Ready(vanilla, fabric, classpath.values.plusElement(client), natives, indexId, lacking)
 	}
 
 	/** The full command line. Java is the one the launcher itself runs on. */

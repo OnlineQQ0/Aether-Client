@@ -155,8 +155,7 @@ public final class Friends {
 		o.add("friends", list);
 		o.addProperty("pvp", pvp);
 		try {
-			Files.createDirectories(FILE.getParent());
-			Files.writeString(FILE, GSON.toJson(o), StandardCharsets.UTF_8);
+			dev.aether.util.SafeFile.write(FILE, GSON.toJson(o));
 		} catch (IOException e) {
 			AetherClient.LOG.error("Could not save friends", e);
 		}

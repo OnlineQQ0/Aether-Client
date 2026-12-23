@@ -10,7 +10,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -282,9 +281,7 @@ public final class ConfigManager {
 
 	private static void write(Path path, JsonObject json) {
 		try {
-			Path tmp = path.resolveSibling(path.getFileName() + ".tmp");
-			Files.writeString(tmp, GSON.toJson(json), StandardCharsets.UTF_8);
-			Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING);
+			dev.aether.util.SafeFile.write(path, GSON.toJson(json));
 		} catch (IOException e) {
 			AetherClient.LOG.error("Could not write {}", path, e);
 		}
