@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.WindowScope
 import kotlinx.coroutines.launch
 import java.awt.datatransfer.DataFlavor
+import java.awt.dnd.DnDConstants
+import java.awt.dnd.DropTargetDropEvent
 import java.io.File
 
 const val W = 1100
@@ -110,6 +112,8 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 
 			override fun onDrop(event: DragAndDropEvent): Boolean {
 				dropping = false
+				// a copy, not a move: the files stay where they were dragged from
+				(event.nativeEvent as? DropTargetDropEvent)?.acceptDrop(DnDConstants.ACTION_COPY)
 				val files = event.awtTransferable.getTransferData(DataFlavor.javaFileListFlavor) as List<*>
 				state.addFiles(files.filterIsInstance<File>().map { it.toPath() })
 				return true

@@ -9,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -41,22 +40,27 @@ fun SettingsPage(state: LauncherState) {
 		keep("memory", memory.toString(), own = true)
 	}
 
-	val sizeFits = winW.isBlank() && winH.isBlank() || SIZE.matches(winW.trim()) && SIZE.matches(winH.trim())
+	fun sizeFits(w: String, h: String) = w.isBlank() && h.isBlank() || SIZE.matches(w.trim()) && SIZE.matches(h.trim())
 	fun resize(w: String, h: String) {
 		winW = w
 		winH = h
-		if (!(w.isBlank() && h.isBlank()) && !(SIZE.matches(w.trim()) && SIZE.matches(h.trim()))) return
+		if (!sizeFits(w, h)) return
 		keep("winW", w.trim(), own = true)
 		keep("winH", h.trim(), own = true)
 	}
 
-	// half a size can't be kept: said once the fields are left, not while they are being typed in
-	var typing by remember(profile) { mutableStateOf(false) }
-	val unfinished by rememberUpdatedState(typing && !sizeFits)
-	fun sayUnfinished() = state.say(tr("Размер окна не сохранён: нужны два числа, например 1280 и 720", "Window size not saved: it takes two numbers, like 1280 and 720"), Aether.Bad)
-	DisposableEffect(profile) { onDispose { if (unfinished) sayUnfinished() } }
+	// half a size can't be kept: once the fields are left the last whole one comes back, since erasing "1280" had kept "128"
+	var whole by remember(profile) { mutableStateOf<Pair<String, String>?>(null) }
+	DisposableEffect(profile) {
+		onDispose {
+			val (w, h) = whole ?: return@onDispose
+			if (sizeFits(winW, winH)) return@onDispose
+			resize(w, h)
+			state.say(tr("Размер окна не сохранён: нужны два числа, например 1280 и 720", "Window size not saved: it takes two numbers, like 1280 and 720"), Aether.Bad)
+		}
+	}
 	val sizeField = Modifier.onFocusChanged {
-		if (it.isFocused) typing = true
+		if (it.isFocused && sizeFits(winW, winH)) whole = winW to winH
 	}
 
 	Box(Modifier.fillMaxSize()) {
