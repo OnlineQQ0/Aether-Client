@@ -4,10 +4,12 @@ import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.ptr.IntByReference
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.Properties
+import java.util.concurrent.locks.LockSupport
 import java.util.concurrent.CompletableFuture
 
 /** A game this launcher looks after: started from here, or found still running from before the launcher restarted. */
@@ -15,6 +17,23 @@ class Run(val handle: ProcessHandle, val startedAt: Long, val exit: CompletableF
 	val isAlive get() = handle.isAlive
 
 	constructor(process: Process) : this(process.toHandle(), startOf(process.toHandle()), process.onExit().thenApply { it.exitValue() })
+}
+
+/** Writes the file aside and swaps it in, so a launcher that ends halfway leaves the old one whole. */
+fun Properties.save(file: Path, comment: String?) {
+	// saved from the interface and from background work alike
+	synchronized(this) {
+		val aside = file.resolveSibling(file.fileName.toString() + ".tmp")
+		Files.newOutputStream(aside).use { store(it, comment) }
+		for (attempt in 1..5) try {
+			Files.move(aside, file, StandardCopyOption.ATOMIC_MOVE)
+			return
+		} catch (e: FileSystemException) {
+			// an antivirus or the indexer looking at the file lets go of it in a moment
+			if (attempt == 5) throw e
+			LockSupport.parkNanos(20_000_000)
+		}
+	}
 }
 
 /** When a process started, or 0 when Windows won't say. */
@@ -54,9 +73,7 @@ class Running(private val file: Path) {
 
 	private fun store() {
 		try {
-			val aside = file.resolveSibling(file.fileName.toString() + ".tmp")
-			Files.newOutputStream(aside).use { games.store(it, null) }
-			Files.move(aside, file, StandardCopyOption.REPLACE_EXISTING)
+			games.save(file, null)
 		} catch (e: java.io.IOException) {
 			LauncherState.record(e)
 		}

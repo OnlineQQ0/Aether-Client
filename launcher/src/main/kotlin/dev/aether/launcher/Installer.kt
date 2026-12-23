@@ -2,6 +2,7 @@
 
 package dev.aether.launcher
 
+import com.google.gson.GsonBuilder
 import com.google.gson.JsonArray
 import com.google.gson.JsonParser
 import com.sun.management.OperatingSystemMXBean
@@ -177,30 +178,99 @@ class Installer(private val mc: String) {
 	}
 
 	/**
-	 * Swaps a mod's file for another build. The old file is not deleted: it goes to "aether-backup" in the game folder,
-	 * so a bad update can be put back by hand. A switched-off mod stays switched off. Settings aren't touched.
+	 * Swaps a mod's file for another build. The old file is not deleted: it goes to "aether-backup" in the game folder.
+	 * A switched-off mod stays switched off. Settings aren't touched. Null when that build is already in place.
 	 */
-	fun replace(old: Mod, version: Modrinth.Version, progress: (String) -> Unit) {
-		if (Modrinth.sha1(old.file).equals(version.sha1, ignoreCase = true)) return
-		val fresh = Modrinth.download(version, mods(), progress)
-		if (fresh != old.file) backup(old.file)
-		if (!old.enabled) Files.move(fresh, fresh.resolveSibling(fresh.name + ".disabled"), StandardCopyOption.REPLACE_EXISTING)
+	fun replace(old: Mod, version: Modrinth.Version, progress: (String) -> Unit): Swap? {
+		if (Modrinth.sha1(old.file).equals(version.sha1, ignoreCase = true)) return null
+		// downloaded aside: the new build can have the old one's name, and the old one has to be out of the way first
+		val fresh = Modrinth.download(version, incoming(), progress)
+		val kept = backup(old.file)
+		val target = mods().resolve(if (old.enabled) fresh.name else fresh.name + ".disabled")
+		try {
+			if (target.exists()) backup(target)
+			fresh.moveTo(target)
+		} catch (e: IOException) {
+			kept.moveTo(old.file)
+			throw e
+		}
+		return Swap(old.id, old.file.name, backups().relativize(kept).toString(), fresh.name)
 	}
+
+	/** One mod of an update: the file it had (was), where that file is kept in the backup, and the file it has now. */
+	data class Swap(val id: String?, val was: String, val kept: String, val now: String)
+
+	/** What the last "update all" did, for undoing it: the swaps and the dependencies that came along. */
+	private class Update(val swaps: List<Swap>, val added: List<String>)
+
+	private fun updateFile() = backups().resolve("last-update.json")
+
+	private fun lastUpdate(): Update? = runCatching { gson.fromJson(Files.readString(updateFile()), Update::class.java) }.getOrNull()
+
+	/** Whether the last update can be undone: its old files are still in the backup. */
+	fun canRollBack() = lastUpdate()?.swaps?.any { backups().resolve(it.kept).exists() } == true
 
 	/** Updates every mod that has a newer stable build for this game version, then fetches newly required dependencies. */
 	fun updateAll(progress: (String) -> Unit): Int {
 		progress(tr("Ищу обновления модов", "Looking for mod updates"))
 		val mods = list().filter { !it.isAether }
 		val updates = Modrinth.updates(mods.map { it.file }, mc)
-		var done = 0
-		for (mod in mods) {
-			val version = updates[mod.file] ?: continue
-			progress(tr("Обновляю ${mod.name} до ${version.number}", "Updating ${mod.name} to ${version.number}"))
-			replace(mod, version, progress)
-			done++
+		val before = modNames()
+		val swaps = mutableListOf<Swap>()
+		try {
+			for (mod in mods) {
+				val version = updates[mod.file] ?: continue
+				progress(tr("Обновляю ${mod.name} до ${version.number}", "Updating ${mod.name} to ${version.number}"))
+				replace(mod, version, progress)?.let(swaps::add)
+			}
+			if (swaps.isNotEmpty()) installDependencies(progress)
+		} finally {
+			// also when it was cancelled or broke off halfway, which is when undoing it matters most; an interrupted thread
+			// can't write files until the interruption is set aside
+			val interrupted = Thread.interrupted()
+			if (swaps.isNotEmpty()) Files.writeString(updateFile(), gson.toJson(Update(swaps, (modNames() - before - swaps.map { it.now }.toSet()).toList())))
+			if (interrupted) Thread.currentThread().interrupt()
 		}
-		if (done > 0) installDependencies(progress)
-		return done
+		return swaps.size
+	}
+
+	/** Puts back the mods as they were before the last "update all". Returns how many came back. */
+	fun rollBack(): Int {
+		val update = lastUpdate() ?: return 0
+		val current = list()
+		fun away(match: (Mod) -> Boolean) = current.filter { it.file.exists() && match(it) }.forEach { backup(it.file) }
+		away { it.file.name.removeSuffix(".disabled") in update.added }
+		var back = 0
+		for (swap in update.swaps) {
+			val kept = backups().resolve(swap.kept)
+			if (!kept.exists()) continue
+			// by id too: the mod may have been given yet another build since
+			away { swap.id != null && it.id == swap.id || it.file.name.removeSuffix(".disabled") == swap.now }
+			val target = mods().resolve(swap.was)
+			if (target.exists()) backup(target)
+			kept.moveTo(target)
+			back++
+		}
+		Files.deleteIfExists(updateFile())
+		return back
+	}
+
+	/** The mod files' names, switched off or not. */
+	private fun modNames(): Set<String> = mods().listDirectoryEntries().map { it.name.removeSuffix(".disabled") }.filter { it.endsWith(".jar") }.toSet()
+
+	/** Adds a mod from a file; the same mod in another build goes to the backup. */
+	fun addMod(file: Path): Mod {
+		val mod = readMod(file)
+		if (mod.id == null) throw IOException(tr("${file.name}: это не мод Fabric", "${file.name} isn't a Fabric mod"))
+		if (mod.isAether) throw IOException(tr("Клиент обновляется вместе с лаунчером", "The client is updated with the launcher"))
+		if (file.toAbsolutePath().parent == mods().toAbsolutePath()) return mod
+		val fresh = incoming().resolve(file.name)
+		Files.copy(file, fresh, StandardCopyOption.REPLACE_EXISTING)
+		// of two builds the newest file wins, and this one has just been chosen
+		Files.setLastModifiedTime(fresh, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis()))
+		list().filter { it.id == mod.id || it.file.name.removeSuffix(".disabled") == file.name }.forEach { backup(it.file) }
+		fresh.moveTo(mods().resolve(file.name))
+		return mod
 	}
 
 	/** When two jars carry the same mod (an old and a freshly downloaded build), keeps the newest file. */
@@ -249,6 +319,11 @@ class Installer(private val mc: String) {
 		writeEnabledPacks(on)
 	}
 
+	fun addShader(file: Path) {
+		shadersDir().createDirectories()
+		Files.copy(file, shadersDir().resolve(file.name), StandardCopyOption.REPLACE_EXISTING)
+	}
+
 	fun addPack(file: Path) {
 		packsDir().createDirectories()
 		Files.copy(file, packsDir().resolve(file.name), StandardCopyOption.REPLACE_EXISTING)
@@ -289,12 +364,22 @@ class Installer(private val mc: String) {
 	/** Moves a shader pack or a world to "aether-backup" in the game folder. */
 	fun putAway(file: Path) = backup(file)
 
-	private fun backup(file: Path) {
-		val dir = game().resolve("aether-backup").resolve(LocalDate.now().toString()).createDirectories()
-		Files.move(file, dir.resolve(file.name.replace(".disabled", "")), StandardCopyOption.REPLACE_EXISTING)
+	private fun backups(): Path = game().resolve("aether-backup")
+
+	/** Where new files wait until their place is free. */
+	private fun incoming(): Path = backups().resolve("incoming").createDirectories()
+
+	/** Moves a file or folder to today's backup and returns where it is now; nothing already kept there is overwritten. */
+	private fun backup(file: Path): Path {
+		val dir = backups().resolve(LocalDate.now().toString()).createDirectories()
+		val name = file.name.removeSuffix(".disabled")
+		val kept = generateSequence(1) { it + 1 }.map { dir.resolve(if (it == 1) name else "$name.$it") }.first { !it.exists() }
+		return Files.move(file, kept)
 	}
 
 	companion object {
+		private val gson = GsonBuilder().setPrettyPrinting().create()
+
 		const val BUILTIN_PACK = "aether:aether_pvp"
 
 		/** Mods that take work off the main thread or cut memory use (Modrinth slug -> Fabric mod id). */
@@ -329,8 +414,45 @@ class Installer(private val mc: String) {
 		/** Takes a profile away: its folder is moved to "instances-removed", nothing is deleted. */
 		fun removeProfile(name: String) {
 			val dir = home().resolve("instances-removed").createDirectories()
-			home().resolve("instances").resolve(name).moveTo(dir.resolve(name + "-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))))
+			home().resolve("instances").resolve(name).moveTo(dir.resolve(name + "-" + LocalDateTime.now().format(REMOVED_AT)))
 		}
+
+		/** A profile that was taken away: its folder in "instances-removed", its name and when that was. */
+		data class Removed(val folder: Path, val name: String, val at: LocalDateTime)
+
+		private val REMOVED = Regex("(.+)-(\\d{4}-\\d\\d-\\d\\d_\\d\\d-\\d\\d-\\d\\d)")
+		private val REMOVED_AT = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")
+
+		/** The profiles taken away, the last one first. */
+		fun removed(): List<Removed> = runCatching {
+			home().resolve("instances-removed").listDirectoryEntries().filter { it.isDirectory() }.mapNotNull { folder ->
+				val (name, at) = REMOVED.matchEntire(folder.name)?.destructured ?: return@mapNotNull null
+				runCatching { Removed(folder, name, LocalDateTime.parse(at, REMOVED_AT)) }.getOrNull()
+			}.sortedByDescending { it.at }
+		}.getOrDefault(emptyList())
+
+		/** Brings a removed profile back, under a new name if its own is taken. Returns the name. */
+		fun restoreProfile(removed: Removed): String {
+			val taken = profiles().map { it.lowercase() }
+			val name = generateSequence(1) { it + 1 }.map { if (it == 1) removed.name else "${removed.name} ($it)" }.first { it.lowercase() !in taken }
+			removed.folder.moveTo(home().resolve("instances").createDirectories().resolve(name))
+			return name
+		}
+
+		/** What a file dropped on the launcher is, by what is inside it. */
+		enum class Kind { Mod, Pack, Shader, Profile }
+
+		fun kindOf(file: Path): Kind? = runCatching {
+			ZipFile(file.toFile()).use { zip ->
+				when {
+					file.name.endsWith(".jar", ignoreCase = true) -> Kind.Mod
+					zip.getEntry("manifest.json") != null && zip.stream().anyMatch { it.name.startsWith("files/") } -> Kind.Profile
+					zip.stream().anyMatch { it.name.startsWith("shaders/") } -> Kind.Shader
+					zip.getEntry("pack.mcmeta") != null -> Kind.Pack
+					else -> null
+				}
+			}
+		}.getOrNull()
 
 		/** Gives a profile another name: its folder is renamed. */
 		fun renameProfile(from: String, to: String) {
