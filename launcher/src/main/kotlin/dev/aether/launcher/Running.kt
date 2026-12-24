@@ -1,6 +1,7 @@
 package dev.aether.launcher
 
 import com.sun.jna.Library
+import com.sun.jna.Memory
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.ptr.IntByReference
@@ -100,17 +101,29 @@ class Running(private val file: Path) {
 		return if (known) code.value else 0
 	}
 
-	@Suppress("FunctionName")
-	private interface Kernel : Library {
-		fun OpenProcess(access: Int, inherit: Boolean, pid: Int): Pointer?
-		fun GetExitCodeProcess(process: Pointer, code: IntByReference): Boolean
-		fun CloseHandle(handle: Pointer): Boolean
-	}
-
 	private companion object {
 		/** The main profile has an empty name, which a properties file can't hold as a key. */
 		const val PREFIX = "game."
-		const val QUERY_LIMITED_INFORMATION = 0x1000
-		val kernel: Kernel? by lazy { runCatching { Native.load("kernel32", Kernel::class.java) }.getOrNull() }
 	}
+}
+
+@Suppress("FunctionName")
+private interface Kernel : Library {
+	fun OpenProcess(access: Int, inherit: Boolean, pid: Int): Pointer?
+	fun GetExitCodeProcess(process: Pointer, code: IntByReference): Boolean
+	fun K32GetProcessMemoryInfo(process: Pointer, counters: Pointer, size: Int): Boolean
+	fun CloseHandle(handle: Pointer): Boolean
+}
+
+private const val QUERY_LIMITED_INFORMATION = 0x1000
+private val kernel: Kernel? by lazy { runCatching { Native.load("kernel32", Kernel::class.java) }.getOrNull() }
+
+/** The memory a process holds, in bytes; 0 when Windows won't say. */
+fun workingSet(pid: Long): Long {
+	val opened = kernel?.OpenProcess(QUERY_LIMITED_INFORMATION, false, pid.toInt()) ?: return 0
+	// PROCESS_MEMORY_COUNTERS: two ints, then the peak and the current working set
+	val counters = Memory(72)
+	val known = kernel!!.K32GetProcessMemoryInfo(opened, counters, 72)
+	kernel!!.CloseHandle(opened)
+	return if (known) counters.getLong(16) else 0
 }
