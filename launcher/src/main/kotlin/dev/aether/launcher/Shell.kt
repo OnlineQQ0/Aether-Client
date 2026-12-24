@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -189,6 +190,7 @@ private const val INTRO_MS = 2700
 private fun Splash(clock: Float, alpha: Float) {
 	fun at(delay: Int, ms: Int) = EaseOut.transform(((clock - delay) / ms).coerceIn(0f, 1f))
 	val sky = skyClock()
+	DisposableEffect(Unit) { onDispose { splashOver() } }
 	Box(Modifier.fillMaxSize().alpha(alpha).background(Aether.Bg)) {
 		Canvas(Modifier.fillMaxSize()) {
 			val settle = at(0, 1400)

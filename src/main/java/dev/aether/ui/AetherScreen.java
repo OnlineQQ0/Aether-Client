@@ -412,8 +412,7 @@ public class AetherScreen extends Screen {
 		List<Module> list = new ArrayList<>();
 		// with a search query, search every category
 		for (Module m : query.isEmpty() ? ModuleManager.in(category) : ModuleManager.all()) {
-			String hay = (m.name + " " + m.description + " " + L.module(m) + " " + L.description(m)).toLowerCase(Locale.ROOT);
-			if (!query.isEmpty() && !hay.contains(query)) continue;
+			if (!query.isEmpty() && !(m.name + " " + m.description + " " + L.module(m) + " " + L.description(m)).toLowerCase(Locale.ROOT).contains(query)) continue;
 			boolean keep = switch (state.filter) {
 				case "ENABLED" -> m.isEnabled();
 				case "DISABLED" -> !m.isEnabled();

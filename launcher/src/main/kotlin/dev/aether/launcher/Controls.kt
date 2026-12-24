@@ -58,7 +58,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -367,15 +366,13 @@ fun RemoteImage(url: String?, width: Dp, height: Dp, radius: Dp, modifier: Modif
 }
 
 @Composable
-fun remoteBitmap(url: String?, width: Int, height: Int): ImageBitmap? = remoteEntry(url, width, height)?.second
+fun remoteBitmap(url: String?, width: Int, height: Int): ImageBitmap? = remoteEntry(url, width, height)?.image
 
 /** The loaded picture with its original size (to tell screenshots from badges), or null while it loads. */
 @Composable
-fun remoteEntry(url: String?, width: Int, height: Int): Pair<Images.Entry, ImageBitmap?>? {
+fun remoteEntry(url: String?, width: Int, height: Int): Images.Entry? {
 	var arrived by remember(url) { mutableIntStateOf(0) }
-	val entry = remember(url, width, height, arrived) { Images.get(url, width, height) { arrived++ } } ?: return null
-	val bitmap = remember(entry) { entry.image?.toComposeImageBitmap() }
-	return entry to bitmap
+	return remember(url, width, height, arrived) { Images.get(url, width, height) { arrived++ } }
 }
 
 /**

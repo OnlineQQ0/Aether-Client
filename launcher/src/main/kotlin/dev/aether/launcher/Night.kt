@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import org.jetbrains.skia.FilterTileMode
@@ -40,8 +39,20 @@ import kotlin.math.sin
  */
 private object Night {
 	private val names = listOf("sky", "mountains_far", "mountains_mid", "mountains_near")
-	val layers: List<ImageBitmap> by lazy { originals.map { it.toComposeImageBitmap() } }
-	private val originals: List<BufferedImage> by lazy { names.map { ImageIO.read(Night::class.java.getResource("/bg/$it.png")) } }
+	/** The pictures as they are and as Skia takes them: sixty megabytes that only the splash and the flattening need. */
+	private var originals: List<BufferedImage>? = null
+	private var layers: List<ImageBitmap>? = null
+
+	private fun originals() = originals ?: names.map { ImageIO.read(Night::class.java.getResource("/bg/$it.png")) }.also { originals = it }
+
+	fun layers() = layers ?: originals().map { it.toPicture() }.also { layers = it }
+
+	/** Called when the splash is over; the window's own sky is flattened by then. */
+	fun splashOver() {
+		originals = null
+		layers = null
+	}
+
 	val stars: List<Triple<Float, Float, Float>> by lazy {
 		val random = java.util.Random(0xAE7E4L)
 		List(110) { Triple(random.nextFloat(), random.nextFloat() * random.nextFloat() * 0.75f, random.nextFloat() * 6.28f) }
@@ -55,9 +66,10 @@ private object Night {
 
 	fun flattened(width: Int, height: Int): Pair<ImageBitmap, ImageBitmap> {
 		flat?.takeIf { it.first == IntSize(width, height) }?.let { return it.second to it.third }
-		val sky = paint(width, height, BufferedImage.TYPE_INT_RGB) { draw(originals[0], width, height) }
+		val pictures = originals()
+		val sky = paint(width, height, BufferedImage.TYPE_INT_RGB) { draw(pictures[0], width, height) }
 		val front = paint(width, height, BufferedImage.TYPE_INT_ARGB) {
-			originals.drop(1).forEach { draw(it, width, height) }
+			pictures.drop(1).forEach { draw(it, width, height) }
 			paint = GradientPaint(0f, height * 0.35f, java.awt.Color(8, 9, 14, 0), 0f, height.toFloat(), java.awt.Color(8, 9, 14, 215))
 			fillRect(0, 0, width, height)
 		}
@@ -72,7 +84,7 @@ private object Night {
 			block()
 			dispose()
 		}
-		return image.toComposeImageBitmap()
+		return image.toPicture()
 	}
 
 	private fun Graphics2D.draw(layer: BufferedImage, width: Int, height: Int) {
@@ -82,6 +94,9 @@ private object Night {
 		drawImage(layer, (width - w) / 2, height - h, w, h, null)
 	}
 }
+
+/** The splash has faded: its full-size pictures can go. */
+fun splashOver() = Night.splashOver()
 
 /** The window's sky clock, for anything else that moves with the sky, like the edge of the main button. */
 val LocalSky = compositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
@@ -123,7 +138,7 @@ fun DrawScope.night(seconds: Float, lift: (Int) -> Float = { 0f }, shown: (Int) 
 		drawImage(front)
 	} else {
 		// the splash moves the mountains one by one, for the second and a half it lasts
-		Night.layers.forEachIndexed { i, layer ->
+		Night.layers().forEachIndexed { i, layer ->
 			val scale = maxOf(size.width / layer.width, size.height / layer.height)
 			val w = layer.width * scale
 			val h = layer.height * scale
