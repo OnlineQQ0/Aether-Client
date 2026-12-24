@@ -130,6 +130,9 @@ public class AetherClient implements ClientModInitializer {
 			ModuleManager.SERVER_SHORTCUTS.onDisconnect();
 		});
 		dev.aether.ui.HudEditor.installInChat();
-		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> ConfigManager.saveAll());
+		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+			ConfigManager.saveAll();
+			dev.aether.util.SafeFile.flush();
+		});
 	}
 }

@@ -1,16 +1,94 @@
 package dev.aether.util;
 
+import dev.aether.AetherClient;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Supplier;
 
-/** Saves a file by writing it aside and swapping it in, so a game that dies halfway leaves the old one whole. */
+/**
+ * Saves a file by writing it aside and swapping it in, so a game that dies halfway leaves the old one whole.
+ * {@link #later} does it on a thread of its own: a disk that is busy or an antivirus that looks at the file must not
+ * hold up a frame.
+ */
 public final class SafeFile {
-	private SafeFile() {}
+	/** What is on its way to the disk; the newest text of a file replaces one that hasn't been written yet. */
+	private static final Map<Path, Supplier<String>> WAITING = new ConcurrentHashMap<>();
+	private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(task -> {
+		Thread thread = new Thread(task, "Aether files");
+		thread.setDaemon(true);
+		return thread;
+	});
+
+	private SafeFile() {
+	}
+
+	/** Saves soon, on the writer thread. The text is made there too, so it must not read anything the game changes. */
+	public static void later(Path file, Supplier<String> text) {
+		if (WAITING.put(file, text) == null) WRITER.execute(() -> writeWaiting(file));
+	}
+
+	private static void writeWaiting(Path file) {
+		Supplier<String> text;
+		// a newer text can arrive while this one is being written: it goes out right after
+		while ((text = WAITING.get(file)) != null) {
+			try {
+				write(file, text.get());
+			} catch (IOException | RuntimeException e) {
+				AetherClient.LOG.error("Could not write {}", file, e);
+			}
+			if (WAITING.remove(file, text)) return;
+		}
+	}
+
+	public static boolean exists(Path file) {
+		return WAITING.containsKey(file) || Files.exists(file);
+	}
+
+	/** The file's text as it will be once everything waiting is written, or null when there is no such file. */
+	public static String read(Path file) throws IOException {
+		Supplier<String> waiting = WAITING.get(file);
+		if (waiting != null) return waiting.get();
+		return Files.exists(file) ? Files.readString(file, StandardCharsets.UTF_8) : null;
+	}
+
+	/** Deletes a file, along with a text for it that is still waiting. */
+	public static void delete(Path file) {
+		WAITING.remove(file);
+		WRITER.execute(() -> {
+			// written again since: then it is wanted after all
+			if (WAITING.containsKey(file)) return;
+			try {
+				Files.deleteIfExists(file);
+			} catch (IOException e) {
+				AetherClient.LOG.warn("Could not delete {}: {}", file, e.toString());
+			}
+		});
+	}
+
+	/** Waits until everything is on the disk; called when the game closes. */
+	public static void flush() {
+		try {
+			WRITER.submit(() -> {
+			}).get(10, TimeUnit.SECONDS);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		} catch (ExecutionException | TimeoutException e) {
+			AetherClient.LOG.error("Files are still not written", e);
+		}
+	}
 
 	public static void write(Path file, String text) throws IOException {
 		Files.createDirectories(file.getParent());

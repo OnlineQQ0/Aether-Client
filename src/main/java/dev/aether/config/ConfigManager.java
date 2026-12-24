@@ -4,6 +4,7 @@ import com.google.gson.*;
 import dev.aether.AetherClient;
 import dev.aether.module.Module;
 import dev.aether.module.ModuleManager;
+import dev.aether.util.SafeFile;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
@@ -85,7 +86,7 @@ public final class ConfigManager {
 	}
 
 	public static boolean exists(String name) {
-		return Files.exists(file(name));
+		return SafeFile.exists(file(name));
 	}
 
 	/** Creates a new config from the current module state and switches to it. */
@@ -213,12 +214,10 @@ public final class ConfigManager {
 	/** Deletes a config. The last remaining one can't be deleted; deleting the active one falls back to another. */
 	public static boolean delete(String name) {
 		if (list().size() <= 1) return false;
-		try {
-			Files.deleteIfExists(file(name));
-		} catch (IOException e) {
-			AetherClient.LOG.error("Could not delete config {}", name, e);
-			return false;
-		}
+		SafeFile.delete(file(name));
+		// the list below is read from the folder
+		SafeFile.flush();
+		if (exists(name)) return false;
 		UI.serverConfigs.values().removeIf(name::equals);
 		if (name.equals(active)) {
 			active = list().stream().filter(n -> !n.equals(name)).findFirst().orElse("Default");
@@ -270,9 +269,9 @@ public final class ConfigManager {
 	}
 
 	private static JsonObject read(Path path) {
-		if (!Files.exists(path)) return null;
 		try {
-			return JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();
+			String text = SafeFile.read(path);
+			return text == null ? null : JsonParser.parseString(text).getAsJsonObject();
 		} catch (IOException | RuntimeException e) {
 			AetherClient.LOG.error("Could not read {}", path, e);
 			return null;
@@ -280,10 +279,6 @@ public final class ConfigManager {
 	}
 
 	private static void write(Path path, JsonObject json) {
-		try {
-			dev.aether.util.SafeFile.write(path, GSON.toJson(json));
-		} catch (IOException e) {
-			AetherClient.LOG.error("Could not write {}", path, e);
-		}
+		SafeFile.later(path, () -> GSON.toJson(json));
 	}
 }

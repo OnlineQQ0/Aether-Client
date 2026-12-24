@@ -279,19 +279,11 @@ public class AutoReconnect extends Module {
 			if (shortcut == ModuleManager.SERVER_SHORTCUTS.navigatorRoute) session.addProperty("navigator", true);
 		}
 		session.addProperty("at", sessionWritten);
-		try {
-			SafeFile.write(SESSION, session.toString());
-		} catch (IOException e) {
-			AetherClient.LOG.warn("Auto Reconnect: couldn't write {}: {}", SESSION, e.toString());
-		}
+		SafeFile.later(SESSION, session::toString);
 	}
 
 	private static void forgetSession() {
-		try {
-			Files.deleteIfExists(SESSION);
-		} catch (IOException e) {
-			AetherClient.LOG.warn("Auto Reconnect: couldn't remove {}: {}", SESSION, e.toString());
-		}
+		SafeFile.delete(SESSION);
 	}
 
 	private static JsonObject readSession() {
