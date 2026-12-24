@@ -5,6 +5,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import dev.aether.AetherClient;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
@@ -16,8 +18,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Runtime generated, smoothly filtered textures: anti-aliased circles/rings for rounded corners and
- * icons rasterized from SVG. Everything is generated at the real on-screen pixel size, so nothing
+ * Runtime generated, smoothly filtered pictures: anti-aliased circles/rings for rounded corners and icons rasterized
+ * from SVG, all in one texture (see {@link Atlas}). Everything is generated at the real on-screen pixel size, so nothing
  * gets scaled by the GPU and edges stay clean at any GUI scale.
  */
 public final class Tex {
@@ -51,20 +53,28 @@ public final class Tex {
 		return id;
 	}
 
+	/** Pictures of the shared texture by what they show and their size in real pixels. */
+	private static final Atlas.Spot[] CIRCLES = new Atlas.Spot[512];
+	private static final Atlas.Spot[][] RINGS = new Atlas.Spot[8][512];
+	private static final Map<String, Atlas.Spot[]> ICON_SPOTS = new HashMap<>();
+	private static final Map<String, Atlas.Spot> SHAPES = new HashMap<>();
+	private static Atlas.Spot glow;
+
 	/** A filled anti-aliased circle of the given diameter in real pixels, white. */
-	public static Identifier circle(int diameter) {
-		String key = "c" + diameter;
-		Identifier id = CACHE.get(key);
-		if (id != null) return id;
-		return upload(key, diameter, diameter, ringPixels(diameter, diameter / 2.0));
+	static Atlas.Spot circleSpot(int diameter) {
+		diameter = Math.min(diameter, CIRCLES.length - 1);
+		Atlas.Spot spot = CIRCLES[diameter];
+		if (Atlas.fresh(spot)) return spot;
+		return CIRCLES[diameter] = Atlas.add(diameter, diameter, ringPixels(diameter, diameter / 2.0));
 	}
 
-	/** An anti-aliased ring: outer diameter in pixels, line thickness in pixels. */
-	public static Identifier ring(int diameter, float thickness) {
-		String key = "r" + diameter + "_" + thickness;
-		Identifier id = CACHE.get(key);
-		if (id != null) return id;
-		return upload(key, diameter, diameter, ringPixels(diameter, thickness));
+	/** An anti-aliased ring: outer diameter and line thickness in pixels. */
+	static Atlas.Spot ringSpot(int diameter, int thickness) {
+		diameter = Math.min(diameter, CIRCLES.length - 1);
+		thickness = Math.min(thickness, RINGS.length - 1);
+		Atlas.Spot spot = RINGS[thickness][diameter];
+		if (Atlas.fresh(spot)) return spot;
+		return RINGS[thickness][diameter] = Atlas.add(diameter, diameter, ringPixels(diameter, thickness));
 	}
 
 	private static int[] ringPixels(int d, double thickness) {
@@ -90,9 +100,8 @@ public final class Tex {
 	}
 
 	/** Soft round light: white, alpha falling off smoothly from the centre to nothing at the edge. */
-	public static Identifier glow() {
-		Identifier id = CACHE.get("glow");
-		if (id != null) return id;
+	static Atlas.Spot glowSpot() {
+		if (Atlas.fresh(glow)) return glow;
 		int d = 128;
 		int[] px = new int[d * d];
 		for (int y = 0; y < d; y++) {
@@ -103,17 +112,16 @@ public final class Tex {
 				px[y * d + x] = (a << 24) | 0xFFFFFF;
 			}
 		}
-		return upload("glow", d, d, px);
+		return glow = Atlas.add(d, d, px);
 	}
 
 	/**
 	 * Soft white particle shapes, 64x64 with smooth edges: "star" (four points), "diamond", "heart", "ring",
 	 * "spark" (a glow squashed to a streak when drawn stretched).
 	 */
-	public static Identifier shape(String name) {
-		String key = "shape_" + name;
-		Identifier id = CACHE.get(key);
-		if (id != null) return id;
+	static Atlas.Spot shapeSpot(String name) {
+		Atlas.Spot known = SHAPES.get(name);
+		if (Atlas.fresh(known)) return known;
 		int d = 64, sub = 3;
 		int[] px = new int[d * d];
 		for (int y = 0; y < d; y++) {
@@ -129,7 +137,9 @@ public final class Tex {
 				px[y * d + x] = (a << 24) | 0xFFFFFF;
 			}
 		}
-		return upload(key, d, d, px);
+		Atlas.Spot spot = Atlas.add(d, d, px);
+		SHAPES.put(name, spot);
+		return spot;
 	}
 
 	private static double shapeAlpha(String name, double x, double y) {
@@ -228,21 +238,24 @@ public final class Tex {
 	}
 
 	/** Icon by Lucide name, rasterized at size x size real pixels. */
-	public static Identifier icon(String name, int size) {
-		String key = "i" + name + "_" + size;
-		Identifier id = CACHE.get(key);
-		if (id != null) return id;
+	static Atlas.Spot iconSpot(String name, int size) {
+		Atlas.Spot[] sizes = ICON_SPOTS.get(name);
+		if (sizes == null || size >= sizes.length) {
+			sizes = sizes == null ? new Atlas.Spot[Math.max(64, size + 1)] : java.util.Arrays.copyOf(sizes, size + 1);
+			ICON_SPOTS.put(name, sizes);
+		}
+		if (Atlas.fresh(sizes[size])) return sizes[size];
 		SvgIcon svg = ICONS.computeIfAbsent(name, Tex::loadSvg);
 		// keep strokes at least ~1.4 real pixels so small icons stay visible
 		float stroke = (float) Math.max(2.0, 1.4 * 24.0 / size);
-		return upload(key, size, size, svg.render(size, Math.min(stroke, 3.2f)));
+		return sizes[size] = Atlas.add(size, size, svg.render(size, Math.min(stroke, 3.2f)));
 	}
 
 	/** Icon colored with a left-to-right gradient baked into the texture. */
-	public static Identifier iconGradient(String name, int size, int left, int right) {
+	static Atlas.Spot iconGradientSpot(String name, int size, int left, int right) {
 		String key = "g" + name + "_" + size + "_" + left + "_" + right;
-		Identifier id = CACHE.get(key);
-		if (id != null) return id;
+		Atlas.Spot known = SHAPES.get(key);
+		if (Atlas.fresh(known)) return known;
 		SvgIcon svg = ICONS.computeIfAbsent(name, Tex::loadSvg);
 		int[] px = svg.render(size, (float) Math.max(2.0, 1.4 * 24.0 / size));
 		for (int y = 0; y < size; y++) {
@@ -252,7 +265,15 @@ public final class Tex {
 				px[i] = (px[i] & 0xFF000000) | rgb;
 			}
 		}
-		return upload(key, size, size, px);
+		Atlas.Spot spot = Atlas.add(size, size, px);
+		SHAPES.put(key, spot);
+		return spot;
+	}
+
+	/** A whole texture for {@link Quads}. */
+	public static TextureSetup setup(Identifier id) {
+		AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(id);
+		return TextureSetup.singleTexture(texture.getTextureView(), texture.getSampler());
 	}
 
 	/**

@@ -114,6 +114,7 @@ public final class MenuBackground {
 
 	/** Faint specks drift upwards and twinkle. */
 	private static void specks(GuiGraphics g, int w, int h, float time) {
+		Draw.begin(g);
 		for (int i = 0; i < SPECKS; i++) {
 			float speed = 4 + rand(i, 1) * 10;
 			float x = rand(i, 2) * w + (float) Math.sin(time * 0.3f + i) * 6;
@@ -122,7 +123,8 @@ public final class MenuBackground {
 			int a = (int) (40 + 120 * twinkle * rand(i, 5));
 			int size = rand(i, 6) > 0.85f ? 2 : 1;
 			int color = rand(i, 7) > 0.5f ? t().accent2() : 0xFFFFFF;
-			g.fill((int) x, (int) y, (int) x + size, (int) y + size, Draw.withAlpha(color, a));
+			Draw.solid(g, (int) x, (int) y, (int) x + size, (int) y + size, Draw.withAlpha(color, a));
 		}
+		Draw.end(g);
 	}
 }

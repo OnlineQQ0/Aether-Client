@@ -83,8 +83,6 @@ public final class Widgets {
 		Draw.fade = old;
 		Draw.selectedPlate(g, x, y, x + w, y + h, a);
 		int knobX = Math.round(x + 2 + a * (w - 12));
-		// its own layer: in the plate's layer the game may draw pieces of the plate over the knob
-		g.nextStratum();
 		int knob = Draw.mix(t().textMuted(), Draw.LILAC, a);
 		Draw.hgradient(g, knobX, y + 2, knobX + 8, y + 10, 3, knob, knob);
 		hits.add(x - 2, y - 2, x + w + 2, y + h + 2, (mx, my, b) -> onClick.run());
@@ -182,10 +180,12 @@ public final class Widgets {
 
 		int fieldH = 48;
 		// saturation (x) / brightness (y) field for the current hue
+		Draw.begin(g);
 		for (int i = 0; i < w; i++) {
 			float s = i / (float) (w - 1);
-			g.fillGradient(x + i, y, x + i + 1, y + fieldH, Draw.hsv(hsv[0], s, 1), 0xFF000000);
+			Draw.vquad(g, x + i, y, x + i + 1, y + fieldH, Draw.hsv(hsv[0], s, 1), 0xFF000000);
 		}
+		Draw.end(g);
 		Draw.outline(g, x, y, x + w, y + fieldH, 0, t().border());
 		int kx = x + (int) (hsv[1] * (w - 1));
 		int ky = y + (int) ((1 - hsv[2]) * (fieldH - 1));
@@ -201,7 +201,9 @@ public final class Widgets {
 		});
 
 		int hy = y + fieldH + 5;
-		for (int i = 0; i < w; i++) g.fill(x + i, hy, x + i + 1, hy + 6, Draw.hsv(i / (float) w, 1, 1));
+		Draw.begin(g);
+		for (int i = 0; i < w; i++) Draw.solid(g, x + i, hy, x + i + 1, hy + 6, Draw.hsv(i / (float) w, 1, 1));
+		Draw.end(g);
 		int hx = x + (int) (hsv[0] * (w - 1));
 		g.fill(hx - 1, hy - 1, hx + 2, hy + 7, 0xFFFFFFFF);
 		DragHandler hueDrag = (mx, my) -> {
@@ -215,10 +217,12 @@ public final class Widgets {
 
 		int ay = hy + 10;
 		if (withAlpha) {
+			Draw.begin(g);
 			for (int i = 0; i < w; i += 4) {
-				for (int j = 0; j < 6; j += 3) g.fill(x + i, ay + j, Math.min(x + w, x + i + 4), ay + j + 3, ((i / 4 + j / 3) % 2 == 0) ? 0xFF888888 : 0xFF555555);
+				for (int j = 0; j < 6; j += 3) Draw.solid(g, x + i, ay + j, Math.min(x + w, x + i + 4), ay + j + 3, ((i / 4 + j / 3) % 2 == 0) ? 0xFF888888 : 0xFF555555);
 			}
-			for (int i = 0; i < w; i++) g.fill(x + i, ay, x + i + 1, ay + 6, Draw.withAlpha(argb, (int) (255 * i / (float) w)));
+			for (int i = 0; i < w; i++) Draw.solid(g, x + i, ay, x + i + 1, ay + 6, Draw.withAlpha(argb, (int) (255 * i / (float) w)));
+			Draw.end(g);
 			int ax = x + (int) (alpha / 255f * (w - 1));
 			g.fill(ax - 1, ay - 1, ax + 2, ay + 7, 0xFFFFFFFF);
 			DragHandler alphaDrag = (mx, my) -> {

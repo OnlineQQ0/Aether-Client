@@ -52,7 +52,7 @@ public final class Draw {
 
 	/** Heavy display face for page and panel titles, drawn scaled. */
 	public static void title(GuiGraphics g, String s, float x, float y, float scale, int color) {
-		scaled(g, Component.literal(s).withStyle(TITLE), x, y, scale, color, false);
+		scaled(g, Label.of(s, TITLE, 2, false), x, y, scale, color);
 	}
 
 	/**
@@ -77,47 +77,79 @@ public final class Draw {
 	}
 
 	public static int width(String s) {
-		return font().width(c(s));
+		return plain(s).width;
 	}
 
 	public static int boldWidth(String s) {
-		return font().width(b(s));
+		return heavy(s).width;
+	}
+
+	private static Label plain(String s) {
+		return Label.of(s, UI, 0, false);
+	}
+
+	private static Label heavy(String s) {
+		return Label.of(s, BOLD, 1, false);
 	}
 
 	// ------------------------------------------------------------------ shapes
+
+	/** The pieces of the plate being put together; everything drawn until it is finished goes out as one element. */
+	private static Quads plate;
+	private static int open;
+
+	/**
+	 * Shapes, icons and sprites drawn by these helpers until {@link #end} go out together, in their order, as one
+	 * element. Text and items are elements of their own and would end up under it, so they come after.
+	 */
+	public static Quads begin(GuiGraphics g) {
+		Atlas atlas = Atlas.current();
+		if (open++ == 0) plate = new Quads(g, atlas.setup, 8);
+		else if (plate.textureSetup() != atlas.setup) {
+			// the texture filled up in the middle of a plate: what there is goes out, the rest follows with the new one
+			plate.submit(g);
+			plate = new Quads(g, atlas.setup, 8);
+		}
+		return plate;
+	}
+
+	public static void end(GuiGraphics g) {
+		if (--open > 0) return;
+		plate.submit(g);
+		plate = null;
+	}
+
+	/** A plain rectangle as part of a plate. */
+	static void solid(GuiGraphics g, float x1, float y1, float x2, float y2, int color) {
+		solid(g, x1, y1, x2, y2, color, color, color, color);
+	}
+
+	private static void solid(GuiGraphics g, float x1, float y1, float x2, float y2, int topLeft, int bottomLeft, int bottomRight, int topRight) {
+		Atlas.Spot white = Atlas.current().white;
+		begin(g).add(x1, y1, x2, y2, white.u1(), white.v1(), white.u2(), white.v2(), topLeft, bottomLeft, bottomRight, topRight);
+		end(g);
+	}
+
+	/** A picture from the shared texture, or the part of it given in shares of its sides. */
+	private static void spot(GuiGraphics g, Atlas.Spot spot, float x1, float y1, float x2, float y2, float fromU, float fromV, float toU, float toV, int color) {
+		float du = spot.u2() - spot.u1(), dv = spot.v2() - spot.v1();
+		begin(g).add(x1, y1, x2, y2, spot.u1() + du * fromU, spot.v1() + dv * fromV, spot.u1() + du * toU, spot.v1() + dv * toV, color);
+		end(g);
+	}
 
 	private static int px(int r) {
 		return Math.max(1, Math.round(r * pixelScale));
 	}
 
 	public static void round(GuiGraphics g, int x1, int y1, int x2, int y2, int r, int color) {
-		color = fa(color);
-		if (x2 <= x1 || y2 <= y1 || (color >>> 24) == 0) return;
-		r = Math.min(r, Math.min((x2 - x1) / 2, (y2 - y1) / 2));
-		if (r <= 0) {
-			g.fill(x1, y1, x2, y2, color);
-			return;
-		}
-		int half = px(r);
-		Identifier tex = Tex.circle(half * 2);
-		corners(g, tex, x1, y1, x2, y2, r, half, color);
-		g.fill(x1 + r, y1, x2 - r, y1 + r, color);
-		g.fill(x1, y1 + r, x2, y2 - r, color);
-		g.fill(x1 + r, y2 - r, x2 - r, y2, color);
+		roundCorners(g, x1, y1, x2, y2, r, color, true, true, true, true);
 	}
 
 	/** Fill in real screen pixels; coordinates in units. Used for 1px hairlines like the design's borders. */
 	private static void pxFill(GuiGraphics g, float x1, float y1, float x2, float y2, int color) {
 		float s = pixelScale;
-		// The GUI puts an element in the layer above whatever its bounds overlap, but bounds are rounded down to
-		// whole GUI units, so at fractional scales a hairline can "miss" the fill under it and get drawn below it.
-		// An invisible rect a unit larger than the line comes first and lifts the line above that fill.
-		g.fill((int) Math.floor(x1) - 1, (int) Math.floor(y1) - 1, (int) Math.ceil(x2) + 1, (int) Math.ceil(y2) + 1, 0);
-		g.pose().pushMatrix();
-		g.pose().scale(1 / s, 1 / s);
 		int a = Math.round(x1 * s), b = Math.round(y1 * s), c = Math.round(x2 * s), d = Math.round(y2 * s);
-		g.fill(a, b, Math.max(c, a + 1), Math.max(d, b + 1), color);
-		g.pose().popMatrix();
+		solid(g, a / s, b / s, Math.max(c, a + 1) / s, Math.max(d, b + 1) / s, color);
 	}
 
 	/** A 1px horizontal line from x1 to x2 along the top edge of unit row y. */
@@ -130,12 +162,8 @@ public final class Draw {
 		left = fa(left);
 		right = fa(right);
 		float s = pixelScale;
-		g.fill(x1 - 1, y - 1, x2 + 1, y + 1, 0);
-		g.pose().pushMatrix();
-		g.pose().scale(1 / s, 1 / s);
 		int a = Math.round(x1 * s), b = Math.round(y * s), c = Math.round(x2 * s);
-		hquad(g, a, b, c, b + 1, left, right);
-		g.pose().popMatrix();
+		if (c > a) solid(g, a / s, b / s, c / s, (b + 1) / s, left, left, right, right);
 	}
 
 	/** A 1px vertical line from y1 to y2 along the left edge of unit column x. */
@@ -149,23 +177,20 @@ public final class Draw {
 		if (x2 - x1 < 2 || y2 - y1 < 2 || (color >>> 24) == 0) return;
 		r = Math.min(r, Math.min((x2 - x1) / 2, (y2 - y1) / 2));
 		float t = 1 / pixelScale;
-		if (r > 0) {
-			int half = px(r);
-			Identifier tex = Tex.ring(half * 2, 1f);
-			corners(g, tex, x1, y1, x2, y2, r, half, color);
-		}
+		begin(g);
+		if (r > 0) corners(g, Tex.ringSpot(px(r) * 2, 1), x1, y1, x2, y2, r, color);
 		pxFill(g, x1 + r, y1, x2 - r, y1 + t, color);
 		pxFill(g, x1 + r, y2 - t, x2 - r, y2, color);
 		pxFill(g, x1, y1 + r, x1 + t, y2 - r, color);
 		pxFill(g, x2 - t, y1 + r, x2, y2 - r, color);
+		end(g);
 	}
 
-	private static void corners(GuiGraphics g, Identifier tex, int x1, int y1, int x2, int y2, int r, int half, int color) {
-		int d = half * 2;
-		g.blit(RenderPipelines.GUI_TEXTURED, tex, x1, y1, 0, 0, r, r, half, half, d, d, color);
-		g.blit(RenderPipelines.GUI_TEXTURED, tex, x2 - r, y1, half, 0, r, r, half, half, d, d, color);
-		g.blit(RenderPipelines.GUI_TEXTURED, tex, x1, y2 - r, 0, half, r, r, half, half, d, d, color);
-		g.blit(RenderPipelines.GUI_TEXTURED, tex, x2 - r, y2 - r, half, half, r, r, half, half, d, d, color);
+	private static void corners(GuiGraphics g, Atlas.Spot spot, float x1, float y1, float x2, float y2, float r, int color) {
+		spot(g, spot, x1, y1, x1 + r, y1 + r, 0, 0, 0.5f, 0.5f, color);
+		spot(g, spot, x2 - r, y1, x2, y1 + r, 0.5f, 0, 1, 0.5f, color);
+		spot(g, spot, x1, y2 - r, x1 + r, y2, 0, 0.5f, 0.5f, 1, color);
+		spot(g, spot, x2 - r, y2 - r, x2, y2, 0.5f, 0.5f, 1, 1, color);
 	}
 
 	/** Rounded only on the chosen corners; the pieces don't overlap, so translucent colors stay even. */
@@ -174,23 +199,24 @@ public final class Draw {
 		if (x2 <= x1 || y2 <= y1 || (color >>> 24) == 0) return;
 		r = Math.min(r, Math.min((x2 - x1) / 2, (y2 - y1) / 2));
 		if (r <= 0) {
-			g.fill(x1, y1, x2, y2, color);
+			solid(g, x1, y1, x2, y2, color);
 			return;
 		}
-		int half = px(r), d = half * 2;
-		Identifier tex = Tex.circle(d);
-		corner(g, tex, tl, x1, y1, 0, 0, r, half, d, color);
-		corner(g, tex, tr, x2 - r, y1, half, 0, r, half, d, color);
-		corner(g, tex, bl, x1, y2 - r, 0, half, r, half, d, color);
-		corner(g, tex, br, x2 - r, y2 - r, half, half, r, half, d, color);
-		g.fill(x1 + r, y1, x2 - r, y1 + r, color);
-		g.fill(x1, y1 + r, x2, y2 - r, color);
-		g.fill(x1 + r, y2 - r, x2 - r, y2, color);
+		begin(g);
+		Atlas.Spot circle = Tex.circleSpot(px(r) * 2);
+		corner(g, circle, tl, x1, y1, 0, 0, r, color);
+		corner(g, circle, tr, x2 - r, y1, 0.5f, 0, r, color);
+		corner(g, circle, bl, x1, y2 - r, 0, 0.5f, r, color);
+		corner(g, circle, br, x2 - r, y2 - r, 0.5f, 0.5f, r, color);
+		if (x2 - r > x1 + r) solid(g, x1 + r, y1, x2 - r, y1 + r, color);
+		if (y2 - r > y1 + r) solid(g, x1, y1 + r, x2, y2 - r, color);
+		if (x2 - r > x1 + r) solid(g, x1 + r, y2 - r, x2 - r, y2, color);
+		end(g);
 	}
 
-	private static void corner(GuiGraphics g, Identifier tex, boolean round, int x, int y, int u, int v, int r, int half, int d, int color) {
-		if (round) g.blit(RenderPipelines.GUI_TEXTURED, tex, x, y, u, v, r, r, half, half, d, d, color);
-		else g.fill(x, y, x + r, y + r, color);
+	private static void corner(GuiGraphics g, Atlas.Spot circle, boolean round, int x, int y, float u, float v, int r, int color) {
+		if (round) spot(g, circle, x, y, x + r, y + r, u, v, u + 0.5f, v + 0.5f, color);
+		else solid(g, x, y, x + r, y + r, color);
 	}
 
 	/** Rounded rectangle with a left-to-right gradient. */
@@ -199,30 +225,30 @@ public final class Draw {
 		left = fa(left);
 		right = fa(right);
 		r = Math.min(r, Math.min((x2 - x1) / 2, (y2 - y1) / 2));
+		begin(g);
 		if (r > 0) {
-			int half = px(r), d = half * 2;
-			Identifier tex = Tex.circle(d);
-			corner(g, tex, true, x1, y1, 0, 0, r, half, d, left);
-			corner(g, tex, true, x1, y2 - r, 0, half, r, half, d, left);
-			corner(g, tex, true, x2 - r, y1, half, 0, r, half, d, right);
-			corner(g, tex, true, x2 - r, y2 - r, half, half, r, half, d, right);
-			g.fill(x1, y1 + r, x1 + r, y2 - r, left);
-			g.fill(x2 - r, y1 + r, x2, y2 - r, right);
+			Atlas.Spot circle = Tex.circleSpot(px(r) * 2);
+			corner(g, circle, true, x1, y1, 0, 0, r, left);
+			corner(g, circle, true, x1, y2 - r, 0, 0.5f, r, left);
+			corner(g, circle, true, x2 - r, y1, 0.5f, 0, r, right);
+			corner(g, circle, true, x2 - r, y2 - r, 0.5f, 0.5f, r, right);
+			if (y2 - r > y1 + r) {
+				solid(g, x1, y1 + r, x1 + r, y2 - r, left);
+				solid(g, x2 - r, y1 + r, x2, y2 - r, right);
+			}
 		}
 		hquad(g, x1 + r, y1, x2 - r, y2, left, right);
+		end(g);
 	}
 
-	/**
-	 * One quad with a horizontal gradient: a vertical fillGradient turned on its side. Drawing the gradient as
-	 * one quad (not one strip per column) keeps the GUI's layer sorting from slipping strips over borders.
-	 */
-	private static void hquad(GuiGraphics g, int x1, int y1, int x2, int y2, int left, int right) {
-		if (x2 <= x1 || y2 <= y1) return;
-		g.pose().pushMatrix();
-		g.pose().translate(x1, y2);
-		g.pose().rotate((float) (-Math.PI / 2));
-		g.fillGradient(0, 0, y2 - y1, x2 - x1, left, right);
-		g.pose().popMatrix();
+	/** One quad with a horizontal gradient. */
+	private static void hquad(GuiGraphics g, float x1, float y1, float x2, float y2, int left, int right) {
+		if (x2 > x1 && y2 > y1) solid(g, x1, y1, x2, y2, left, left, right, right);
+	}
+
+	/** One quad with a vertical gradient. */
+	static void vquad(GuiGraphics g, float x1, float y1, float x2, float y2, int top, int bottom) {
+		if (x2 > x1 && y2 > y1) solid(g, x1, y1, x2, y2, top, bottom, bottom, top);
 	}
 
 	/** Top-to-bottom gradient whose chosen top corners are rounded like the panel underneath. */
@@ -232,18 +258,19 @@ public final class Draw {
 		bottom = fa(bottom);
 		r = Math.min(r, Math.min((x2 - x1) / 2, y2 - y1));
 		if (r <= 0) {
-			g.fillGradient(x1, y1, x2, y2, top, bottom);
+			vquad(g, x1, y1, x2, y2, top, bottom);
 			return;
 		}
 		int atR = mix(top, bottom, r / (float) (y2 - y1));
-		int half = px(r), d = half * 2;
-		Identifier tex = Tex.circle(d);
-		if (tl) g.blit(RenderPipelines.GUI_TEXTURED, tex, x1, y1, 0, 0, r, r, half, half, d, d, top);
-		else g.fillGradient(x1, y1, x1 + r, y1 + r, top, atR);
-		if (tr) g.blit(RenderPipelines.GUI_TEXTURED, tex, x2 - r, y1, half, 0, r, r, half, half, d, d, top);
-		else g.fillGradient(x2 - r, y1, x2, y1 + r, top, atR);
-		g.fillGradient(x1 + r, y1, x2 - r, y1 + r, top, atR);
-		g.fillGradient(x1, y1 + r, x2, y2, atR, bottom);
+		begin(g);
+		Atlas.Spot circle = Tex.circleSpot(px(r) * 2);
+		if (tl) corner(g, circle, true, x1, y1, 0, 0, r, top);
+		else vquad(g, x1, y1, x1 + r, y1 + r, top, atR);
+		if (tr) corner(g, circle, true, x2 - r, y1, 0.5f, 0, r, top);
+		else vquad(g, x2 - r, y1, x2, y1 + r, top, atR);
+		vquad(g, x1 + r, y1, x2 - r, y1 + r, top, atR);
+		vquad(g, x1, y1 + r, x2, y2, atR, bottom);
+		end(g);
 	}
 
 	/**
@@ -254,16 +281,14 @@ public final class Draw {
 		float s = pixelScale;
 		int a = Math.round(x1 * s), b = Math.round(y1 * s), c = Math.round(x2 * s), d = Math.round(y2 * s);
 		int size = Tex.NOISE;
-		Identifier tex = Tex.noise();
-		g.pose().pushMatrix();
-		g.pose().scale(1 / s, 1 / s);
+		Quads tiles = new Quads(g, Tex.setup(Tex.noise()), ((c - a) / size + 1) * ((d - b) / size + 1));
 		for (int y = b; y < d; y += size) {
 			for (int x = a; x < c; x += size) {
 				int w = Math.min(size, c - x), h = Math.min(size, d - y);
-				g.blit(RenderPipelines.GUI_TEXTURED, tex, x, y, 0, 0, w, h, w, h, size, size, 0xFFFFFFFF);
+				tiles.add(x / s, y / s, (x + w) / s, (y + h) / s, 0, 0, w / (float) size, h / (float) size, 0xFFFFFFFF);
 			}
 		}
-		g.pose().popMatrix();
+		tiles.submit(g);
 	}
 
 	/** The highlighted look of selected items and primary buttons: a flat, quiet accent tint. */
@@ -279,13 +304,14 @@ public final class Draw {
 	public static void menuPanel(GuiGraphics g, int x1, int y1, int x2, int y2) {
 		int r = Math.max(2, Math.min(6, (y2 - y1) / 3));
 		if (dev.aether.config.ConfigManager.THEME.light()) {
-			round(g, x1, y1, x2, y2, r, 0xF8FFFFFF);
-			outline(g, x1, y1, x2, y2, r, 0x1F000000);
+			panel(g, x1, y1, x2, y2, r, 0xF8FFFFFF, 0x1F000000);
 			return;
 		}
+		begin(g);
 		round(g, x1, y1, x2, y2, r, 0xF20A0A12);
 		sheen(g, x1, y1, x2, y2, r, 0x0D);
 		outline(g, x1, y1, x2, y2, r, 0x16FFFFFF);
+		end(g);
 	}
 
 	/** The violets beside the accent in edges and knobs: a light lilac and a deep violet, so nothing turns blue. */
@@ -332,6 +358,7 @@ public final class Draw {
 	 */
 	public static void auroraButton(GuiGraphics g, int x1, int y1, int x2, int y2, int r, float hover) {
 		dev.aether.config.Theme theme = dev.aether.config.ConfigManager.THEME;
+		begin(g);
 		if (hover > 0) glow(g, (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2 + 12, (y2 - y1) / 2 + 12, withAlpha(theme.accent(), Math.round(0x48 * hover)));
 		// on a light theme the ground is white and the flowing edge alone marks the main action, so the label stays dark
 		if (theme.light()) round(g, x1, y1, x2, y2, r, over(0xFFFFFFFF, withAlpha(theme.accent(), Math.round(0x0A + 0x12 * hover))));
@@ -341,6 +368,7 @@ public final class Draw {
 		double cx = (x1 + x2) * s / 2.0, cy = (y1 + y2) * s / 2.0;
 		double turn = net.minecraft.util.Util.getMillis() / 6000.0;
 		gradientEdge(g, x1, y1, x2, y2, r, (x, y) -> auroraAt(Math.atan2(y - cy, x - cx) / (2 * Math.PI) - turn));
+		end(g);
 	}
 
 	/** The colour of an edge at a point, in real screen pixels. */
@@ -357,9 +385,7 @@ public final class Draw {
 		int left = Math.round(x1 * s), top = Math.round(y1 * s), right = Math.round(x2 * s), bottom = Math.round(y2 * s);
 		int radius = Math.min(Math.round(r * s), Math.min((right - left) / 2, (bottom - top) / 2));
 		int line = Math.max(1, Math.round(s * 0.75f));
-		// the game sorts a layer's pieces by how they're drawn, so a hairline in the same layer as the button's ground
-		// could end up under it (at some menu scales the bottom edge vanished); its own layer keeps it on top
-		g.nextStratum();
+		begin(g);
 		g.pose().pushMatrix();
 		g.pose().scale(1 / s, 1 / s);
 		int pieces = Math.max(2, (right - left - 2 * radius) / Math.max(1, Math.round(8 * s)));
@@ -371,18 +397,18 @@ public final class Draw {
 		int rows = Math.max(1, (bottom - top - 2 * radius) / Math.max(1, Math.round(8 * s)));
 		for (int i = 0; i < rows; i++) {
 			int a = top + radius + (bottom - top - 2 * radius) * i / rows, b = top + radius + (bottom - top - 2 * radius) * (i + 1) / rows;
-			g.fillGradient(left, a, left + line, b, fa(edge.at(left, a)), fa(edge.at(left, b)));
-			g.fillGradient(right - line, a, right, b, fa(edge.at(right, a)), fa(edge.at(right, b)));
+			vquad(g, left, a, left + line, b, fa(edge.at(left, a)), fa(edge.at(left, b)));
+			vquad(g, right - line, a, right, b, fa(edge.at(right, a)), fa(edge.at(right, b)));
 		}
 		if (radius > 0) {
-			Identifier ring = Tex.ring(radius * 2, line);
-			int d = radius * 2;
-			g.blit(RenderPipelines.GUI_TEXTURED, ring, left, top, 0, 0, radius, radius, radius, radius, d, d, fa(edge.at(left, top)));
-			g.blit(RenderPipelines.GUI_TEXTURED, ring, right - radius, top, radius, 0, radius, radius, radius, radius, d, d, fa(edge.at(right, top)));
-			g.blit(RenderPipelines.GUI_TEXTURED, ring, left, bottom - radius, 0, radius, radius, radius, radius, radius, d, d, fa(edge.at(left, bottom)));
-			g.blit(RenderPipelines.GUI_TEXTURED, ring, right - radius, bottom - radius, radius, radius, radius, radius, radius, radius, d, d, fa(edge.at(right, bottom)));
+			Atlas.Spot ring = Tex.ringSpot(radius * 2, line);
+			spot(g, ring, left, top, left + radius, top + radius, 0, 0, 0.5f, 0.5f, fa(edge.at(left, top)));
+			spot(g, ring, right - radius, top, right, top + radius, 0.5f, 0, 1, 0.5f, fa(edge.at(right, top)));
+			spot(g, ring, left, bottom - radius, left + radius, bottom, 0, 0.5f, 0.5f, 1, fa(edge.at(left, bottom)));
+			spot(g, ring, right - radius, bottom - radius, right, bottom, 0.5f, 0.5f, 1, 1, fa(edge.at(right, bottom)));
 		}
 		g.pose().popMatrix();
+		end(g);
 	}
 
 	/**
@@ -396,10 +422,12 @@ public final class Draw {
 		float old = fade;
 		fade = old * shown;
 		int r = Math.max(2, Math.min(6, (y2 - y1) / 3));
+		begin(g);
 		glow(g, (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2 + 8, (y2 - y1) / 2 + 8, withAlpha(theme.accent(), theme.light() ? 0x12 : 0x1A));
 		round(g, x1, y1, x2, y2, r, theme.light() ? over(0xFFFFFFFF, withAlpha(theme.accent(), 0x24)) : 0xFF110F1F);
 		sheen(g, x1, y1, x2, y2, r, 0x09);
 		fadingEdge(g, x1, y1, x2, y2, r, 1);
+		end(g);
 		fade = old;
 	}
 
@@ -430,6 +458,7 @@ public final class Draw {
 	public static void glassPlate(GuiGraphics g, int x1, int y1, int x2, int y2, float lit, int under) {
 		dev.aether.config.Theme theme = dev.aether.config.ConfigManager.THEME;
 		int r = Math.max(2, Math.min(6, (y2 - y1) / 3));
+		begin(g);
 		// one fill: rounded corners are pieced together, and at a fractional scale stacked translucent layers show the seams
 		if (theme.light()) {
 			// white glass over the pale panel, held apart from it by a dark hairline instead of a light one
@@ -437,6 +466,7 @@ public final class Draw {
 			round(g, x1, y1, x2, y2, r, plate);
 			outline(g, x1, y1, x2, y2, r, withAlpha(0x000000, Math.round(0x1C * (1 - lit))));
 			fadingEdge(g, x1, y1, x2, y2, r, lit * 0.85f);
+			end(g);
 			return;
 		}
 		int wash = over(over(under, 0x66050509), withAlpha(0xFFFFFF, Math.round(0x06 + 0x09 * lit)));
@@ -444,6 +474,7 @@ public final class Draw {
 		sheen(g, x1, y1, x2, y2, r, 0x0D);
 		outline(g, x1, y1, x2, y2, r, withAlpha(0xFFFFFF, Math.round(0x12 * (1 - lit))));
 		fadingEdge(g, x1, y1, x2, y2, r, lit * 0.85f);
+		end(g);
 	}
 
 	/**
@@ -454,16 +485,23 @@ public final class Draw {
 		float s = pixelScale;
 		int left = Math.round(x1 * s), right = Math.round(x2 * s), top = Math.round(y1 * s) + 1, rows = Math.round((y2 - y1) * s / 2);
 		float radius = r * s;
-		g.fill(x1 - 1, y1 - 1, x2 + 1, y1 + (y2 - y1) / 2 + 1, 0);
+		begin(g);
 		g.pose().pushMatrix();
 		g.pose().scale(1 / s, 1 / s);
-		for (int row = 0; row < rows; row++) {
+		// rows that come out alike are one piece: below the corners only the dozen steps of the fading light are left
+		int from = 0, inset = 0, light = 0;
+		for (int row = 0; row <= rows; row++) {
 			float fromCorner = radius - (row + 1.5f);
-			int inset = fromCorner > 0 ? Math.round(radius - (float) Math.sqrt(radius * radius - fromCorner * fromCorner)) : 0;
-			int a = Math.round(alpha * (1 - row / (float) rows));
-			if (a > 0) g.fill(left + inset, top + row, right - inset, top + row + 1, fa(a << 24 | 0xFFFFFF));
+			int rowInset = fromCorner > 0 ? Math.round(radius - (float) Math.sqrt(radius * radius - fromCorner * fromCorner)) : 0;
+			int rowLight = row == rows ? 0 : Math.round(alpha * (1 - row / (float) rows));
+			if (row > 0 && rowInset == inset && rowLight == light) continue;
+			if (light > 0) solid(g, left + inset, top + from, right - inset, top + row, fa(light << 24 | 0xFFFFFF));
+			from = row;
+			inset = rowInset;
+			light = rowLight;
 		}
 		g.pose().popMatrix();
+		end(g);
 	}
 
 	/** src drawn over dst, both ARGB with straight alpha. */
@@ -478,8 +516,10 @@ public final class Draw {
 
 
 	public static void panel(GuiGraphics g, int x1, int y1, int x2, int y2, int r, int fill, int border) {
+		begin(g);
 		round(g, x1, y1, x2, y2, r, fill);
 		if ((border >>> 24) != 0) outline(g, x1, y1, x2, y2, r, border);
+		end(g);
 	}
 
 	public static void circle(GuiGraphics g, int cx, int cy, int radius, int color) {
@@ -490,77 +530,81 @@ public final class Draw {
 	public static void glow(GuiGraphics g, int cx, int cy, int rx, int ry, int color) {
 		color = fa(color);
 		if ((color >>> 24) == 0 || rx <= 0 || ry <= 0) return;
-		g.blit(RenderPipelines.GUI_TEXTURED, Tex.glow(), cx - rx, cy - ry, 0, 0, rx * 2, ry * 2, 128, 128, 128, 128, color);
+		spot(g, Tex.glowSpot(), cx - rx, cy - ry, cx + rx, cy + ry, 0, 0, 1, 1, color);
+	}
+
+	/** A particle shape (see {@code Tex.shapeSpot}) around cx, cy, turned by an angle in radians. */
+	public static void sprite(GuiGraphics g, String shape, float cx, float cy, float width, float height, float angle, int color) {
+		Atlas.Spot spot = Tex.shapeSpot(shape);
+		begin(g).addTurned(cx, cy, width, height, angle, spot.u1(), spot.v1(), spot.u2(), spot.v2(), color);
+		end(g);
 	}
 
 	/** Card: a flat translucent fill and a hairline border. */
 	public static void glass(GuiGraphics g, int x1, int y1, int x2, int y2, int r, int fill, int border) {
-		round(g, x1, y1, x2, y2, r, withAlpha(fill, 0xB8));
-		if ((border >>> 24) != 0) outline(g, x1, y1, x2, y2, r, border);
+		panel(g, x1, y1, x2, y2, r, withAlpha(fill, 0xB8), border);
 	}
 
 	/** Icon with a left-to-right color gradient. */
 	public static void iconGradient(GuiGraphics g, String name, int x, int y, int size, int left, int right) {
 		int real = Math.max(4, Math.round(size * pixelScale));
-		Identifier tex = Tex.iconGradient(name, real, left, right);
-		g.blit(RenderPipelines.GUI_TEXTURED, tex, x, y, 0, 0, size, size, real, real, real, real, fa(0xFFFFFFFF));
+		spot(g, Tex.iconGradientSpot(name, real, left, right), x, y, x + size, y + size, 0, 0, 1, 1, fa(0xFFFFFFFF));
 	}
 
 	/** Lucide icon, size x size units, tinted. */
 	public static void icon(GuiGraphics g, String name, int x, int y, int size, int color) {
 		int real = Math.max(4, Math.round(size * pixelScale));
-		Identifier tex = Tex.icon(name, real);
-		g.blit(RenderPipelines.GUI_TEXTURED, tex, x, y, 0, 0, size, size, real, real, real, real, fa(color));
+		spot(g, Tex.iconSpot(name, real), x, y, x + size, y + size, 0, 0, 1, 1, fa(color));
 	}
 
 	// ------------------------------------------------------------------ text
 
 	public static void text(GuiGraphics g, String s, int x, int y, int color) {
-		g.drawString(font(), c(s), x, y, fa(color), false);
+		plain(s).draw(g, x, y, fa(color));
 	}
 
 	public static void bold(GuiGraphics g, String s, int x, int y, int color) {
-		g.drawString(font(), b(s), x, y, fa(color), false);
+		heavy(s).draw(g, x, y, fa(color));
 	}
 
 	public static void textShadow(GuiGraphics g, String s, int x, int y, int color) {
-		g.drawString(font(), c(s), x, y, fa(color), true);
+		Label.of(s, UI, 0, true).draw(g, x, y, fa(color));
 	}
 
 	public static void textRight(GuiGraphics g, String s, int right, int y, int color) {
-		g.drawString(font(), c(s), right - width(s), y, fa(color), false);
+		Label label = plain(s);
+		label.draw(g, right - label.width, y, fa(color));
 	}
 
 	public static void boldRight(GuiGraphics g, String s, int right, int y, int color) {
-		g.drawString(font(), b(s), right - boldWidth(s), y, fa(color), false);
+		Label label = heavy(s);
+		label.draw(g, right - label.width, y, fa(color));
 	}
 
 	public static void textCenter(GuiGraphics g, String s, int cx, int y, int color) {
-		g.drawString(font(), c(s), cx - width(s) / 2, y, fa(color), false);
+		Label label = plain(s);
+		label.draw(g, cx - label.width / 2, y, fa(color));
 	}
 
 	public static void scaled(GuiGraphics g, String s, float x, float y, float scale, int color, boolean shadow) {
-		scaled(g, c(s), x, y, scale, color, shadow);
+		scaled(g, Label.of(s, UI, 0, shadow), x, y, scale, color);
 	}
 
 	public static void scaledBold(GuiGraphics g, String s, float x, float y, float scale, int color) {
-		scaled(g, b(s), x, y, scale, color, false);
+		scaled(g, heavy(s), x, y, scale, color);
 	}
 
-	private static void scaled(GuiGraphics g, Component text, float x, float y, float scale, int color, boolean shadow) {
+	private static void scaled(GuiGraphics g, Label text, float x, float y, float scale, int color) {
 		g.pose().pushMatrix();
 		g.pose().translate(x, y);
 		g.pose().scale(scale, scale);
-		float before = pixelScale;
-		pixelScale *= scale;
-		g.drawString(font(), text, 0, 0, fa(color), shadow);
-		pixelScale = before;
+		text.draw(g, 0, 0, fa(color));
 		g.pose().popMatrix();
 	}
 
 	/** Small uppercase caption text. */
 	public static void label(GuiGraphics g, String s, int x, int y, int color) {
-		scaled(g, b(s.toUpperCase()), x, y, 0.78f, color, false);
+		scaled(g, heavy(s.toUpperCase()), x, y, 0.78f, color);
 	}
 
 	public static int labelWidth(String s) {

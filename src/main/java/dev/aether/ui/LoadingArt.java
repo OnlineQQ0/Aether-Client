@@ -82,11 +82,13 @@ public final class LoadingArt {
 		g.fill(0, 0, width, height, ARGB.color(Math.round(alpha * 90), SKY_TOP));
 		double time = since / 1000.0;
 		float starsIn = at(since, 0, 600);
+		Draw.begin(g);
 		for (float[] star : STARS) {
 			float twinkle = 0.45f + 0.55f * (0.5f + 0.5f * (float) Math.sin(time * 2.4 + star[3]));
 			int x = Math.round(star[0] * width), y = Math.round(star[1] * height), size = (int) star[2];
-			g.fill(x, y, x + size, y + size, ARGB.color(Math.round(alpha * starsIn * twinkle * 200), 0xFFFFFF));
+			Draw.solid(g, x, y, x + size, y + size, ARGB.color(Math.round(alpha * starsIn * twinkle * 200), 0xFFFFFF));
 		}
+		Draw.end(g);
 	}
 
 	/**
@@ -99,6 +101,7 @@ public final class LoadingArt {
 		float top = height * 0.01f, tall = height * 0.46f, scale = tall / BAND_H;
 		float stripWidth = (float) width / STRIPS;
 		int source = Math.max(1, Math.round(stripWidth / scale));
+		Quads strips = new Quads(g, Tex.setup(band), STRIPS * 2 + 4);
 		for (int copy = 0; copy < 2; copy++) {
 			float speed = copy == 0 ? 7 : -4.5f, strength = alpha * (copy == 0 ? 0.6f : 0.32f);
 			for (int i = 0; i < STRIPS; i++) {
@@ -108,18 +111,15 @@ public final class LoadingArt {
 				double wave = Math.sin(turn * 3 + seconds * 0.35 + copy * 2) * 0.03 + Math.sin(turn * 8 - seconds * 0.6) * 0.01;
 				float shimmer = 0.7f + 0.3f * (float) Math.sin(turn * 13 + seconds * 0.9 + copy * 1.7);
 				int first = Math.min(source, BAND_W - u);
-				strip(g, band, x, top + (float) wave * height, u, first, scale, tall, strength * shimmer);
-				if (first < source) strip(g, band, x + first * scale, top + (float) wave * height, 0, source - first, scale, tall, strength * shimmer);
+				strip(strips, x, top + (float) wave * height, u, first, scale, tall, strength * shimmer);
+				if (first < source) strip(strips, x + first * scale, top + (float) wave * height, 0, source - first, scale, tall, strength * shimmer);
 			}
 		}
+		strips.submit(g);
 	}
 
-	private static void strip(GuiGraphics g, Identifier band, float x, float y, int u, int columns, float scale, float tall, float alpha) {
-		g.pose().pushMatrix();
-		g.pose().translate(x, y);
-		g.pose().scale(scale, tall / BAND_H);
-		g.blit(RenderPipelines.GUI_TEXTURED, band, 0, 0, u, 0, columns + 1, BAND_H, columns, BAND_H, BAND_W, BAND_H, ARGB.white(alpha));
-		g.pose().popMatrix();
+	private static void strip(Quads strips, float x, float y, int u, int columns, float scale, float tall, float alpha) {
+		strips.add(x, y, x + (columns + 1) * scale, y + tall, u / (float) BAND_W, 0, (u + columns) / (float) BAND_W, 1, ARGB.white(alpha));
 	}
 
 	/** The mark rises into place, then the letters of the wordmark follow one by one, all from the one picture. */
@@ -175,11 +175,13 @@ public final class LoadingArt {
 		int top = Math.round(y * scale), bottom = top + Math.max(1, Math.round(scale));
 		g.pose().pushMatrix();
 		g.pose().scale(1 / scale, 1 / scale);
+		Draw.begin(g);
 		for (int x = (int) Math.floor(start); x < end; x++) {
 			float cover = Math.min(x + 1, end) - Math.max(x, start);
 			float along = (x + 0.5f - left * scale) / (width * scale);
-			g.fill(x, top, x + 1, bottom, ARGB.color(Math.round(alpha * cover * 255), mix(ACCENT, ACCENT_2, along)));
+			Draw.solid(g, x, top, x + 1, bottom, ARGB.color(Math.round(alpha * cover * 255), mix(ACCENT, ACCENT_2, along)));
 		}
+		Draw.end(g);
 		g.pose().popMatrix();
 	}
 
