@@ -1,14 +1,10 @@
 package dev.aether.util;
 
 import dev.aether.ui.Draw;
-import dev.aether.ui.Tex;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Random;
 
@@ -151,13 +147,8 @@ public final class FxParticles {
 	// ------------------------------------------------------------------ simulation and drawing
 
 	private static void step(float dt) {
-		for (Iterator<P> it = LIVE.iterator(); it.hasNext(); ) {
-			P p = it.next();
-			p.age += dt;
-			if (p.age >= p.life) {
-				it.remove();
-				continue;
-			}
+		LIVE.removeIf(p -> (p.age += dt) >= p.life);
+		for (P p : LIVE) {
 			if (p.kind == Kind.ORB) {
 				p.angle += p.angularSpeed * dt;
 				p.radius *= Math.exp(-0.5 * dt);
@@ -182,16 +173,12 @@ public final class FxParticles {
 		return 1 - u * u * u;
 	}
 
-	/** Draws a white texture centred on cx, cy, w x h GUI units, rotated, tinted. */
-	private static void sprite(GuiGraphics g, Identifier tex, float cx, float cy, float w, float h, float rot, int color) {
-		if ((color >>> 24) < 2 || w < 0.2f || h < 0.2f) return;
-		g.pose().pushMatrix();
-		g.pose().translate(cx, cy);
-		if (rot != 0) g.pose().rotate(rot);
-		g.pose().scale(w / 64f, h / 64f);
-		g.blit(RenderPipelines.GUI_TEXTURED, tex, -32, -32, 0, 0, 64, 64, 64, 64, 64, 64, color);
-		g.pose().popMatrix();
+	/** A soft shape centred on cx, cy, w x h GUI units, turned, tinted. */
+	private static void sprite(GuiGraphics g, String shape, float cx, float cy, float w, float h, float rot, int color) {
+		if ((color >>> 24) >= 2 && w >= 0.2f && h >= 0.2f) Draw.sprite(g, shape, cx, cy, w, h, rot, color);
 	}
+
+	private static final float[] AT = new float[3], TAIL = new float[3];
 
 	public static void render(GuiGraphics g) {
 		long now = System.nanoTime();
@@ -200,18 +187,18 @@ public final class FxParticles {
 		if (LIVE.isEmpty()) return;
 		step(dt);
 		int gw = g.guiWidth(), gh = g.guiHeight();
-		Identifier glow = Tex.shape("glow");
+		String glow = "glow";
+		float[] s = AT, tail = TAIL;
+		Draw.begin(g);
 		for (P p : LIVE) {
-			float[] s = Projection.toScreen(new Vec3(p.x, p.y, p.z), gw, gh);
-			if (s == null) continue;
+			if (!Projection.toScreen(p.x, p.y, p.z, gw, gh, s)) continue;
 			float t = p.age / p.life, unit = s[2];
 			float px = Math.min(80, p.size * unit);
 			float fade = 1 - t * t;
 			switch (p.kind) {
 				case SPARK -> {
 					// a streak along the on-screen velocity
-					float[] tail = Projection.toScreen(new Vec3(p.x - p.vx * 0.045, p.y - p.vy * 0.045, p.z - p.vz * 0.045), gw, gh);
-					if (tail == null) continue;
+					if (!Projection.toScreen(p.x - p.vx * 0.045, p.y - p.vy * 0.045, p.z - p.vz * 0.045, gw, gh, tail)) continue;
 					float dx = s[0] - tail[0], dy = s[1] - tail[1];
 					float len = Math.max(px * 1.6f, (float) Math.sqrt(dx * dx + dy * dy) * 1.4f);
 					float rot = (float) Math.atan2(dy, dx);
@@ -224,20 +211,20 @@ public final class FxParticles {
 					float twinkle = 0.75f + 0.25f * (float) Math.sin(p.age * 22 + p.rot * 5);
 					float size = px * pop * (1 - t * 0.6f) * 2.2f;
 					sprite(g, glow, s[0], s[1], size * 1.8f, size * 1.8f, 0, Draw.alpha(p.color, 0.35f * fade));
-					sprite(g, Tex.shape("star"), s[0], s[1], size, size, p.rot, Draw.alpha(Draw.mix(p.color, 0xFFFFFFFF, 0.35f), fade * twinkle));
+					sprite(g, "star", s[0], s[1], size, size, p.rot, Draw.alpha(Draw.mix(p.color, 0xFFFFFFFF, 0.35f), fade * twinkle));
 				}
 				case RING -> {
 					float size = px * 2 * (0.15f + 0.85f * easeOut(t));
 					float a = (1 - t) * (1 - t);
 					sprite(g, glow, s[0], s[1], size * 1.1f, size * 1.1f, 0, Draw.alpha(p.color, 0.18f * a));
-					sprite(g, Tex.shape("ring"), s[0], s[1], size, size, 0, Draw.alpha(p.color, 0.95f * a));
+					sprite(g, "ring", s[0], s[1], size, size, 0, Draw.alpha(p.color, 0.95f * a));
 				}
 				case SHARD -> {
 					float size = px * 2.4f * (t < 0.1f ? easeOut(t / 0.1f) : 1);
 					// tumbling: the width breathes as it turns
 					float turn = 0.35f + 0.65f * Math.abs((float) Math.cos(p.rot * 0.7f));
 					sprite(g, glow, s[0], s[1], size * 1.6f, size * 1.6f, 0, Draw.alpha(p.color, 0.25f * fade));
-					sprite(g, Tex.shape("diamond"), s[0], s[1], size * 0.55f * turn, size, p.rot, Draw.alpha(Draw.mix(p.color, 0xFFFFFFFF, 0.25f), fade));
+					sprite(g, "diamond", s[0], s[1], size * 0.55f * turn, size, p.rot, Draw.alpha(Draw.mix(p.color, 0xFFFFFFFF, 0.25f), fade));
 				}
 				case ORB -> {
 					float size = px * 2.4f * (t < 0.12f ? easeOut(t / 0.12f) : 1 - (t - 0.12f) * 0.7f);
@@ -249,7 +236,7 @@ public final class FxParticles {
 					float size = px * 2 * pop;
 					float sway = (float) Math.sin(p.age * 7 + p.rot * 10) * 0.25f;
 					sprite(g, glow, s[0], s[1], size * 1.8f, size * 1.8f, 0, Draw.alpha(p.color, 0.3f * fade));
-					sprite(g, Tex.shape("heart"), s[0], s[1], size, size, p.rot + sway, Draw.alpha(p.color, fade));
+					sprite(g, "heart", s[0], s[1], size, size, p.rot + sway, Draw.alpha(p.color, fade));
 				}
 				case FLASH -> {
 					float size = px * 2 * (0.6f + 0.8f * easeOut(t));
@@ -264,6 +251,7 @@ public final class FxParticles {
 				}
 			}
 		}
+		Draw.end(g);
 	}
 
 	// ------------------------------------------------------------------ colors
