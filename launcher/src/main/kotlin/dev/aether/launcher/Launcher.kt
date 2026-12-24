@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -61,7 +60,7 @@ object Launcher {
 				state.say(tr("Ошибка в лаунчере. Подробности на вкладке «Консоль» и в файле launcher.log", "Launcher error. Details on the Console page and in launcher.log"), Aether.Bad)
 			}
 		}
-		val icon = BitmapPainter(ImageIO.read(Launcher::class.java.getResource("/icon.png")).toComposeImageBitmap())
+		val icon = BitmapPainter(ImageIO.read(Launcher::class.java.getResource("/icon.png")).toPicture())
 		application {
 			val window = rememberWindowState(size = DpSize(W.dp, H.dp), position = WindowPosition.Aligned(Alignment.Center))
 			if (inTray.value) {

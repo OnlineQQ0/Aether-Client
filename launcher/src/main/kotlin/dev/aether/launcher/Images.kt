@@ -1,6 +1,9 @@
 package dev.aether.launcher
 
 import java.awt.Image
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.util.Collections
@@ -9,10 +12,16 @@ import java.util.concurrent.Executors
 import javax.imageio.ImageIO
 import javax.swing.SwingUtilities
 
+/**
+ * A picture that never changes. Compose hands pictures to Skia anew on every draw, and one that could still change is
+ * copied to the video card each time: three megabytes a frame for a picture the size of the window.
+ */
+fun BufferedImage.toPicture(): ImageBitmap = toComposeImageBitmap().apply { asSkiaBitmap().setImmutable() }
+
 /** Pictures from the web (icons, screenshots): loaded in the background, scaled once, kept in memory. */
 object Images {
 	/** image is null when the picture couldn't be loaded; width and height are the original's. */
-	class Entry(val image: BufferedImage?, val width: Int, val height: Int)
+	class Entry(val image: ImageBitmap?, val width: Int, val height: Int)
 
 	/** Least recently used first. Screenshots are megabytes each, so the cache is kept under a budget. */
 	private val cache: MutableMap<String, Entry> = Collections.synchronizedMap(LinkedHashMap(64, 0.75f, true))
@@ -65,6 +74,6 @@ object Images {
 			drawImage(original.getScaledInstance(sw, sh, Image.SCALE_SMOOTH), 0, 0, null)
 			dispose()
 		}
-		return Entry(scaled, original.width, original.height)
+		return Entry(scaled.toPicture(), original.width, original.height)
 	}
 }

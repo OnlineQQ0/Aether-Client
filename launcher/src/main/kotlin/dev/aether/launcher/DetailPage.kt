@@ -134,12 +134,12 @@ fun DetailPage(state: LauncherState, id: String) {
 /** Up to six pictures, two to a row. Small ones in a description are badges and buttons, not screenshots. */
 @Composable
 private fun Gallery(urls: List<String>) {
-	val loaded = urls.map { it to remoteEntry(it, CELL_W, CELL_H) }
-	val screenshots = loaded.filter { (_, entry) -> entry?.second != null && entry.first.width >= 300 && entry.first.height >= 150 }.take(6)
+	val loaded = urls.map { remoteEntry(it, CELL_W, CELL_H) }
+	val screenshots = loaded.mapNotNull { entry -> entry?.image?.takeIf { entry.width >= 300 && entry.height >= 150 } }.take(6)
 	screenshots.chunked(2).forEach { pair ->
 		Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-			pair.forEach { (_, entry) ->
-				Image(entry!!.second!!, null, Modifier.size(CELL_W.dp, CELL_H.dp).clip(RoundedCornerShape(7.dp)), contentScale = ContentScale.Crop)
+			pair.forEach { picture ->
+				Image(picture, null, Modifier.size(CELL_W.dp, CELL_H.dp).clip(RoundedCornerShape(7.dp)), contentScale = ContentScale.Crop)
 			}
 		}
 		Spacer(Modifier.height(10.dp))
