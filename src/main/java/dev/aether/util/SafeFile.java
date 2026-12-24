@@ -8,6 +8,7 @@ import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -38,6 +39,20 @@ public final class SafeFile {
 	/** Saves soon, on the writer thread. The text is made there too, so it must not read anything the game changes. */
 	public static void later(Path file, Supplier<String> text) {
 		if (WAITING.put(file, text) == null) WRITER.execute(() -> writeWaiting(file));
+	}
+
+	/** Adds a line to the end of a file, on the writer thread; lines land in the order they were given. */
+	public static void append(Path file, String line) {
+		WRITER.execute(() -> {
+			try {
+				Files.createDirectories(file.getParent());
+				// as bytes: half of an emoji in a server's text is replaced here, writeString would refuse the whole line
+				byte[] bytes = (line + "\n").getBytes(StandardCharsets.UTF_8);
+				patiently(() -> Files.write(file, bytes, StandardOpenOption.CREATE, StandardOpenOption.APPEND));
+			} catch (IOException e) {
+				AetherClient.LOG.error("Could not add to {}", file, e);
+			}
+		});
 	}
 
 	private static void writeWaiting(Path file) {
@@ -94,17 +109,32 @@ public final class SafeFile {
 		Files.createDirectories(file.getParent());
 		Path aside = file.resolveSibling(file.getFileName() + ".tmp");
 		Files.writeString(aside, text, StandardCharsets.UTF_8);
+		swapIn(aside, file);
+	}
+
+	/** Puts a finished file in the place of another one. */
+	public static void swapIn(Path aside, Path file) throws IOException {
+		try {
+			// in one step: a plain replace deletes the old file first, and a failure in between would lose both
+			patiently(() -> Files.move(aside, file, StandardCopyOption.ATOMIC_MOVE));
+		} catch (IOException e) {
+			Files.deleteIfExists(aside);
+			throw e;
+		}
+	}
+
+	private interface Step {
+		void run() throws IOException;
+	}
+
+	/** Tries again for a moment: an antivirus or the indexer looking at a file soon lets go of it. */
+	private static void patiently(Step step) throws IOException {
 		for (int attempt = 1; ; attempt++) {
 			try {
-				// in one step: a plain replace deletes the old file first, and a failure in between would lose both
-				Files.move(aside, file, StandardCopyOption.ATOMIC_MOVE);
+				step.run();
 				return;
 			} catch (FileSystemException e) {
-				// an antivirus or the indexer looking at the file lets go of it in a moment
-				if (attempt == 5) {
-					Files.deleteIfExists(aside);
-					throw e;
-				}
+				if (attempt == 5) throw e;
 				LockSupport.parkNanos(20_000_000L);
 			}
 		}

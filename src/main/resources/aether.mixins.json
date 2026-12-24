@@ -8,6 +8,7 @@
 		"DisconnectedScreenAccessor",
 		"CommandHistoryMixin",
 		"ReplayFrameMixin",
+		"DeathMixin",
 		"WindowMixin",
 		"AbstractContainerScreenAccessor",
 		"AnvilScreenAccessor",

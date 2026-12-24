@@ -198,21 +198,23 @@ public final class ReplayRecorder {
 		}
 	}
 
-	/** Glues the newest pieces covering about seconds into an mp4; runs ffmpeg, so call it off the render thread. */
-	public Path save(Path folder, String name, int seconds) throws IOException, InterruptedException {
-		input.flush();
+	/**
+	 * Glues the pieces covering about seconds before the moment end into an mp4. The moment can have passed a while ago
+	 * (another replay was being saved), as long as the ring still holds it. Runs ffmpeg, so call it off the render thread.
+	 */
+	public Path save(Path folder, String name, int seconds, long end) throws IOException, InterruptedException {
+		if (alive()) input.flush();
 		// the newest piece is still being written; waiting for the next one to start leaves it whole, so the save takes in
 		// up to two seconds after the key as well, and nothing ends on a broken frame
 		List<Path> pieces = pieces();
 		if (pieces.isEmpty()) throw new IOException("nothing recorded yet");
-		Path writing = pieces.get(pieces.size() - 1);
+		Path writing = pieces.stream().filter(p -> p.toFile().lastModified() >= end).findFirst().orElse(pieces.get(pieces.size() - 1));
 		long until = System.currentTimeMillis() + (SEGMENT_SECONDS + 2) * 1000L;
 		while (System.currentTimeMillis() < until && pieces.get(pieces.size() - 1).equals(writing) && alive()) {
 			Thread.sleep(100);
 			pieces = pieces();
 		}
-		int end = pieces.indexOf(writing);
-		pieces = pieces.subList(0, end + 1);
+		pieces = pieces.subList(0, pieces.indexOf(writing) + 1);
 		int keep = Math.min(pieces.size(), seconds / SEGMENT_SECONDS + 1);
 		pieces = pieces.subList(pieces.size() - keep, pieces.size());
 		// the pieces are copied first: ffmpeg goes on overwriting the oldest one while this one reads

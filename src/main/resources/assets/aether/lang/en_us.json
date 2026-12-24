@@ -530,6 +530,8 @@
   "aether.setting.instant_replay.quality": "Quality",
   "aether.setting.instant_replay.sound": "Game sound",
   "aether.setting.instant_replay.save_key": "Save",
+  "aether.setting.instant_replay.death_clip": "Clip of a death",
+  "aether.setting.instant_replay.death_length": "Clip length",
   "aether.instant_replay.saved": "Replay saved: %s",
   "aether.instant_replay.not_saved": "Replay not saved: %s",
   "aether.instant_replay.failed": "Replay: ffmpeg didn't start",

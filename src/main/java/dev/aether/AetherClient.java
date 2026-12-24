@@ -44,6 +44,7 @@ public class AetherClient implements ClientModInitializer {
 		warmUp.start();
 		dev.aether.ui.AccountChip.register();
 		ModuleManager.init();
+		dev.aether.util.Journal.init();
 		ConfigManager.init();
 		Friends.load();
 
@@ -129,6 +130,7 @@ public class AetherClient implements ClientModInitializer {
 		dev.aether.ui.HudEditor.installInChat();
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
 			ConfigManager.saveAll();
+			dev.aether.util.Journal.add("stop");
 			dev.aether.util.SafeFile.flush();
 		});
 	}
