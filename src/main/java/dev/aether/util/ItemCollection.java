@@ -13,8 +13,6 @@ import net.minecraft.commands.arguments.item.ItemParser;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.world.item.ItemStack;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -62,9 +60,10 @@ public final class ItemCollection {
 
 	public static List<Saved> load(HolderLookup.Provider registries) {
 		List<Saved> list = new ArrayList<>();
-		if (!Files.exists(FILE)) return list;
 		try {
-			for (JsonElement e : JsonParser.parseString(Files.readString(FILE, StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonArray("items")) {
+			String text = SafeFile.read(FILE);
+			if (text == null) return list;
+			for (JsonElement e : JsonParser.parseString(text).getAsJsonObject().getAsJsonArray("items")) {
 				JsonObject o = e.getAsJsonObject();
 				try {
 					list.add(new Saved(read(o.get("item").getAsString(), o.has("count") ? o.get("count").getAsInt() : 1, registries), o.has("folder") ? o.get("folder").getAsString() : ""));
@@ -90,10 +89,6 @@ public final class ItemCollection {
 		}
 		JsonObject root = new JsonObject();
 		root.add("items", array);
-		try {
-			SafeFile.write(FILE, new GsonBuilder().setPrettyPrinting().create().toJson(root));
-		} catch (Exception e) {
-			AetherClient.LOG.error("Could not save items", e);
-		}
+		SafeFile.later(FILE, () -> new GsonBuilder().setPrettyPrinting().create().toJson(root));
 	}
 }

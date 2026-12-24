@@ -576,10 +576,6 @@ public class ServerShortcuts extends Module {
 		JsonObject root = new JsonObject();
 		root.add("shortcuts", list);
 		if (navigatorRoute != null) root.add("navigator", write(navigatorRoute));
-		try {
-			dev.aether.util.SafeFile.write(FILE, GSON.toJson(root));
-		} catch (IOException e) {
-			AetherClient.LOG.error("Could not save shortcuts", e);
-		}
+		dev.aether.util.SafeFile.later(FILE, () -> GSON.toJson(root));
 	}
 }

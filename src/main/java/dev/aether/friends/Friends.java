@@ -154,10 +154,6 @@ public final class Friends {
 		FRIENDS.values().forEach(list::add);
 		o.add("friends", list);
 		o.addProperty("pvp", pvp);
-		try {
-			dev.aether.util.SafeFile.write(FILE, GSON.toJson(o));
-		} catch (IOException e) {
-			AetherClient.LOG.error("Could not save friends", e);
-		}
+		dev.aether.util.SafeFile.later(FILE, () -> GSON.toJson(o));
 	}
 }
