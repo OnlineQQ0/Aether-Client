@@ -115,7 +115,10 @@ public class ServerShortcuts extends Module {
 	private long hubSince, arrivedAt;
 	/** For the journal: a finished route that hasn't been seen to lead anywhere yet, and whether the last one got in. */
 	private Shortcut unconfirmed;
+	private long movedAt;
 	private boolean gotIn;
+	/** What the new world puts into the hotbar comes a moment after the world. */
+	private static final long INVENTORY_WAIT = 2_000;
 	/**
 	 * Still in the hub's world this long after a route, with the hub's item in hand: the mode didn't let us in, and the
 	 * hub said so in words not recognised as a refusal (a restart, an update). Going again beats standing there.
@@ -268,9 +271,10 @@ public class ServerShortcuts extends Module {
 		return lastRoute != null && ConfigManager.serverKey(lastRoute.ip).equals(ConfigManager.serverKey(ip)) ? lastRoute : null;
 	}
 
-	/** The full hub and its "wait" leave the player where they were: a route has got in when the world changed or, in the same one, the hub's item is gone. */
+	/** A full mode leaves the player in the hub, or in another hub: a route has got in when the hub's item is gone from the hotbar. */
 	private void confirmArrival(long now) {
-		if (mc.level == finishedLevel && (now - finishedAt < AFTER_ROUTE || triggerInHotbar(unconfirmed))) return;
+		if (movedAt == 0 && mc.level != finishedLevel) movedAt = now;
+		if (now < (movedAt != 0 ? movedAt + INVENTORY_WAIT : finishedAt + AFTER_ROUTE) || triggerInHotbar(unconfirmed)) return;
 		dev.aether.util.Journal.addOnline("mode", "route", unconfirmed.name);
 		unconfirmed = null;
 		gotIn = true;
@@ -453,6 +457,7 @@ public class ServerShortcuts extends Module {
 					finishedAt = now;
 					finishedLevel = mc.level;
 					unconfirmed = running;
+					movedAt = 0;
 					arrived(running);
 				}
 				if (step >= running.steps.size()) stage = Stage.DONE;
