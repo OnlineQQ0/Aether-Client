@@ -114,8 +114,11 @@ public final class Deaths {
 		Hit killer = fatal;
 		if (killer == null || killer.name == null) {
 			Hit named = named(message);
-			if (named != null) killer = named;
-			else if ((killer == null || killer.kind.equals("world")) && byPlayer != null && place.at - byPlayer.at < CREDIT_WITHIN) killer = byPlayer;
+			boolean byWorld = killer == null || killer.kind.equals("world");
+			boolean credit = byPlayer != null && place.at - byPlayer.at < CREDIT_WITHIN;
+			// the hit knows the weapon, the message mostly doesn't
+			if (credit && (named == null ? byWorld : named.name.equals(byPlayer.name))) killer = byPlayer;
+			else if (named != null) killer = named;
 		}
 		last = byPlayer = null;
 		if (place.server != null) {

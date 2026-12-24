@@ -206,6 +206,8 @@ public class AutoReconnect extends Module {
 		final Kick kick;
 		final long at;
 		boolean stopped;
+		/** Added again when the screen is set up again, which keeps what is there. */
+		Button now, cancel;
 
 		Countdown(Screen screen, Kick kick, long at, boolean stopped) {
 			this.screen = screen;
@@ -226,6 +228,8 @@ public class AutoReconnect extends Module {
 		}
 		if (countdown == null || countdown.screen != screen) countdown = start(screen);
 		Countdown current = countdown;
+		Screens.getButtons(screen).remove(current.now);
+		Screens.getButtons(screen).remove(current.cancel);
 		int bottom = 0;
 		for (AbstractWidget widget : Screens.getButtons(screen)) bottom = Math.max(bottom, widget.getY() + widget.getHeight());
 		int x = screen.width / 2 - 100, y = Math.max(bottom + 6, screen.height / 2);
@@ -237,6 +241,8 @@ public class AutoReconnect extends Module {
 			forgetSession();
 		}).bounds(x, y + 24, 200, 20).build();
 		cancel.visible = !current.stopped;
+		current.now = now;
+		current.cancel = cancel;
 		Screens.getButtons(screen).add(now);
 		Screens.getButtons(screen).add(cancel);
 		ScreenEvents.afterTick(screen).register(s -> {
