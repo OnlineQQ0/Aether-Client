@@ -5,6 +5,7 @@ import dev.aether.mixin.GuiAccessor;
 import dev.aether.modules.ItemHud;
 import dev.aether.ui.Draw;
 import dev.aether.ui.L;
+import dev.aether.ui.Label;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -61,12 +62,12 @@ public final class VanillaHud {
 		board.listPlayerScores(objective).stream().filter(e -> !e.isHidden()).sorted(ORDER).limit(15).forEach(e -> {
 			Component name = PlayerTeam.formatNameForTeam(board.getPlayersTeam(e.owner()), e.ownerName());
 			Component score = e.formatValue(format);
-			lines.add(new Line(name, score, font.width(score)));
+			lines.add(new Line(name, score, Label.of(score, false).width));
 		});
 		Component title = objective.getDisplayName();
-		int titleW = font.width(title), colon = font.width(": ");
+		int titleW = Label.of(title, false).width, colon = font.width(": ");
 		int width = titleW;
-		for (Line l : lines) width = Math.max(width, font.width(l.name) + (l.scoreWidth > 0 ? colon + l.scoreWidth : 0));
+		for (Line l : lines) width = Math.max(width, Label.of(l.name, false).width + (l.scoreWidth > 0 ? colon + l.scoreWidth : 0));
 		final int w = width, h = (lines.size() + 1) * LINE + 3;
 		return new ItemHud.Custom() {
 			@Override
@@ -81,12 +82,12 @@ public final class VanillaHud {
 
 			@Override
 			public void draw(GuiGraphics g, int x, int y, boolean background) {
-				g.drawString(font, title, x + w / 2 - titleW / 2, y, 0xFFFFFFFF, !background);
+				Label.of(title, !background).draw(g, x + w / 2 - titleW / 2, y, 0xFFFFFFFF);
 				g.fill(x, y + LINE, x + w, y + LINE + 1, 0x30FFFFFF);
 				int ly = y + LINE + 3;
 				for (Line l : lines) {
-					g.drawString(font, l.name, x, ly, 0xFFFFFFFF, !background);
-					g.drawString(font, l.score, x + w - l.scoreWidth, ly, 0xFFFFFFFF, !background);
+					Label.of(l.name, !background).draw(g, x, ly, 0xFFFFFFFF);
+					Label.of(l.score, !background).draw(g, x + w - l.scoreWidth, ly, 0xFFFFFFFF);
 					ly += LINE;
 				}
 			}
@@ -98,9 +99,8 @@ public final class VanillaHud {
 		List<LerpingBossEvent> events = new ArrayList<>(overlay.aether$events().values());
 		if (events.isEmpty()) return editing ? placeholder(L.ui("hud.bossbar", "Boss bar"), BAR_W, 14) : null;
 		if (events.size() > 6) events = events.subList(0, 6);
-		Font font = mc().font;
 		int width = BAR_W;
-		for (LerpingBossEvent e : events) width = Math.max(width, font.width(e.getName()));
+		for (LerpingBossEvent e : events) width = Math.max(width, Label.of(e.getName(), true).width);
 		final int w = width, h = events.size() * 19 - 5;
 		final List<LerpingBossEvent> shown = events;
 		return new ItemHud.Custom() {
@@ -118,7 +118,8 @@ public final class VanillaHud {
 			public void draw(GuiGraphics g, int x, int y, boolean background) {
 				int ey = y;
 				for (LerpingBossEvent e : shown) {
-					g.drawString(font, e.getName(), x + w / 2 - font.width(e.getName()) / 2, ey, 0xFFFFFFFF);
+					Label name = Label.of(e.getName(), true);
+					name.draw(g, x + w / 2 - name.width / 2, ey, 0xFFFFFFFF);
 					overlay.aether$drawBar(g, x + (w - BAR_W) / 2, ey + LINE, e);
 					ey += 19;
 				}

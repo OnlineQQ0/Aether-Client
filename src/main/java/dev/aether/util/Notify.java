@@ -81,13 +81,21 @@ public final class Notify {
 		return Math.max(20, 8 + mc.font.split(Component.literal(t.text), WIDTH - 26).size() * 10);
 	}
 
+	/** Each message's height, worked out once a tick with the layout and not again on every frame. */
+	private static int[] heights(Minecraft mc, List<Toast> toasts) {
+		int[] heights = new int[toasts.size()];
+		for (int i = 0; i < heights.length; i++) heights[i] = toastHeight(mc, toasts.get(i));
+		return heights;
+	}
+
 	/** The HUD element: toasts stacked, the newest nearest the screen edge the element sits by. */
 	public static ItemHud.Custom element(boolean editing) {
 		Minecraft mc = Minecraft.getInstance();
 		List<Toast> toasts = shown(editing);
 		if (toasts.isEmpty()) return null;
+		int[] heights = heights(mc, toasts);
 		int total = 0;
-		for (Toast t : toasts) total += toastHeight(mc, t) + 3;
+		for (int h : heights) total += h + 3;
 		int full = total - 3;
 		return new ItemHud.Custom() {
 			@Override
@@ -105,8 +113,9 @@ public final class Notify {
 				long now = Util.getMillis(), life = editing ? Long.MAX_VALUE : life();
 				boolean right = x + WIDTH / 2 > g.guiWidth() / 2;
 				int ty = y;
-				for (Toast t : toasts) {
-					int h = toastHeight(mc, t);
+				for (int i = 0; i < heights.length; i++) {
+					Toast t = toasts.get(i);
+					int h = heights[i];
 					long age = now - t.at;
 					float in = Math.min(1, age / (float) IN), out = editing ? 1 : Math.min(1, (life - age) / (float) OUT);
 					float shown = Math.max(0, Math.min(in, out));

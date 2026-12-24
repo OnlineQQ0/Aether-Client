@@ -20,6 +20,8 @@ import org.joml.Matrix4fStack;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 
@@ -71,14 +73,29 @@ public final class SkyDome {
 		b.addVertex((float) (Math.sin(lat) * Math.cos(lon)) * RADIUS, (float) Math.cos(lat) * RADIUS, (float) (Math.sin(lat) * Math.sin(lon)) * RADIUS).setUv(u, v);
 	}
 
+	/** One picture waiting for the pass that draws them all. */
+	private record Picture(AbstractTexture texture, GpuBufferSlice transform, GpuBuffer vertices, int first, int indices) {
+	}
+
+	private static final List<Picture> PICTURES = new ArrayList<>();
+
 	/** The picture wrapped around the whole sky, oriented by the pose, tinted and dimmed by the colour. */
 	public static void dome(PoseStack pose, Identifier texture, float r, float g, float b, float alpha) {
+		dome(pose, texture, 0, 1, r, g, b, alpha);
+	}
+
+	/**
+	 * Only the belt of the sky between two heights of the picture (0 straight up, 1 straight down): where a picture is
+	 * black it adds nothing, but the video card would still go over every pixel of it.
+	 */
+	public static void dome(PoseStack pose, Identifier texture, float from, float to, float r, float g, float b, float alpha) {
 		if (alpha <= 0.004f) return;
 		if (sphere == null) build();
+		int first = (int) Math.floor(from * STACKS), last = (int) Math.ceil(to * STACKS), ring = sphereIndices / STACKS;
 		Matrix4fStack view = RenderSystem.getModelViewStack();
 		view.pushMatrix();
 		view.mul(pose.last().pose());
-		draw(view, texture, sphere, sphereIndices, r, g, b, alpha);
+		add(view, texture, sphere, first * ring, (last - first) * ring, r, g, b, alpha);
 		view.popMatrix();
 	}
 
@@ -91,25 +108,33 @@ public final class SkyDome {
 		view.mul(pose.last().pose());
 		view.translate(0, RADIUS, 0);
 		view.scale(size, 1, size);
-		draw(view, texture, quad, 6, r, g, b, alpha);
+		add(view, texture, quad, 0, 6, r, g, b, alpha);
 		view.popMatrix();
 	}
 
-	private static void draw(Matrix4f view, Identifier texture, GpuBuffer vertices, int indices, float r, float g, float b, float alpha) {
+	private static void add(Matrix4f view, Identifier texture, GpuBuffer vertices, int first, int indices, float r, float g, float b, float alpha) {
+		AbstractTexture picture = Minecraft.getInstance().getTextureManager().getTexture(texture);
+		PICTURES.add(new Picture(picture, RenderSystem.getDynamicUniforms().writeTransform(view, new Vector4f(r, g, b, alpha), new Vector3f(), new Matrix4f()), vertices, first, indices));
+	}
+
+	/** Draws everything added since the last time, in one pass. */
+	public static void draw() {
+		if (PICTURES.isEmpty()) return;
 		Minecraft mc = Minecraft.getInstance();
-		AbstractTexture tex = mc.getTextureManager().getTexture(texture);
-		GpuBufferSlice transform = RenderSystem.getDynamicUniforms().writeTransform(view, new Vector4f(r, g, b, alpha), new Vector3f(), new Matrix4f());
 		GpuTextureView color = mc.getMainRenderTarget().getColorTextureView(), depth = mc.getMainRenderTarget().getDepthTextureView();
 		RenderSystem.AutoStorageIndexBuffer quads = RenderSystem.getSequentialBuffer(VertexFormat.Mode.QUADS);
-		GpuBuffer index = quads.getBuffer(indices);
+		GpuBuffer index = quads.getBuffer(sphereIndices);
 		try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Aether sky", color, OptionalInt.empty(), depth, OptionalDouble.empty())) {
 			pass.setPipeline(RenderPipelines.CELESTIAL);
 			RenderSystem.bindDefaultUniforms(pass);
-			pass.setUniform("DynamicTransforms", transform);
-			pass.bindTexture("Sampler0", tex.getTextureView(), tex.getSampler());
-			pass.setVertexBuffer(0, vertices);
 			pass.setIndexBuffer(index, quads.type());
-			pass.drawIndexed(0, 0, indices, 1);
+			for (Picture picture : PICTURES) {
+				pass.setUniform("DynamicTransforms", picture.transform);
+				pass.bindTexture("Sampler0", picture.texture.getTextureView(), picture.texture.getSampler());
+				pass.setVertexBuffer(0, picture.vertices);
+				pass.drawIndexed(0, picture.first, picture.indices, 1);
+			}
 		}
+		PICTURES.clear();
 	}
 }

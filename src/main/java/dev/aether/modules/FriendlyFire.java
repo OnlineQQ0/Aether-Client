@@ -30,9 +30,16 @@ public class FriendlyFire extends Module {
 	@Override
 	public void onTick() {
 		friendInLine = null;
-		if (Friends.pvp) return;
+		if (Friends.pvp || !friendAround()) return;
 		Entity hit = ModuleManager.TRAJECTORIES.predictHeldHit();
 		if (hit != null && Friends.isFriend(hit)) friendInLine = hit;
+	}
+
+	/** Working out where a throw would land is only worth it with a friend in sight. */
+	private boolean friendAround() {
+		if (Friends.none()) return false;
+		for (var player : mc.level.players()) if (Friends.isFriend(player)) return true;
+		return false;
 	}
 
 	@Override

@@ -16,6 +16,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -76,13 +77,23 @@ public final class ProjectileSim {
 	 */
 	public static Result run(Vec3 pos, Vec3 velocity, Physics physics, Entity self, Entity owner, int maxTicks) {
 		Level level = Minecraft.getInstance().level;
-		List<Vec3> points = new ArrayList<>();
+		List<Vec3> points = new ArrayList<>(64);
 		points.add(pos);
 		Vec3 vel = velocity;
-		Entity context = self != null ? self : Minecraft.getInstance().player;
+		CollisionContext context = CollisionContext.of(self != null ? self : Minecraft.getInstance().player);
+		BlockPos.MutableBlockPos block = new BlockPos.MutableBlockPos();
+		List<Entity> near = List.of();
+		boolean askedInWater = false;
+		int askedUntil = 0;
 
 		for (int tick = 0; tick < maxTicks; tick++) {
-			boolean inWater = level.getFluidState(BlockPos.containing(pos)).is(FluidTags.WATER);
+			boolean inWater = level.getFluidState(block.set(pos.x, pos.y, pos.z)).is(FluidTags.WATER);
+			if (tick >= askedUntil || inWater != askedInWater) {
+				// what the next stretch of the path passes is asked for once, not for every step of it
+				near = level.getEntities(self, stretch(pos, vel, physics, inWater), e -> e.isPickable() && !e.isSpectator() && e.isAlive());
+				askedInWater = inWater;
+				askedUntil = tick + STRETCH;
+			}
 			if (!physics.moveFirst) {
 				vel = vel.subtract(0, physics.gravity, 0).scale(inWater ? physics.waterDrag : physics.drag);
 			} else if (inWater) {
@@ -96,17 +107,16 @@ public final class ProjectileSim {
 			Entity hitEntity = null;
 			Vec3 entityHit = null;
 			double best = Double.MAX_VALUE;
-			AABB sweep = new AABB(pos, limit).inflate(1.0);
-			boolean ownerImmune = tick < 2;
-			for (Entity e : level.getEntities(self, sweep, e -> e.isPickable() && !e.isSpectator() && e.isAlive() && !(ownerImmune && e == owner))) {
+			for (Entity e : near) {
+				// a projectile can't hit its shooter during the first ticks
+				if (tick < 2 && e == owner) continue;
 				Optional<Vec3> clip = e.getBoundingBox().inflate(0.3).clip(pos, limit);
-				if (clip.isPresent()) {
-					double d = pos.distanceToSqr(clip.get());
-					if (d < best) {
-						best = d;
-						hitEntity = e;
-						entityHit = clip.get();
-					}
+				if (clip.isEmpty()) continue;
+				double d = pos.distanceToSqr(clip.get());
+				if (d < best) {
+					best = d;
+					hitEntity = e;
+					entityHit = clip.get();
 				}
 			}
 
@@ -128,6 +138,31 @@ public final class ProjectileSim {
 			if (pos.y < level.getMinY() - 64) break;
 		}
 		return new Result(points, null, null, maxTicks);
+	}
+
+	private static final int STRETCH = 12;
+
+	/** The box around the next steps of the path as long as nothing is in the way, with room for what stands beside it. */
+	private static AABB stretch(Vec3 pos, Vec3 vel, Physics physics, boolean inWater) {
+		double x = pos.x, y = pos.y, z = pos.z, vx = vel.x, vy = vel.y, vz = vel.z, drag = inWater ? physics.waterDrag : physics.drag;
+		double x1 = x, y1 = y, z1 = z, x2 = x, y2 = y, z2 = z;
+		for (int i = 0; i < STRETCH; i++) {
+			// the exact order of the steps doesn't matter here: the box has a block to spare on every side
+			vy -= physics.gravity;
+			vx *= drag;
+			vy *= drag;
+			vz *= drag;
+			x += vx;
+			y += vy;
+			z += vz;
+			x1 = Math.min(x1, x);
+			y1 = Math.min(y1, y);
+			z1 = Math.min(z1, z);
+			x2 = Math.max(x2, x);
+			y2 = Math.max(y2, y);
+			z2 = Math.max(z2, z);
+		}
+		return new AABB(x1, y1, z1, x2, y2, z2).inflate(1.5);
 	}
 
 	/** Initial velocity of a projectile shot with {@code Projectile.shootFromRotation}. */

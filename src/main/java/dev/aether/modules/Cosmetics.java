@@ -46,6 +46,21 @@ public class Cosmetics extends Module {
 	/** The skin with the chosen cape put in; the same skin when there is nothing to put in. */
 	public PlayerSkin dress(PlayerSkin skin) {
 		if (!isEnabled()) return skin;
+		// the skin is asked for several times a frame; the file is looked at once a second
+		long now = net.minecraft.util.Util.getMillis();
+		boolean look = cape.is("From file") && now - fileSeen > 1000;
+		if (skin.equals(plain) && cape.get().equals(dressedIn) && !look) return dressed;
+		if (look) fileSeen = now;
+		plain = skin;
+		dressedIn = cape.get();
+		return dressed = withCape(skin);
+	}
+
+	private PlayerSkin plain, dressed;
+	private String dressedIn;
+	private long fileSeen;
+
+	private PlayerSkin withCape(PlayerSkin skin) {
 		ClientAsset.Texture texture = switch (cape.get()) {
 			case "Night" -> resource("night");
 			case "Obsidian" -> resource("obsidian");

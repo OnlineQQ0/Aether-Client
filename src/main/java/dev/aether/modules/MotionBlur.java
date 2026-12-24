@@ -74,13 +74,12 @@ public class MotionBlur extends Module {
 	 * camera, so the camera's own movement between frames is added from its positions.
 	 */
 	public void render(GraphicsResourceAllocator pool, Matrix4fc projection, Matrix4fc view, Vec3 position) {
-		PostChain chain = mc.getShaderManager().getPostChain(CHAIN, LevelTargetBundle.MAIN_TARGETS);
-		if (chain == null || !prepare(chain)) return;
-
 		long now = System.nanoTime();
 		float seconds = (now - lastFrame) / 1e9f;
 		lastFrame = now;
-		Matrix4f viewProjection = new Matrix4f(projection).mul(view);
+		Matrix4f viewProjection = projection.mul(view, new Matrix4f());
+		// standing still there is nothing to blur, and two passes over the whole screen would only copy it
+		if (position.equals(lastPosition) && viewProjection.equals(lastViewProjection, 1.0E-6f)) return;
 		// after a pause or a teleport the previous frame says nothing about this one's motion
 		boolean fresh = lastPosition == null || seconds > 0.25f || position.distanceToSqr(lastPosition) > 64;
 
@@ -97,6 +96,9 @@ public class MotionBlur extends Module {
 		}
 		lastViewProjection.set(viewProjection);
 		lastPosition = position;
+		if (fresh) return;
+		PostChain chain = mc.getShaderManager().getPostChain(CHAIN, LevelTargetBundle.MAIN_TARGETS);
+		if (chain == null || !prepare(chain)) return;
 
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			ByteBuffer bytes = stack.calloc(UNIFORM_SIZE);

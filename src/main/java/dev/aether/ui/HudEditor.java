@@ -35,6 +35,7 @@ public final class HudEditor {
 
 	private int width, height;
 	private List<Box> boxes = new ArrayList<>();
+	private int laidOutTick = -1;
 	private Group dragGroup;
 	private double grabX, grabY;
 	private boolean snappedX, snappedY;
@@ -120,7 +121,10 @@ public final class HudEditor {
 		Draw.pixelScale = (float) mc.getWindow().getGuiScale();
 		Draw.fade = 1;
 		// the full editor also shows empty elements, so they can be placed; the chat shows the HUD as it is
-		boxes = hud.layout(width, height, !inChat);
+		boolean moving = dragGroup != null || dragItem != null || menuGroup != null;
+		int tick = mc.player.tickCount;
+		if (!inChat || moving || tick != laidOutTick) boxes = hud.layout(width, height, !inChat);
+		laidOutTick = tick;
 
 		if (dragGroup != null) {
 			if (snappedX) g.fill(width / 2, 0, width / 2 + 1, height, t().accent(0x90));

@@ -11,15 +11,20 @@ import dev.aether.setting.StringSetting;
 import dev.aether.util.RenderTypes3D;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -58,15 +63,39 @@ public class LootHighlight extends Module {
 		return extraIds;
 	}
 
+	/** The answer for each kind of item; asked about every drop on every frame, it only changes with the settings. */
+	private final Map<Item, Boolean> kinds = new IdentityHashMap<>();
+	/** Drops worth a column in this tick. */
+	private final List<ItemEntity> marked = new ArrayList<>();
+
 	public boolean matches(ItemStack stack) {
 		if (stack.isEmpty()) return false;
-		String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
-		if (elytra.get() && stack.is(Items.ELYTRA)) return true;
-		if (totems.get() && stack.is(Items.TOTEM_OF_UNDYING)) return true;
-		if (gapples.get() && stack.is(Items.ENCHANTED_GOLDEN_APPLE)) return true;
-		if (netherite.get() && id.startsWith("netherite_") && !id.equals("netherite_scrap")) return true;
 		if (enchanted.get() && stack.isEnchanted()) return true;
-		return extraIds().contains(id);
+		return kinds.computeIfAbsent(stack.getItem(), this::matchesKind);
+	}
+
+	private boolean matchesKind(Item item) {
+		if (item == Items.ELYTRA) return elytra.get();
+		if (item == Items.TOTEM_OF_UNDYING) return totems.get();
+		if (item == Items.ENCHANTED_GOLDEN_APPLE) return gapples.get();
+		String id = BuiltInRegistries.ITEM.getKey(item).getPath();
+		return netherite.get() && id.startsWith("netherite_") && !id.equals("netherite_scrap") || extraIds().contains(id);
+	}
+
+	@Override
+	public void onTick() {
+		// once a tick, so a changed setting shows right away
+		kinds.clear();
+		marked.clear();
+		if (!beam.get()) return;
+		for (Entity entity : mc.level.entitiesForRendering()) {
+			if (entity instanceof ItemEntity item && matches(item.getItem()) && item.distanceToSqr(mc.player) < 100 * 100) marked.add(item);
+		}
+	}
+
+	@Override
+	public void onDisable() {
+		marked.clear();
 	}
 
 	/** How much larger this dropped item is drawn. */
@@ -75,35 +104,28 @@ public class LootHighlight extends Module {
 	}
 
 	public void render(WorldRenderContext context) {
-		if (!isEnabled() || !beam.get() || mc.level == null || mc.player == null) return;
+		if (!isEnabled() || marked.isEmpty() || mc.level == null || mc.player == null) return;
 		float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
 		Vec3 cam = mc.gameRenderer.getMainCamera().position();
 		PoseStack pose = context.matrices();
-		VertexConsumer lines = null;
+		VertexConsumer lines = context.consumers().getBuffer(RenderTypes3D.lines(false));
 		int rgb = color.rgb() & 0xFFFFFF;
 		float height = beamHeight.floatValue();
-		for (Entity entity : mc.level.entitiesForRendering()) {
-			if (!(entity instanceof ItemEntity item) || !matches(item.getItem()) || item.distanceToSqr(cam) > 96 * 96) continue;
-			if (lines == null) {
-				pose.pushPose();
-				pose.translate(-cam.x, -cam.y, -cam.z);
-				lines = context.consumers().getBuffer(RenderTypes3D.lines(false));
-			}
-			Vec3 at = item.getPosition(partial);
+		for (ItemEntity item : marked) {
+			if (item.isRemoved()) continue;
+			float x = (float) (Mth.lerp(partial, item.xo, item.getX()) - cam.x), z = (float) (Mth.lerp(partial, item.zo, item.getZ()) - cam.z);
+			float y = (float) (Mth.lerp(partial, item.yo, item.getY()) - cam.y) + 0.25f;
+			if (x * x + y * y + z * z > 96 * 96) continue;
 			// bright at the item, fading out toward the top
-			int steps = 6;
-			for (int i = 0; i < steps; i++) {
-				float a = i / (float) steps, b = (i + 1) / (float) steps;
-				int alpha = Math.round(230 * (1 - a) * (1 - a)) + 12;
-				segment(lines, pose.last(), at.add(0, 0.25 + height * a, 0), at.add(0, 0.25 + height * b, 0), (alpha << 24) | rgb, 7f - 4.5f * a);
+			for (int i = 0; i < STEPS; i++) {
+				float a = i / (float) STEPS, b = (i + 1) / (float) STEPS;
+				int argb = Math.round(230 * (1 - a) * (1 - a)) + 12 << 24 | rgb;
+				float width = 7f - 4.5f * a;
+				lines.addVertex(pose.last(), x, y + height * a, z).setColor(argb).setNormal(pose.last(), 0, 1, 0).setLineWidth(width);
+				lines.addVertex(pose.last(), x, y + height * b, z).setColor(argb).setNormal(pose.last(), 0, 1, 0).setLineWidth(width);
 			}
 		}
-		if (lines != null) pose.popPose();
 	}
 
-	private static void segment(VertexConsumer buffer, PoseStack.Pose pose, Vec3 a, Vec3 b, int argb, float width) {
-		Vector3f normal = new Vector3f((float) (b.x - a.x), (float) (b.y - a.y), (float) (b.z - a.z)).normalize();
-		buffer.addVertex(pose, (float) a.x, (float) a.y, (float) a.z).setColor(argb).setNormal(pose, normal).setLineWidth(width);
-		buffer.addVertex(pose, (float) b.x, (float) b.y, (float) b.z).setColor(argb).setNormal(pose, normal).setLineWidth(width);
-	}
+	private static final int STEPS = 6;
 }

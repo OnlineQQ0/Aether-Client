@@ -44,8 +44,10 @@ public class PearlTimer extends Module {
 	public void renderHud(GuiGraphics g, float partial) {
 		if (!isEnabled() || mc.player == null) return;
 		if (hideWithHud.get() && dev.aether.module.ModuleManager.ITEM_HUD.showsCooldowns()) return;
+		var active = Cooldowns.active();
+		if (active.isEmpty()) return;
 		List<Identifier> shown = new ArrayList<>();
-		for (var e : Cooldowns.active().entrySet()) {
+		for (var e : active.entrySet()) {
 			if (shown.size() >= (all.get() ? max.intValue() : 3)) break;
 			if (wanted(e.getKey())) shown.add(e.getKey());
 		}

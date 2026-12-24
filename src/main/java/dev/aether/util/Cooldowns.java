@@ -100,9 +100,21 @@ public final class Cooldowns {
 
 	/** The item to show for a cooldown: one in the inventory now, else the one it started with, else empty. */
 	public static ItemStack icon(Identifier group) {
-		ItemStack now = group.getNamespace().equals("aether") ? ItemStack.EMPTY : findItem(group);
-		return now.isEmpty() ? ICONS.getOrDefault(group, ItemStack.EMPTY) : now;
+		// asked for by everything that draws cooldowns, on every frame: the inventory is looked through once a tick
+		Minecraft mc = Minecraft.getInstance();
+		int tick = mc.player == null ? -1 : mc.player.tickCount;
+		if (tick != shownTick) {
+			SHOWN.clear();
+			shownTick = tick;
+		}
+		return SHOWN.computeIfAbsent(group, g -> {
+			ItemStack now = g.getNamespace().equals("aether") ? ItemStack.EMPTY : findItem(g);
+			return now.isEmpty() ? ICONS.getOrDefault(g, ItemStack.EMPTY) : now;
+		});
 	}
+
+	private static final Map<Identifier, ItemStack> SHOWN = new HashMap<>();
+	private static int shownTick = -1;
 
 	/** How much of a cooldown is left, 1 to 0 (0 if not cooling down). */
 	public static float fractionLeft(Identifier group) {
@@ -231,6 +243,7 @@ public final class Cooldowns {
 
 	/** Groups still cooling down, with ms left. */
 	public static Map<Identifier, Long> active() {
+		if (ACTIVE.isEmpty()) return Map.of();
 		long now = System.currentTimeMillis();
 		ACTIVE.entrySet().removeIf(e -> {
 			if (e.getValue()[1] > now) return false;

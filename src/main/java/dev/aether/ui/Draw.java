@@ -80,6 +80,11 @@ public final class Draw {
 		return plain(s).width;
 	}
 
+	/** The width of a text that is drawn with a shadow; the same number, from the line that will be drawn anyway. */
+	public static int shadowedWidth(String s) {
+		return Label.of(s, UI, 0, true).width;
+	}
+
 	public static int boldWidth(String s) {
 		return heavy(s).width;
 	}
@@ -135,6 +140,12 @@ public final class Draw {
 		float du = spot.u2() - spot.u1(), dv = spot.v2() - spot.v1();
 		begin(g).add(x1, y1, x2, y2, spot.u1() + du * fromU, spot.v1() + dv * fromV, spot.u1() + du * toU, spot.v1() + dv * toV, color);
 		end(g);
+	}
+
+	/** A plain rectangle in units; between {@link #begin} and {@link #end} it costs no element of its own. */
+	public static void fill(GuiGraphics g, int x1, int y1, int x2, int y2, int color) {
+		color = fa(color);
+		if (x2 > x1 && y2 > y1 && (color >>> 24) != 0) solid(g, x1, y1, x2, y2, color);
 	}
 
 	private static int px(int r) {
@@ -611,14 +622,34 @@ public final class Draw {
 		return (int) Math.ceil(boldWidth(s.toUpperCase()) * 0.78f);
 	}
 
+	/** A text fitted into a width: finding the breaks measures it a dozen times over, so each fit is worked out once. */
+	private record Fit(String text, int width, int lines) {
+	}
+
+	private static final java.util.Map<Fit, java.util.List<String>> FITS = new java.util.HashMap<>();
+
+	static void forgetWraps() {
+		FITS.clear();
+	}
+
+	/** Measures a piece of text that isn't going to be drawn. */
+	private static int measure(String s) {
+		return font().width(c(s));
+	}
+
 	public static String ellipsize(String s, int maxWidth) {
 		if (width(s) <= maxWidth) return s;
+		if (FITS.size() > 2000) FITS.clear();
+		return FITS.computeIfAbsent(new Fit(s, maxWidth, 0), fit -> java.util.List.of(shorten(s, maxWidth))).getFirst();
+	}
+
+	private static String shorten(String s, int maxWidth) {
 		String dots = "...";
-		int target = Math.max(0, maxWidth - width(dots));
+		int target = Math.max(0, maxWidth - measure(dots));
 		int lo = 0, hi = s.length();
 		while (lo < hi) {
 			int mid = (lo + hi + 1) / 2;
-			if (width(s.substring(0, mid)) <= target) lo = mid;
+			if (measure(s.substring(0, mid)) <= target) lo = mid;
 			else hi = mid - 1;
 		}
 		return s.substring(0, lo).stripTrailing() + dots;
@@ -626,19 +657,29 @@ public final class Draw {
 
 	/** Word-wraps to at most maxLines lines; the last one is ellipsized if text is still left over. */
 	public static java.util.List<String> wrap(String s, int maxWidth, int maxLines) {
+		if (FITS.size() > 2000) FITS.clear();
+		Fit fit = new Fit(s, maxWidth, maxLines);
+		java.util.List<String> known = FITS.get(fit);
+		if (known != null) return known;
+		java.util.List<String> lines = breakLines(s, maxWidth, maxLines);
+		FITS.put(fit, lines);
+		return lines;
+	}
+
+	private static java.util.List<String> breakLines(String s, int maxWidth, int maxLines) {
 		java.util.List<String> lines = new java.util.ArrayList<>();
 		String rest = s.strip();
 		while (!rest.isEmpty()) {
-			if (lines.size() == maxLines - 1 || width(rest) <= maxWidth) {
-				lines.add(ellipsize(rest, maxWidth));
+			if (lines.size() == maxLines - 1 || measure(rest) <= maxWidth) {
+				lines.add(measure(rest) <= maxWidth ? rest : shorten(rest, maxWidth));
 				break;
 			}
 			int cut = -1;
 			for (int i = rest.indexOf(' '); i > 0; i = rest.indexOf(' ', i + 1)) {
-				if (width(rest.substring(0, i)) > maxWidth) break;
+				if (measure(rest.substring(0, i)) > maxWidth) break;
 				cut = i;
 			}
-			if (cut < 0) cut = Math.max(1, ellipsize(rest, maxWidth).length() - 3);
+			if (cut < 0) cut = Math.max(1, shorten(rest, maxWidth).length() - 3);
 			lines.add(rest.substring(0, cut).stripTrailing());
 			rest = rest.substring(cut).strip();
 		}

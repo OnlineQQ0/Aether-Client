@@ -13,12 +13,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -47,6 +49,12 @@ public class EventTimers extends Module {
 	}
 
 	private final Map<String, Event> events = new LinkedHashMap<>();
+	/** What each boss bar said when it was last read, and the event it belongs to (null: it names none). */
+	private record Read(Component name, String key) {
+	}
+
+	private final Map<UUID, Read> bars = new HashMap<>();
+	private static final Pattern DIGIT = Pattern.compile("\\d"), HEAD_END = Pattern.compile("[|¦│•\\n]"), NOT_WORD = Pattern.compile("[^\\p{L}\\p{N}]");
 
 	public EventTimers() {
 		super("event_timers", "Event Timers", "Countdowns to airdrops and server events", Category.HUD, "clock");
@@ -64,8 +72,8 @@ public class EventTimers extends Module {
 
 	/** What comes before the time in a line is the event's name: "Mythic Airdrop | opens in 268 sec" gives "Mythic Airdrop". */
 	private static String nameOf(String text) {
-		String head = text.split("[|¦│•\\n]")[0];
-		Matcher time = Pattern.compile("\\d").matcher(head);
+		String head = HEAD_END.split(text, 2)[0];
+		Matcher time = DIGIT.matcher(head);
 		if (time.find()) head = head.substring(0, time.start());
 		String name = TAIL.matcher(head).replaceFirst("").trim();
 		return name.length() > 26 ? name.substring(0, 25) + "…" : name;
@@ -77,7 +85,7 @@ public class EventTimers extends Module {
 		if (seconds <= 0 || seconds > MAX_SECONDS) return null;
 		String name = nameOf(text);
 		if (name.isEmpty()) name = L.tr("aether.event_timers.event", "Event");
-		String key = name.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
+		String key = NOT_WORD.matcher(name.toLowerCase(Locale.ROOT)).replaceAll("");
 		long now = System.currentTimeMillis();
 		long end = now + Math.round(seconds * 1000);
 		Event e = events.get(key);
@@ -120,13 +128,22 @@ public class EventTimers extends Module {
 
 	@Override
 	public void onTick() {
+		if (events.isEmpty() && bars.isEmpty() && ((BossHealthOverlayAccessor) mc.gui.getBossOverlay()).aether$events().isEmpty()) return;
 		Set<String> seen = new HashSet<>();
+		var shown = ((BossHealthOverlayAccessor) mc.gui.getBossOverlay()).aether$events();
 		if (bossBars.get()) {
-			for (var bar : ((BossHealthOverlayAccessor) mc.gui.getBossOverlay()).aether$events().values()) {
-				String key = read(bar.getName().getString(), true);
-				if (key != null) seen.add(key);
+			for (var entry : shown.entrySet()) {
+				Component name = entry.getValue().getName();
+				Read last = bars.get(entry.getKey());
+				// the server puts a new text into the bar when it changes one; the same object says what it said before
+				if (last == null || last.name != name || last.key != null && !events.containsKey(last.key)) {
+					last = new Read(name, read(name.getString(), true));
+					bars.put(entry.getKey(), last);
+				}
+				if (last.key != null) seen.add(last.key);
 			}
 		}
+		if (bars.size() > shown.size()) bars.keySet().retainAll(shown.keySet());
 		long now = System.currentTimeMillis();
 		for (var it = events.entrySet().iterator(); it.hasNext(); ) {
 			var entry = it.next();

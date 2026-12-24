@@ -41,6 +41,8 @@ public class CustomSky extends Module {
 	private static final net.minecraft.resources.Identifier AURORA = net.minecraft.resources.Identifier.fromNamespaceAndPath("aether", "textures/sky/aurora.png");
 	private static final net.minecraft.resources.Identifier CIRRUS = net.minecraft.resources.Identifier.fromNamespaceAndPath("aether", "textures/sky/cirrus.png");
 	private static final net.minecraft.resources.Identifier GLOW = net.minecraft.resources.Identifier.fromNamespaceAndPath("aether", "textures/sky/glow.png");
+	/** The heights of the picture the aurora takes up; the rest of it is black. */
+	private static final float AURORA_TOP = 0.23f, AURORA_BOTTOM = 0.47f;
 	private boolean overworld;
 
 	/** 0 by day, 1 in full night; and how clear the weather is. Remembered from the last sky frame for the fog. */
@@ -127,11 +129,11 @@ public class CustomSky extends Module {
 			dark = dark * dark * (3 - 2 * dark);
 			pose.pushPose();
 			pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees((float) (seconds * 0.35 % 360)));
-			dev.aether.util.SkyDome.dome(pose, AURORA, 1, 1, 1, dark * clear * 0.7f * breathe);
+			dev.aether.util.SkyDome.dome(pose, AURORA, AURORA_TOP, AURORA_BOTTOM, 1, 1, 1, dark * clear * 0.7f * breathe);
 			pose.popPose();
 			pose.pushPose();
 			pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees((float) (137 - seconds * 0.22 % 360)));
-			dev.aether.util.SkyDome.dome(pose, AURORA, 0.8f, 1, 1, dark * clear * 0.5f * (1.5f - breathe));
+			dev.aether.util.SkyDome.dome(pose, AURORA, AURORA_TOP, AURORA_BOTTOM, 0.8f, 1, 1, dark * clear * 0.5f * (1.5f - breathe));
 			pose.popPose();
 		}
 		if (cirrus.get()) {
@@ -139,7 +141,7 @@ public class CustomSky extends Module {
 			int tint = mix(0xFFFFFF, p[4], Math.min(1, night * 1.6f));
 			pose.pushPose();
 			pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees((float) (seconds * 0.12 % 360)));
-			dev.aether.util.SkyDome.dome(pose, CIRRUS, (tint >> 16 & 255) / 255f, (tint >> 8 & 255) / 255f, (tint & 255) / 255f, day * clear * 0.9f);
+			dev.aether.util.SkyDome.dome(pose, CIRRUS, 0, 0.5f, (tint >> 16 & 255) / 255f, (tint >> 8 & 255) / 255f, (tint & 255) / 255f, day * clear * 0.9f);
 			pose.popPose();
 		}
 		if (halo.get()) {
@@ -156,6 +158,7 @@ public class CustomSky extends Module {
 			pose.popPose();
 			pose.popPose();
 		}
+		dev.aether.util.SkyDome.draw();
 	}
 
 	/** How many stars the sky is built with. */
