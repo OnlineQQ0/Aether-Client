@@ -8,6 +8,13 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.sp
+import com.sun.jna.Library
+import com.sun.jna.Memory
+import com.sun.jna.Native
+import com.sun.jna.Pointer
+import com.sun.jna.WString
+import com.sun.jna.ptr.IntByReference
+import com.sun.jna.ptr.PointerByReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -17,81 +24,82 @@ import java.time.Duration
 data class Load(val cpu: Double, val gpu: Double?, val ramMb: Long)
 
 /**
- * Measures the running games while the page is open. Processor time comes from Java itself; memory and the video card
- * from one PowerShell process (Windows' own performance counters, the ones Task Manager shows), which quits when it is
- * closed or when the launcher is gone.
+ * Measures the running games while the page is open: processor time from Java itself, memory and the video card from
+ * Windows' own counters, the ones Task Manager shows.
  */
 class LoadMeter : AutoCloseable {
 	private class Seen(val cpu: Duration, val at: Long)
 
 	private val previous = HashMap<Long, Seen>()
-	@Volatile
-	private var counters: Map<Long, Pair<Long, Double>> = emptyMap()
-	private val watcher: Process? = runCatching {
-		ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script(ProcessHandle.current().pid()))
-			.redirectErrorStream(true).start()
-	}.getOrNull()
-
-	init {
-		val watcher = watcher
-		if (watcher != null) Thread({
-			val batch = HashMap<Long, Pair<Long, Double>>()
-			watcher.inputStream.bufferedReader().forEachLine { line ->
-				if (line == "end") {
-					counters = HashMap(batch)
-					batch.clear()
-					return@forEachLine
-				}
-				val parts = line.trim().split(' ')
-				val pid = parts.getOrNull(0)?.toLongOrNull() ?: return@forEachLine
-				batch[pid] = (parts.getOrNull(1)?.toLongOrNull() ?: 0L) to (parts.getOrNull(2)?.toDoubleOrNull() ?: 0.0)
-			}
-		}, "load-meter").apply { isDaemon = true }.start()
-	}
+	private val engines = runCatching { GpuEngines() }.getOrNull()
 
 	/** The load of each game since the last call; a game seen for the first time has no processor share yet. */
 	fun sample(games: Map<String, ProcessHandle>): Map<String, Load> {
 		val now = System.nanoTime()
 		val cores = Runtime.getRuntime().availableProcessors()
-		val seen = counters
+		val gpu = engines?.busiest(games.values.mapTo(HashSet()) { it.pid() })
 		return buildMap {
 			for ((name, process) in games) {
 				val pid = process.pid()
 				val cpu = process.info().totalCpuDuration().orElse(null) ?: continue
 				val before = previous.put(pid, Seen(cpu, now)) ?: continue
 				val share = (cpu - before.cpu).toNanos().toDouble() / (now - before.at) / cores * 100
-				val counted = seen[pid]
-				put(name, Load(share.coerceIn(0.0, 100.0), counted?.second, (counted?.first ?: 0L) shr 20))
+				put(name, Load(share.coerceIn(0.0, 100.0), gpu?.let { it[pid] ?: 0.0 }, workingSet(pid) shr 20))
 			}
 		}
 	}
 
 	override fun close() {
-		watcher?.destroy()
+		engines?.close()
+	}
+}
+
+private interface Pdh : Library {
+	fun PdhOpenQueryW(source: Pointer?, user: Pointer?, query: PointerByReference): Int
+	fun PdhAddEnglishCounterW(query: Pointer, path: WString, user: Pointer?, counter: PointerByReference): Int
+	fun PdhCollectQueryData(query: Pointer): Int
+	fun PdhGetFormattedCounterArrayW(counter: Pointer, format: Int, bytes: IntByReference, items: IntByReference, buffer: Pointer?): Int
+	fun PdhCloseQuery(query: Pointer): Int
+}
+
+/** How busy each process keeps the video card, from the performance counter "GPU Engine". */
+private class GpuEngines : AutoCloseable {
+	private val pdh = Native.load("pdh", Pdh::class.java)
+	private val query = PointerByReference().also { check(pdh.PdhOpenQueryW(null, null, it) == 0) }.value
+	private val counter = PointerByReference().also {
+		check(pdh.PdhAddEnglishCounterW(query, WString("\\GPU Engine(*)\\Utilization Percentage"), null, it) == 0)
+		// a share of time needs two readings; this is the first
+		pdh.PdhCollectQueryData(query)
+	}.value
+
+	/** The load of the busiest kind of engine (3D, video encoding, copying) for each of the processes. */
+	fun busiest(pids: Set<Long>): Map<Long, Double> {
+		if (pdh.PdhCollectQueryData(query) != 0) return emptyMap()
+		val bytes = IntByReference(0)
+		val items = IntByReference(0)
+		if (pdh.PdhGetFormattedCounterArrayW(counter, AS_DOUBLE, bytes, items, null) != MORE_DATA) return emptyMap()
+		val buffer = Memory(bytes.value.toLong())
+		if (pdh.PdhGetFormattedCounterArrayW(counter, AS_DOUBLE, bytes, items, buffer) != 0) return emptyMap()
+		val byKind = HashMap<Pair<Long, String>, Double>()
+		for (i in 0 until items.value) {
+			val at = i * ITEM_BYTES
+			// pid_1234_luid_0x00000000_0x0000D1F2_phys_0_eng_0_engtype_3D
+			val name = buffer.getPointer(at).getWideString(0)
+			val pid = name.substringAfter("pid_").substringBefore('_').toLongOrNull() ?: continue
+			if (pid in pids) byKind.merge(pid to name.substringAfter("engtype_"), buffer.getDouble(at + 16), Double::plus)
+		}
+		return byKind.entries.groupingBy { it.key.first }.fold(0.0) { most, engine -> maxOf(most, engine.value) }
+	}
+
+	override fun close() {
+		pdh.PdhCloseQuery(query)
 	}
 
 	private companion object {
-		/** Every javaw: its working set and its busiest video card engine, one line each, then "end"; once a second. */
-		fun script(launcher: Long) = """
-			${'$'}ErrorActionPreference = 'SilentlyContinue'
-			while (Get-Process -Id $launcher) {
-				${'$'}engines = @{}
-				(Get-Counter '\GPU Engine(*)\Utilization Percentage').CounterSamples | ForEach-Object {
-					if (${'$'}_.InstanceName -match 'pid_(\d+)_.*engtype_(.+)$') { ${'$'}engines[${'$'}matches[1] + ' ' + ${'$'}matches[2]] += ${'$'}_.CookedValue }
-				}
-				${'$'}busiest = @{}
-				foreach (${'$'}key in ${'$'}engines.Keys) {
-					${'$'}id = ${'$'}key.Split(' ')[0]
-					if (${'$'}engines[${'$'}key] -gt ${'$'}busiest[${'$'}id]) { ${'$'}busiest[${'$'}id] = ${'$'}engines[${'$'}key] }
-				}
-				foreach (${'$'}p in Get-Process javaw) {
-					[Console]::Out.WriteLine([string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0} {1} {2:F2}', ${'$'}p.Id, ${'$'}p.WorkingSet64, [double]${'$'}busiest["${'$'}(${'$'}p.Id)"]))
-				}
-				[Console]::Out.WriteLine('end')
-				[Console]::Out.Flush()
-				Start-Sleep -Seconds 1
-			}
-		""".trimIndent()
+		const val AS_DOUBLE = 0x200
+		const val MORE_DATA = 0x800007D2.toInt()
+		/** A name's address, a status and the value. */
+		const val ITEM_BYTES = 24L
 	}
 }
 
