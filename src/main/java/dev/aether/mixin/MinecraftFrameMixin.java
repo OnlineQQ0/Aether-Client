@@ -3,6 +3,7 @@ package dev.aether.mixin;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.textures.GpuTexture;
+import dev.aether.util.Answers;
 import dev.aether.util.EcoMode;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -36,5 +37,11 @@ public abstract class MinecraftFrameMixin {
 	@WrapWithCondition(method = "runTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;render(Lnet/minecraft/client/DeltaTracker;Z)V"))
 	private boolean aether$renderIfDrawing(GameRenderer renderer, DeltaTracker delta, boolean tick) {
 		return aether$drawing;
+	}
+
+	/** Here and not where the frame is shown: a minimized window never gets that far. */
+	@Inject(method = "runTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;render(Lnet/minecraft/client/DeltaTracker;Z)V", shift = At.Shift.AFTER))
+	private void aether$frameDrawn(boolean tick, CallbackInfo ci) {
+		if (aether$drawing) Answers.frameDrawn((Minecraft) (Object) this);
 	}
 }
