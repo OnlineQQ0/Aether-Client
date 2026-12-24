@@ -10,6 +10,7 @@
 		"ReplayFrameMixin",
 		"WindowMixin",
 		"AbstractContainerScreenAccessor",
+		"AbstractContainerScreenKitsMixin",
 		"AnvilScreenAccessor",
 		"PostChainAccessor",
 		"PostPassAccessor",
