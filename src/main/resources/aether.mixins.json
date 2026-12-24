@@ -11,6 +11,7 @@
 		"DeathMixin",
 		"WindowMixin",
 		"AbstractContainerScreenAccessor",
+		"AbstractContainerScreenKitsMixin",
 		"AnvilScreenAccessor",
 		"PostChainAccessor",
 		"PostPassAccessor",
