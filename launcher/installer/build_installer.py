@@ -24,6 +24,8 @@ os.makedirs(stage)
 with zipfile.ZipFile(os.path.join(stage, 'app.zip'), 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
     for root, _, files in os.walk(app):
         for f in files:
+            if f.endswith('.jsa') and os.path.basename(root) == 'app':
+                continue  # the launcher's class archive: made for this copy of the jar, on this computer
             full = os.path.join(root, f)
             z.write(full, os.path.relpath(full, app))
 

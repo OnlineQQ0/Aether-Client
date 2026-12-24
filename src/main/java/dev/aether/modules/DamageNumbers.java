@@ -24,7 +24,14 @@ public class DamageNumbers extends Module {
 	private final BoolSetting heals = bool("heals", "Show healing", false);
 	private final NumberSetting size = number("size", "Text size", 1, 0.5, 2.5, 0.1, "x");
 
-	private record Popup(Vec3 at, float amount, long born) {
+	/** The text is written once: a number on screen doesn't change, it only floats up. */
+	private record Popup(Vec3 at, float amount, String text, int width, long born) {
+	}
+
+	private Popup popup(Vec3 at, float amount, long born) {
+		float shown = Math.abs(amount) / (hearts.get() ? 2 : 1);
+		String text = (amount > 0 ? "-" : "+") + String.format(shown >= 10 ? "%.0f" : "%.1f", shown);
+		return new Popup(at, amount, text, Draw.width(text), born);
 	}
 
 	private final Map<Integer, Float> lastHealth = new HashMap<>();
@@ -53,7 +60,7 @@ public class DamageNumbers extends Module {
 			boolean mine = now - hitAt.getOrDefault(e.getId(), 0L) < 1500;
 			if (delta > 0.05f && (!onlyMine.get() || mine) || delta < -0.05f && heals.get() && (!onlyMine.get() || mine)) {
 				Vec3 at = e.position().add((Math.random() - 0.5) * 0.6, e.getBbHeight() * 0.75, (Math.random() - 0.5) * 0.6);
-				popups.add(new Popup(at, delta, now));
+				popups.add(popup(at, delta, now));
 			}
 		}
 		lastHealth.clear();
@@ -79,8 +86,6 @@ public class DamageNumbers extends Module {
 			}
 			float[] s = Projection.toScreen(p.at.add(0, age * 0.7, 0), g.guiWidth(), g.guiHeight());
 			if (s == null) continue;
-			float amount = Math.abs(p.amount) / (hearts.get() ? 2 : 1);
-			String text = (p.amount > 0 ? "-" : "+") + (amount >= 10 ? String.format("%.0f", amount) : String.format("%.1f", amount));
 			int alpha = (int) (255 * Math.min(1, (1.1f - age) / 0.35f));
 			// pop in a little bigger, then settle
 			float scale = size.floatValue() * (1 + Math.max(0, 0.25f - age) * 1.6f);
@@ -88,7 +93,7 @@ public class DamageNumbers extends Module {
 			g.pose().pushMatrix();
 			g.pose().translate(s[0], s[1]);
 			g.pose().scale(scale, scale);
-			Draw.textShadow(g, text, -Draw.width(text) / 2, -4, (Math.max(4, alpha) << 24) | rgb);
+			Draw.textShadow(g, p.text, -p.width / 2, -4, (Math.max(4, alpha) << 24) | rgb);
 			g.pose().popMatrix();
 		}
 	}
