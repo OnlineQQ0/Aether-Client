@@ -18,6 +18,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -111,18 +113,24 @@ public class LootHighlight extends Module {
 		VertexConsumer lines = context.consumers().getBuffer(RenderTypes3D.lines(false));
 		int rgb = color.rgb() & 0xFFFFFF;
 		float height = beamHeight.floatValue();
+		// every column goes straight up: where up is on the screen is worked out once, not at each of its twelve points
+		Matrix4f view = pose.last().pose();
+		Vector3f up = pose.last().transformNormal(0, 1, 0, new Vector3f());
+		float ux = view.m10() * height, uy = view.m11() * height, uz = view.m12() * height;
+		Vector3f foot = new Vector3f();
 		for (ItemEntity item : marked) {
 			if (item.isRemoved()) continue;
 			float x = (float) (Mth.lerp(partial, item.xo, item.getX()) - cam.x), z = (float) (Mth.lerp(partial, item.zo, item.getZ()) - cam.z);
 			float y = (float) (Mth.lerp(partial, item.yo, item.getY()) - cam.y) + 0.25f;
 			if (x * x + y * y + z * z > 96 * 96) continue;
+			view.transformPosition(x, y, z, foot);
 			// bright at the item, fading out toward the top
 			for (int i = 0; i < STEPS; i++) {
 				float a = i / (float) STEPS, b = (i + 1) / (float) STEPS;
 				int argb = Math.round(230 * (1 - a) * (1 - a)) + 12 << 24 | rgb;
 				float width = 7f - 4.5f * a;
-				lines.addVertex(pose.last(), x, y + height * a, z).setColor(argb).setNormal(pose.last(), 0, 1, 0).setLineWidth(width);
-				lines.addVertex(pose.last(), x, y + height * b, z).setColor(argb).setNormal(pose.last(), 0, 1, 0).setLineWidth(width);
+				lines.addVertex(foot.x + ux * a, foot.y + uy * a, foot.z + uz * a).setColor(argb).setNormal(up.x, up.y, up.z).setLineWidth(width);
+				lines.addVertex(foot.x + ux * b, foot.y + uy * b, foot.z + uz * b).setColor(argb).setNormal(up.x, up.y, up.z).setLineWidth(width);
 			}
 		}
 	}
