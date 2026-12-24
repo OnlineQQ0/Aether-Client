@@ -642,6 +642,7 @@
 	"aether.setting.chat_plus.hide_ads": "Скрывать рекламу",
 	"aether.setting.chat_plus.ad_words": "Слова рекламы через запятую",
 	"aether.setting.chat_plus.hide_spam": "Скрывать флуд (одно и то же 3+ раза за 30 с)",
+	"aether.setting.chat_plus.history": "История сообщений",
 	"aether.module.tab_list": "Список игроков",
 	"aether.module.tab_list.desc": "Друзья сверху и пинг числом в Tab",
 	"aether.setting.tab_list.mark_friends": "Отмечать друзей",

@@ -5,8 +5,11 @@ import dev.aether.module.Module;
 import dev.aether.setting.BoolSetting;
 import dev.aether.setting.ColorSetting;
 import dev.aether.setting.ModeSetting;
+import dev.aether.setting.NumberSetting;
 import dev.aether.setting.StringSetting;
+import dev.aether.ui.ChatSearch;
 import dev.aether.ui.L;
+import dev.aether.util.ChatHistory;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
@@ -25,13 +28,14 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Chat tweaks: time stamps, repeated lines folded into one "(x3)", click to copy, history kept across servers. */
+/** Chat tweaks: time stamps, repeated lines folded into one "(x3)", click to copy, a longer history kept across servers, search. */
 public class ChatPlus extends Module {
 	private final BoolSetting timestamps = bool("timestamps", "Time stamps", true);
 	private final ModeSetting format = mode("format", "Time format", "HH:mm", "HH:mm", "HH:mm:ss").visibleWhen(timestamps::get);
 	private final BoolSetting stack = bool("stack", "Fold repeated messages", true);
 	private final BoolSetting copy = bool("copy", "Click a message to copy it", true);
 	private final BoolSetting keep = bool("keep", "Keep chat when changing servers", true);
+	private final NumberSetting history = number("history", "History", 1000, ChatHistory.VANILLA, 5000, 100, "");
 
 	private final BoolSetting mentions = bool("mentions", "Highlight when someone mentions you", true);
 	private final BoolSetting mentionSound = bool("mention_sound", "Sound on a mention", true).visibleWhen(mentions::get);
@@ -51,6 +55,23 @@ public class ChatPlus extends Module {
 
 	public ChatPlus() {
 		super("chat_plus", "Chat+", "Time stamps, no spam, copy on click", Category.CHAT, "message-square");
+		ChatSearch.register();
+	}
+
+	/** The settings are read before the game has a chat; then there is nothing to hand over. */
+	@Override
+	public void onEnable() {
+		if (mc.gui != null) ChatHistory.get().takeOver();
+	}
+
+	@Override
+	public void onDisable() {
+		if (mc.gui != null) ChatHistory.get().handBack();
+	}
+
+	/** How many messages the chat remembers. */
+	public int historySize() {
+		return history.intValue();
 	}
 
 	/** The pattern for your name and aliases; rebuilt only when they change. */
@@ -118,26 +139,28 @@ public class ChatPlus extends Module {
 		return isEnabled() && keep.get();
 	}
 
-	/** Whether the previous line should be removed because this one repeats it. */
-	public boolean foldsPrevious(Component message) {
-		if (!isEnabled() || !stack.get()) return false;
+	/** Looks at a new line: whether it is the same as the one before, and for how many times by now. */
+	public void count(Component message) {
+		if (!stack.get()) return;
 		String text = message.getString();
 		// our own lines (screenshot buttons and so on) read the same but point at different things
 		if (text.startsWith("[Aether]")) {
 			lastText = null;
 			repeats = 1;
-			return false;
+			return;
 		}
-		boolean same = text.equals(lastText);
-		repeats = same ? repeats + 1 : 1;
+		repeats = text.equals(lastText) ? repeats + 1 : 1;
 		lastText = text;
-		return same;
 	}
 
-	/** The message as it will be shown. foldsPrevious must have been called for it first. */
+	/** Whether the counted line takes the place of the one before it. */
+	public boolean repeated() {
+		return stack.get() && repeats > 1;
+	}
+
+	/** The message as it will be shown. It must have been counted first. */
 	public Component decorate(Message m) {
 		Component message = m.text;
-		if (!isEnabled()) return message;
 		MutableComponent out = Component.empty();
 		String text = message.getString();
 		if (mentions.get() && mentionsMe(text)) {
@@ -154,7 +177,7 @@ public class ChatPlus extends Module {
 		}
 		if (timestamps.get()) out.append(Component.literal("[" + LocalTime.now().format(DateTimeFormatter.ofPattern(format.get())) + "] ").withStyle(ChatFormatting.DARK_GRAY));
 		out.append(message);
-		if (stack.get() && repeats > 1) out.append(Component.literal(" (x" + repeats + ")").withStyle(ChatFormatting.GRAY));
+		if (repeated()) out.append(Component.literal(" (x" + repeats + ")").withStyle(ChatFormatting.GRAY));
 		return out;
 	}
 

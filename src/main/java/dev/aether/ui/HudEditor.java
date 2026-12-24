@@ -84,6 +84,7 @@ public final class HudEditor {
 	}
 
 	private Box boxAt(double x, double y) {
+		if (inChat && ChatSearch.covers(x, y)) return null;
 		for (int i = boxes.size() - 1; i >= 0; i--) {
 			Box b = boxes.get(i);
 			if (x >= b.x() - 2 && x < b.x() + b.w() + 2 && y >= b.y() - 2 && y < b.y() + b.h() + 2) return b;
