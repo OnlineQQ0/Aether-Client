@@ -21,6 +21,12 @@ public final class RenderTypes3D {
 		.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
 		.withDepthWrite(false)
 		.build();
+	/** Only what lies behind something: the parts of a line the ordinary one leaves out, for a style of their own. */
+	private static final RenderPipeline LINES_BEHIND_PIPELINE = RenderPipeline.builder(RenderPipelines.LINES_SNIPPET)
+		.withLocation(Identifier.fromNamespaceAndPath("aether", "pipeline/lines_behind"))
+		.withDepthTestFunction(DepthTestFunction.GREATER_DEPTH_TEST)
+		.withDepthWrite(false)
+		.build();
 	private static final RenderPipeline FILL_PIPELINE = RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
 		.withLocation(Identifier.fromNamespaceAndPath("aether", "pipeline/fill"))
 		.withVertexFormat(DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS)
@@ -38,6 +44,7 @@ public final class RenderTypes3D {
 	// lines must not be depth sorted: sorting assumes quads and scrambles line segments depending on the camera angle
 	public static final RenderType LINES = create("aether_lines", LINES_PIPELINE, false);
 	public static final RenderType LINES_XRAY = create("aether_lines_xray", LINES_XRAY_PIPELINE, false);
+	public static final RenderType LINES_BEHIND = create("aether_lines_behind", LINES_BEHIND_PIPELINE, false);
 	public static final RenderType FILL = create("aether_fill", FILL_PIPELINE, true);
 	public static final RenderType FILL_XRAY = create("aether_fill_xray", FILL_XRAY_PIPELINE, true);
 

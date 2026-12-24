@@ -28,6 +28,17 @@ public class TabList extends Module {
 
 	/** The list as this module orders it, after the game's own order. */
 	public List<PlayerInfo> order(Collection<PlayerInfo> players, Comparator<PlayerInfo> vanilla) {
+		// the list is asked for on every frame it shows; its order changes with the packets, and those come with the ticks
+		int tick = mc.gui.getGuiTicks();
+		if (tick == orderedTick && ordered != null) return ordered;
+		orderedTick = tick;
+		return ordered = sorted(players, vanilla);
+	}
+
+	private List<PlayerInfo> ordered;
+	private int orderedTick = -1;
+
+	private List<PlayerInfo> sorted(Collection<PlayerInfo> players, Comparator<PlayerInfo> vanilla) {
 		Comparator<PlayerInfo> order = vanilla;
 		if (sort.is("Name")) order = Comparator.comparing(p -> p.getProfile().name(), String::compareToIgnoreCase);
 		else if (sort.is("Ping")) order = Comparator.comparingInt(p -> p.getLatency() < 0 ? Integer.MAX_VALUE : p.getLatency());

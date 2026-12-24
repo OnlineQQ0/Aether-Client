@@ -6,12 +6,12 @@ import dev.aether.module.Category;
 import dev.aether.module.Module;
 import dev.aether.setting.*;
 import dev.aether.util.ProjectileSim;
+import dev.aether.util.Projection;
 import dev.aether.util.ProjectileSim.Physics;
 import dev.aether.util.RenderTypes3D;
 import dev.aether.ui.Draw;
 import dev.aether.ui.L;
 import net.minecraft.client.gui.GuiGraphics;
-import org.joml.Vector4f;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.minecraft.client.Camera;
 import net.minecraft.client.gui.Font;
@@ -87,21 +87,26 @@ public class Trajectories extends Module {
 	private final NumberSetting alertRange = number("alert_range", "Alert range", 64, 8, 256, 8, "m").visibleWhen(alerts::get);
 	private final BoolSetting alertSound = bool("alert_sound", "Alert sound", true).visibleWhen(alerts::get);
 
-	private record Track(ProjectileSim.Result result, String type, String owner, boolean own, Entity entity, ItemStack icon) {
+	/** A path worked out, with what its label says. */
+	private record Track(ProjectileSim.Result result, String type, String owner, boolean own, Entity entity, ItemStack icon, List<String> lines) {
 	}
 
 	/** A label to draw on the HUD this frame, anchored at a world position. */
-	private record Label(Vec3 at, ItemStack icon, List<String> lines, int color) {
+	private record Label(Track track, int color) {
 	}
 
 	private final List<Label> labels = new ArrayList<>();
 	private final java.util.Set<Integer> alerted = new java.util.HashSet<>();
-	private final org.joml.Matrix4f view = new org.joml.Matrix4f();
-	private final org.joml.Matrix4f projection = new org.joml.Matrix4f();
-	private Vec3 cameraPos = Vec3.ZERO;
 
-	/** Flying projectiles are simulated once per tick, the held preview every frame. */
+	/** Flying projectiles are simulated once per tick, the held preview whenever the aim or the position changes. */
 	private final Map<Integer, Track> flyingTracks = new HashMap<>();
+
+	/** Everything the held preview depends on; while it stays the same, so does the path. */
+	private record Aim(ItemStack stack, Vec3 eye, Vec3 velocity, int tick) {
+	}
+
+	private Aim lastAim;
+	private Track lastPreview;
 
 	public Trajectories() {
 		super("trajectories", "Trajectories", "Predicts where projectiles land", Category.RENDER, "trajectory");
@@ -121,7 +126,8 @@ public class Trajectories extends Module {
 			ProjectileSim.Result r = ProjectileSim.run(p.position(), p.getDeltaMovement(), Physics.of(p), p, p.getOwner(), maxTicks.intValue());
 			Entity owner = p.getOwner();
 			String ownerName = owner == null ? L.tr("aether.traj.unknown", "Unknown") : owner == mc.player ? L.tr("aether.traj.you", "You") : owner.getName().getString();
-			Track track = new Track(r, typeName(p), ownerName, owner == mc.player, p, iconOf(p));
+			String type = typeName(p);
+			Track track = new Track(r, type, ownerName, owner == mc.player, p, iconOf(p), describe(r, type, ownerName));
 			if (draw) flyingTracks.put(p.getId(), track);
 			if (alert) {
 				alerted.add(p.getId());
@@ -209,53 +215,49 @@ public class Trajectories extends Module {
 		float pitchOffset = 0;
 		float power;
 		Physics physics;
-		String type;
 		if (item instanceof BowItem) {
 			if (!player.isUsingItem() || player.getUseItem() != stack) return null;
 			power = BowItem.getPowerForTime(player.getTicksUsingItem()) * 3.0f;
 			if (power < 0.3f) return null;
 			physics = Physics.ARROW;
-			type = "Arrow";
 		} else if (item instanceof CrossbowItem) {
 			if (!CrossbowItem.isCharged(stack)) return null;
 			power = 3.15f;
 			physics = Physics.ARROW;
-			type = "Arrow";
 		} else if (item instanceof TridentItem) {
 			if (!player.isUsingItem() || player.getUseItem() != stack) return null;
 			power = 2.5f;
 			physics = Physics.TRIDENT;
-			type = "Trident";
 		} else if (item instanceof EnderpearlItem) {
 			power = 1.5f;
 			physics = Physics.THROWABLE;
-			type = "Ender Pearl";
 		} else if (item instanceof ThrowablePotionItem) {
 			power = 0.5f;
 			pitchOffset = -20;
 			physics = Physics.POTION;
-			type = "Potion";
 		} else if (item instanceof ExperienceBottleItem) {
 			power = 0.7f;
 			pitchOffset = -20;
 			physics = Physics.EXPERIENCE;
-			type = "XP Bottle";
 		} else if (item instanceof WindChargeItem) {
 			power = 1.5f;
 			physics = Physics.STRAIGHT;
-			type = "Wind Charge";
 		} else {
 			power = 1.5f;
 			physics = Physics.THROWABLE;
-			type = item instanceof EggItem ? "Egg" : "Snowball";
 		}
 
 		Vec3 eye = player.getEyePosition(partialTick);
 		Vec3 start = new Vec3(eye.x, eye.y - 0.1, eye.z);
 		Vec3 velocity = ProjectileSim.shootVelocity(player, player.getXRot(partialTick), player.getYRot(partialTick), pitchOffset, power);
+		// blocks and other players move with the ticks, so the same aim holds for one of those
+		Aim aim = new Aim(stack, start, velocity, player.tickCount);
+		if (aim.equals(lastAim)) return lastPreview;
 		ProjectileSim.Result r = ProjectileSim.run(start, velocity, physics, null, player, maxTicks.intValue());
 		ItemStack icon = item instanceof BowItem || item instanceof CrossbowItem ? new ItemStack(Items.ARROW) : stack.copyWithCount(1);
-		return new Track(r, icon.getHoverName().getString(), L.tr("aether.traj.you", "You"), true, null, icon);
+		String name = icon.getHoverName().getString();
+		lastAim = aim;
+		return lastPreview = new Track(r, name, L.tr("aether.traj.you", "You"), true, null, icon, describe(r, name, null));
 	}
 
 	private boolean isPreviewable(ItemStack stack) {
@@ -266,13 +268,6 @@ public class Trajectories extends Module {
 		if (item instanceof SnowballItem || item instanceof EggItem) return throwables.get();
 		if (item instanceof WindChargeItem) return windCharges.get();
 		return false;
-	}
-
-	/** Camera matrices of the frame being rendered, used to place HUD labels over world positions. */
-	public void captureCamera(net.fabricmc.fabric.api.client.rendering.v1.world.WorldExtractionContext context) {
-		view.set(context.viewMatrix());
-		projection.set(context.cullProjectionMatrix());
-		cameraPos = context.camera().position();
 	}
 
 	public void render(WorldRenderContext context) {
@@ -296,33 +291,17 @@ public class Trajectories extends Module {
 
 		for (Track t : tracks) {
 			boolean isHeld = t == held;
-			List<Vec3> points = new ArrayList<>(t.result.points());
-			if (t.entity != null) {
-				// start the line where the projectile is drawn this frame, not where it was last tick
-				Vec3 lerped = t.entity.getPosition(partialTick);
-				points.set(0, lerped);
-			}
+			// start the line where the projectile is drawn this frame, not where it was last tick
+			Vec3 first = t.entity == null ? t.result.points().getFirst() : t.entity.getPosition(partialTick);
 			boolean dangerous = danger.get() && !t.own && t.result.end().distanceTo(mc.player.position()) <= dangerRadius.get();
-			drawLine(pose, consumers, points, isHeld, dangerous, cam);
+			drawLine(pose, consumers, first, t.result.points(), isHeld, dangerous);
 			drawMarker(pose, consumers, t, dangerous);
-			if (info.get()) addLabel(t, dangerous);
+			if (info.get() && (!t.lines.isEmpty() || !t.icon.isEmpty())) labels.add(new Label(t, dangerous ? dangerColor.get() : textColor.get()));
 		}
 		pose.popPose();
 	}
 
-	/** Is the point hidden from the camera by blocks? */
-	private boolean occluded(Vec3 cam, Vec3 point) {
-		var hit = mc.level.clip(new net.minecraft.world.level.ClipContext(cam, point, net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, mc.player));
-		return hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK && hit.getLocation().distanceToSqr(cam) < cam.distanceToSqr(point) - 0.04;
-	}
-
-	private void drawLine(PoseStack pose, MultiBufferSource consumers, List<Vec3> points, boolean isHeld, boolean dangerous, Vec3 cam) {
-		// with "through walls" the parts behind blocks are found with a ray from the camera and drawn in their own style
-		boolean split = throughWalls.get() && !hiddenStyle.is("Same");
-		VertexConsumer buffer = consumers.getBuffer(RenderTypes3D.lines(throughWalls.get()));
-		PoseStack.Pose last = pose.last();
-		int count = points.size();
-		float lineWidth = width.floatValue();
+	private void drawLine(PoseStack pose, MultiBufferSource consumers, Vec3 first, List<Vec3> points, boolean isHeld, boolean dangerous) {
 		Vec3 handOffset = Vec3.ZERO;
 		if (isHeld) {
 			// pull the first few points toward the hand so the line doesn't start inside the camera
@@ -331,29 +310,33 @@ public class Trajectories extends Module {
 			boolean leftHand = mc.player.getMainArm() == net.minecraft.world.entity.HumanoidArm.LEFT;
 			handOffset = right.scale(leftHand ? -0.25 : 0.25).add(0, -0.12, 0);
 		}
+		// the parts behind something have a look of their own: the video card tells them apart, point by point
+		boolean split = throughWalls.get() && !hiddenStyle.is("Same");
+		if (split) line(consumers.getBuffer(RenderTypes3D.LINES_BEHIND), pose.last(), first, points, handOffset, isHeld, dangerous, true);
+		line(consumers.getBuffer(split ? RenderTypes3D.LINES : RenderTypes3D.lines(throughWalls.get())), pose.last(), first, points, handOffset, isHeld, dangerous, false);
+	}
 
+	private void line(VertexConsumer buffer, PoseStack.Pose pose, Vec3 first, List<Vec3> points, Vec3 handOffset, boolean isHeld, boolean dangerous, boolean behind) {
+		int count = points.size();
+		float lineWidth = width.floatValue();
+		String look = behind ? hiddenStyle.get() : style.get();
+		// never the same pattern as the visible part, so the two can't be confused
+		if (behind && look.equals(style.get())) look = look.equals("Dotted") ? "Dashed" : "Dotted";
+		int hidden = dangerous ? dangerColor.get() : hiddenColor.get();
 		double travelled = 0;
+		Vec3 b = offset(first, handOffset, 0);
 		for (int i = 0; i < count - 1; i++) {
-			Vec3 a = offset(points.get(i), handOffset, i);
-			Vec3 b = offset(points.get(i + 1), handOffset, i + 1);
-			double length = a.distanceTo(b);
-			travelled += length;
+			Vec3 a = b;
+			b = offset(points.get(i + 1), handOffset, i + 1);
+			double start = travelled;
+			travelled += a.distanceTo(b);
 			int color = colorAt(i, count, isHeld, dangerous);
-			if (split && occluded(cam, a.add(b).scale(0.5))) {
-				// own color, and never the same pattern as the visible part, so the two can't be confused
-				int hidden = dangerous ? dangerColor.get() : hiddenColor.get();
-				int alpha = (int) ((color >>> 24) / 255.0 * (hidden >>> 24) * hiddenAlpha.get() / 100.0);
-				int c = (alpha << 24) | (hidden & 0xFFFFFF);
-				String look = hiddenStyle.get();
-				if (look.equals(style.get())) look = look.equals("Dotted") ? "Dashed" : "Dotted";
-				if (look.equals("Dotted")) pattern(buffer, last, a, b, travelled - length, 0.3, 0.08, c, lineWidth * 0.8f);
-				else if (look.equals("Dashed")) pattern(buffer, last, a, b, travelled - length, 0.8, 0.45, c, lineWidth * 0.8f);
-				else segment(buffer, last, a, b, c, lineWidth * 0.7f);
-				continue;
+			if (behind) color = (int) ((color >>> 24) / 255.0 * (hidden >>> 24) * hiddenAlpha.get() / 100.0) << 24 | hidden & 0xFFFFFF;
+			switch (look) {
+				case "Dashed" -> pattern(buffer, pose, a, b, start, 0.8, 0.45, color, behind ? lineWidth * 0.8f : lineWidth);
+				case "Dotted" -> pattern(buffer, pose, a, b, start, behind ? 0.3 : 0.35, behind ? 0.08 : 0.12, color, behind ? lineWidth * 0.8f : lineWidth);
+				default -> segment(buffer, pose, a, b, color, behind ? lineWidth * 0.7f : lineWidth);
 			}
-			if (style.is("Dashed")) pattern(buffer, last, a, b, travelled - length, 0.8, 0.45, color, lineWidth);
-			else if (style.is("Dotted")) pattern(buffer, last, a, b, travelled - length, 0.35, 0.12, color, lineWidth);
-			else segment(buffer, last, a, b, color, lineWidth);
 		}
 	}
 
@@ -455,21 +438,24 @@ public class Trajectories extends Module {
 		}
 	}
 
-	private void addLabel(Track t, boolean dangerous) {
+	/** What a label says; the owner is left out for one's own preview. */
+	private List<String> describe(ProjectileSim.Result result, String type, String owner) {
 		List<String> lines = new ArrayList<>();
-		if (showType.get()) lines.add(t.type);
-		if (showOwner.get() && t.entity != null) lines.add(t.owner);
+		if (!info.get()) return lines;
+		if (showType.get()) lines.add(type);
+		if (showOwner.get() && owner != null) lines.add(owner);
 		StringBuilder stats = new StringBuilder();
-		if (showTime.get()) stats.append(String.format(java.util.Locale.ROOT, "%.2fs", t.result.ticks() / 20.0));
+		if (showTime.get()) stats.append(String.format(java.util.Locale.ROOT, "%.2fs", result.ticks() / 20.0));
 		if (showDistance.get()) {
 			if (!stats.isEmpty()) stats.append("  ");
-			stats.append(String.format(java.util.Locale.ROOT, "%.1fm", mc.player.position().distanceTo(t.result.end())));
+			stats.append(String.format(java.util.Locale.ROOT, "%.1fm", mc.player.position().distanceTo(result.end())));
 		}
 		if (!stats.isEmpty()) lines.add(stats.toString());
-		if (t.result.hitEntity() != null) lines.add("\u2192 " + t.result.hitEntity().getName().getString());
-		if (lines.isEmpty() && t.icon.isEmpty()) return;
-		labels.add(new Label(t.result.end(), t.icon, lines, dangerous ? dangerColor.get() : textColor.get()));
+		if (result.hitEntity() != null) lines.add("\u2192 " + result.hitEntity().getName().getString());
+		return lines;
 	}
+
+	private final float[] onScreen = new float[3];
 
 	/** Labels at the landing points: item icon plus info, drawn flat on the HUD. */
 	public void renderHud(GuiGraphics g) {
@@ -477,36 +463,36 @@ public class Trajectories extends Module {
 		float guiScale = (float) mc.getWindow().getGuiScale();
 		float scale = textScale.floatValue();
 		for (Label label : labels) {
-			Vec3 rel = label.at.add(0, 0.25, 0).subtract(cameraPos);
-			Vector4f clip = new Vector4f((float) rel.x, (float) rel.y, (float) rel.z, 1f);
-			view.transform(clip);
-			projection.transform(clip);
-			if (clip.w <= 0.05f) continue;
-			float sx = (clip.x / clip.w * 0.5f + 0.5f) * g.guiWidth();
-			float sy = (1 - (clip.y / clip.w * 0.5f + 0.5f)) * g.guiHeight();
+			Vec3 end = label.track.result.end();
+			if (!Projection.toScreen(end.x, end.y + 0.25, end.z, g.guiWidth(), g.guiHeight(), onScreen)) continue;
+			float sx = onScreen[0], sy = onScreen[1];
+			List<String> lines = label.track.lines;
+			ItemStack icon = label.track.icon;
 			if (sx < -50 || sy < -50 || sx > g.guiWidth() + 50 || sy > g.guiHeight() + 50) continue;
 
 			int textW = 0;
-			for (String line : label.lines) textW = Math.max(textW, Draw.boldWidth(line));
-			boolean hasIcon = !label.icon.isEmpty();
-			int w = textW + (hasIcon ? 25 : 10), h = Math.max(22, label.lines.size() * 10 + 6);
+			for (String line : lines) textW = Math.max(textW, Draw.boldWidth(line));
+			boolean hasIcon = !icon.isEmpty();
+			int w = textW + (hasIcon ? 25 : 10), h = Math.max(22, lines.size() * 10 + 6);
 			g.pose().pushMatrix();
 			g.pose().translate(sx, sy);
 			g.pose().scale(scale, scale);
 			Draw.pixelScale = guiScale * scale;
 			int x = -w / 2, y = -h - 6;
+			Draw.begin(g);
 			Draw.panel(g, x, y, x + w, y + h, 5, 0xC8101018, Draw.withAlpha(label.color, 0x80));
 			// pointer down to the landing point
-			g.fill(0, y + h, 1, -1, Draw.withAlpha(label.color, 0x80));
+			Draw.fill(g, 0, y + h, 1, -1, Draw.withAlpha(label.color, 0x80));
 			Draw.circle(g, 0, 0, 2, label.color);
+			Draw.end(g);
 			int tx = x + 5;
 			if (hasIcon) {
-				g.renderItem(label.icon, x + 4, y + (h - 16) / 2);
+				g.renderItem(icon, x + 4, y + (h - 16) / 2);
 				tx = x + 23;
 			}
-			int ty = y + (h - label.lines.size() * 10) / 2 + 1;
-			for (int i = 0; i < label.lines.size(); i++) {
-				String line = label.lines.get(i);
+			int ty = y + (h - lines.size() * 10) / 2 + 1;
+			for (int i = 0; i < lines.size(); i++) {
+				String line = lines.get(i);
 				if (i == 0) Draw.bold(g, line, tx, ty, label.color);
 				else Draw.text(g, line, tx, ty, Draw.withAlpha(label.color, 0xB0));
 				ty += 10;

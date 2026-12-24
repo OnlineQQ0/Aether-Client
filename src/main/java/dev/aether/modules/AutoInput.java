@@ -10,7 +10,6 @@ import dev.aether.setting.StringSetting;
 import net.minecraft.client.KeyMapping;
 
 import java.util.Arrays;
-import java.util.Locale;
 
 /** Repeats left/right clicks on independent timers and can hold movement keys, e.g. for AFK farms. */
 public class AutoInput extends Module {
@@ -36,9 +35,18 @@ public class AutoInput extends Module {
 		super("auto_input", "Auto Input", "Timed clicks and held keys", Category.PLAYER, "cursor");
 	}
 
+	/** The list and the nick the answer below was worked out for. */
+	private String checkedList, checkedNick;
+	private boolean blocked;
+
 	public boolean blockedForThisAccount() {
-		String nick = mc.getUser().getName().toLowerCase(Locale.ROOT);
-		return Arrays.stream(skipNicks.get().split(",")).map(s -> s.trim().toLowerCase(Locale.ROOT)).anyMatch(nick::equals);
+		String list = skipNicks.get(), nick = mc.getUser().getName();
+		if (!list.equals(checkedList) || !nick.equals(checkedNick)) {
+			checkedList = list;
+			checkedNick = nick;
+			blocked = Arrays.stream(list.split(",")).map(String::trim).anyMatch(nick::equalsIgnoreCase);
+		}
+		return blocked;
 	}
 
 	private KeyMapping[] keys() {

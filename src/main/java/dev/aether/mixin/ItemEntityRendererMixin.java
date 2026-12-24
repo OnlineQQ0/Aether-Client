@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.aether.module.ModuleManager;
+import dev.aether.util.Landing;
 import dev.aether.util.LootScale;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.ItemEntityRenderer;
@@ -36,8 +37,6 @@ public abstract class ItemEntityRendererMixin {
 
 	/** Ticks an item takes to settle onto the ground after touching it. */
 	private static final float SETTLE = 7;
-	/** When each falling item touched the ground: -1 while it is still in the air. Items first seen lying aren't here. */
-	private static final java.util.Map<ItemEntity, Float> LANDINGS = new java.util.WeakHashMap<>();
 
 	/** 0 at the touch, 1 once the item has settled; eased so it slows into place. */
 	private static float aether$settled(ItemEntityRenderState state) {
@@ -68,16 +67,17 @@ public abstract class ItemEntityRendererMixin {
 	private void aether$lootScale(ItemEntity entity, ItemEntityRenderState state, float partial, CallbackInfo ci) {
 		LootScale extra = (LootScale) state;
 		extra.aether$lootScale(ModuleManager.LOOT_HIGHLIGHT == null ? 1 : ModuleManager.LOOT_HIGHLIGHT.scaleFor(entity.getItem()));
+		if (!aether$physics()) return;
 		// in water an item keeps floating: it only rests on solid ground
 		boolean resting = entity.onGround() && !entity.isInWater();
 		extra.aether$pose(resting, (entity.getId() * 2654435761L >>> 8 & 0xFFFF) / 65535f * (float) (Math.PI * 2));
+		Landing landing = (Landing) entity;
 		if (!resting) {
-			LANDINGS.put(entity, -1f);
+			landing.aether$landed(-1);
 			extra.aether$landedAt(Float.NaN);
 		} else {
-			Float landed = LANDINGS.get(entity);
-			if (landed != null && landed < 0) LANDINGS.put(entity, landed = state.ageInTicks);
-			extra.aether$landedAt(landed == null ? Float.NaN : landed);
+			if (landing.aether$landed() < 0) landing.aether$landed(state.ageInTicks);
+			extra.aether$landedAt(landing.aether$landed());
 		}
 	}
 

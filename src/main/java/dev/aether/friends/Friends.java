@@ -49,6 +49,11 @@ public final class Friends {
 		return FRIENDS.containsKey(key) || TEMP.containsKey(key);
 	}
 
+	/** Nobody is on the list: most questions about friends end here. */
+	public static boolean none() {
+		return FRIENDS.isEmpty() && TEMP.isEmpty();
+	}
+
 	public static boolean isPermanent(String name) {
 		return FRIENDS.containsKey(key(name));
 	}

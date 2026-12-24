@@ -23,6 +23,7 @@ public class DiscordStatus extends Module {
 	private ScheduledExecutorService worker;
 	private volatile DiscordIpc.Activity wanted;
 	private String place = "";
+	private int ticks;
 	private long since = System.currentTimeMillis() / 1000;
 
 	public DiscordStatus() {
@@ -30,7 +31,8 @@ public class DiscordStatus extends Module {
 		enabledByDefault = true;
 		// modules tick only in a world; the status has to follow the main menu too
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			if (isEnabled()) update();
+			// Discord hears about it every five seconds at most
+			if (++ticks % 20 == 0 && isEnabled()) update();
 		});
 	}
 

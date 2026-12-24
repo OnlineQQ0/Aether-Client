@@ -91,10 +91,7 @@ public class AetherClient implements ClientModInitializer {
 		net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> ModuleManager.ITEM_TIPS.addUnitPrice(stack, lines));
 		net.fabricmc.fabric.api.client.rendering.v1.TooltipComponentCallback.EVENT.register(data -> data instanceof dev.aether.ui.ContainerTooltip.Data d ? new dev.aether.ui.ContainerTooltip(d) : null);
 
-		WorldRenderEvents.END_EXTRACTION.register(context -> {
-			ModuleManager.TRAJECTORIES.captureCamera(context);
-			dev.aether.util.Projection.capture(context);
-		});
+		WorldRenderEvents.END_EXTRACTION.register(dev.aether.util.Projection::capture);
 		WorldRenderEvents.AFTER_ENTITIES.register(context -> {
 			ModuleManager.TRAJECTORIES.render(context);
 			ModuleManager.LOOT_HIGHLIGHT.render(context);

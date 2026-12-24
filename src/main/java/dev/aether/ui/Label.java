@@ -34,9 +34,10 @@ public final class Label {
 	/** Laid out in this colour: letters that come out in it take the colour of the moment, others keep their own. */
 	private static final int PLAIN = 0xFFFEFDFB, PLAIN_SHADOW = ARGB.scaleRGB(PLAIN, 0.25f);
 	private static final int FULL_LIGHT = 0xF000F0;
-	private static final int KEEP = 3000;
+	private static final int KEEP = 2000;
 	/** One map per face, with and without a shadow. */
 	private static final List<Map<String, Label>> LAID_OUT = List.of(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+	private static final Map<Component, Label> FLAT = new HashMap<>(), SHADOWED = new HashMap<>();
 	private static Language language;
 
 	/** The letters of a line that lie in one font texture. */
@@ -112,6 +113,9 @@ public final class Label {
 		if (Language.getInstance() != language) {
 			language = Language.getInstance();
 			LAID_OUT.forEach(Map::clear);
+			FLAT.clear();
+			SHADOWED.clear();
+			Draw.forgetWraps();
 		}
 		Map<String, Label> known = LAID_OUT.get(shadow ? face + 3 : face);
 		Label label = known.get(text);
@@ -122,9 +126,15 @@ public final class Label {
 		return label;
 	}
 
-	/** Any text, with the styles it carries. The caller keeps the label and asks {@link #stale} before using it again. */
+	/** Any text with the styles it carries; the same text is laid out once, whoever asks. */
 	public static Label of(Component text, boolean shadow) {
-		return new Label(text, shadow);
+		Map<Component, Label> known = shadow ? SHADOWED : FLAT;
+		Label label = known.get(text);
+		if (label != null && !label.stale()) return label;
+		if (known.size() > KEEP) known.clear();
+		label = new Label(text, shadow);
+		known.put(text, label);
+		return label;
 	}
 
 	/** The font was loaded again since: the letters are somewhere else now. */

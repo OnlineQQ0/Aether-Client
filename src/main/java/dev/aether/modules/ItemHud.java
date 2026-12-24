@@ -8,6 +8,7 @@ import dev.aether.module.Module;
 import dev.aether.setting.BoolSetting;
 import dev.aether.ui.Draw;
 import dev.aether.ui.HudEditorScreen;
+import dev.aether.ui.ItemIcon;
 import dev.aether.setting.ModeSetting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -90,7 +91,7 @@ public class ItemHud extends Module {
 	}
 
 	/** A laid out group on screen, in GUI units; cells are relative to the group's inner origin, unscaled. */
-	public record Box(Group group, int x, int y, int w, int h, int pad, List<Cell> cells, List<int[]> rects) {
+	public record Box(Group group, int x, int y, int w, int h, int pad, List<Cell> cells, List<int[]> rects, ItemIcon[] icons) {
 	}
 
 	public final List<Group> groups = new ArrayList<>();
@@ -161,7 +162,7 @@ public class ItemHud extends Module {
 	private List<Cell> eventCells(boolean editing) {
 		List<Cell> cells = new ArrayList<>();
 		for (String[] line : dev.aether.module.ModuleManager.EVENT_TIMERS.lines()) {
-			cells.add(new Cell("events", new ItemStack(Items.CLOCK), line[0], line[1].isEmpty() ? 0xFFFFFFFF : 0xFFFFB020));
+			cells.add(new Cell("events", CLOCK, line[0], line[1].isEmpty() ? 0xFFFFFFFF : 0xFFFFB020));
 		}
 		if (cells.isEmpty() && editing) cells.add(new Cell("events", new ItemStack(Items.CLOCK), dev.aether.ui.L.ui("hud.events", "Events"), 0xFF8A8F9C));
 		return cells;
@@ -214,6 +215,12 @@ public class ItemHud extends Module {
 		if (custom == null) return List.of();
 		return List.of(new Cell(id, ItemStack.EMPTY, null, dev.aether.ui.L.ui("hud." + id, id), 0xFFFFFFFF, custom));
 	}
+
+	/** What stands for each counter; made once, they are asked for every tick. */
+	private static final ItemStack TOTEM = new ItemStack(Items.TOTEM_OF_UNDYING), PEARL = new ItemStack(Items.ENDER_PEARL), GAPPLE = new ItemStack(Items.GOLDEN_APPLE),
+			ARROW = new ItemStack(Items.ARROW), XP = new ItemStack(Items.EXPERIENCE_BOTTLE), CLOCK = new ItemStack(Items.CLOCK),
+			HELMET = new ItemStack(Items.NETHERITE_HELMET), CHEST = new ItemStack(Items.NETHERITE_CHESTPLATE), LEGS = new ItemStack(Items.NETHERITE_LEGGINGS), BOOTS = new ItemStack(Items.NETHERITE_BOOTS);
+	private static final java.util.Set<String> COUNTERS = java.util.Set.of("fps", "ping", "tps", "cps", "speed");
 
 	private int count(Predicate<ItemStack> match) {
 		var inv = mc.player.getInventory();
@@ -332,13 +339,15 @@ public class ItemHud extends Module {
 			boolean light = background && dev.aether.config.ConfigManager.THEME.light();
 			int color = light && this.color == 0xFFFFFFFF ? dev.aether.config.ConfigManager.THEME.text() : this.color;
 			int base = y + 13;
+			Draw.begin(g);
 			for (int i = 0; i < heights.length; i++) {
 				int h = Math.max(1, Math.round(heights[i] * TALL));
 				// older samples fade back, the newest is as bright as the number
 				int alpha = 0x50 + (0xC0 - 0x50) * i / Math.max(1, heights.length - 1);
 				int bx = x + i * (BAR + GAP);
-				g.fill(bx, base - h, bx + BAR, base, (alpha << 24) | (color & 0xFFFFFF));
+				Draw.fill(g, bx, base - h, bx + BAR, base, (alpha << 24) | (color & 0xFFFFFF));
 			}
+			Draw.end(g);
 			if (light) Draw.text(g, label, x + barsWidth() + 4, y + 5, color);
 			else Draw.textShadow(g, label, x + barsWidth() + 4, y + 5, color);
 		}
@@ -418,7 +427,7 @@ public class ItemHud extends Module {
 			Custom toasts = dev.aether.util.Notify.element(editing);
 			return toasts == null ? List.of() : List.of(new Cell(id, ItemStack.EMPTY, null, dev.aether.ui.L.ui("hud.notifications", "Notifications"), 0xFFFFFFFF, toasts));
 		}
-		if (List.of("fps", "ping", "tps", "cps", "speed").contains(id)) {
+		if (COUNTERS.contains(id)) {
 			Cell c = counterCell(id);
 			return c == null ? List.of() : List.of(c);
 		}
@@ -428,15 +437,15 @@ public class ItemHud extends Module {
 
 	private Cell cell(String id, boolean editing) {
 		return switch (id) {
-			case "totems" -> counter(id, totems, new ItemStack(Items.TOTEM_OF_UNDYING), s -> s.is(Items.TOTEM_OF_UNDYING), 2, editing);
-			case "pearls" -> counter(id, pearls, new ItemStack(Items.ENDER_PEARL), s -> s.is(Items.ENDER_PEARL), 4, editing);
-			case "gapples" -> counter(id, gapples, new ItemStack(Items.GOLDEN_APPLE), s -> s.is(Items.GOLDEN_APPLE) || s.is(Items.ENCHANTED_GOLDEN_APPLE), 4, editing);
-			case "arrows" -> counter(id, arrows, new ItemStack(Items.ARROW), s -> s.is(Items.ARROW) || s.is(Items.SPECTRAL_ARROW) || s.is(Items.TIPPED_ARROW), 8, editing);
-			case "xp" -> counter(id, xp, new ItemStack(Items.EXPERIENCE_BOTTLE), s -> s.is(Items.EXPERIENCE_BOTTLE), 16, editing);
-			case "helmet" -> armorCell(id, EquipmentSlot.HEAD, new ItemStack(Items.NETHERITE_HELMET), editing);
-			case "chest" -> armorCell(id, EquipmentSlot.CHEST, new ItemStack(Items.NETHERITE_CHESTPLATE), editing);
-			case "legs" -> armorCell(id, EquipmentSlot.LEGS, new ItemStack(Items.NETHERITE_LEGGINGS), editing);
-			case "boots" -> armorCell(id, EquipmentSlot.FEET, new ItemStack(Items.NETHERITE_BOOTS), editing);
+			case "totems" -> counter(id, totems, TOTEM, s -> s.is(Items.TOTEM_OF_UNDYING), 2, editing);
+			case "pearls" -> counter(id, pearls, PEARL, s -> s.is(Items.ENDER_PEARL), 4, editing);
+			case "gapples" -> counter(id, gapples, GAPPLE, s -> s.is(Items.GOLDEN_APPLE) || s.is(Items.ENCHANTED_GOLDEN_APPLE), 4, editing);
+			case "arrows" -> counter(id, arrows, ARROW, s -> s.is(Items.ARROW) || s.is(Items.SPECTRAL_ARROW) || s.is(Items.TIPPED_ARROW), 8, editing);
+			case "xp" -> counter(id, xp, XP, s -> s.is(Items.EXPERIENCE_BOTTLE), 16, editing);
+			case "helmet" -> armorCell(id, EquipmentSlot.HEAD, HELMET, editing);
+			case "chest" -> armorCell(id, EquipmentSlot.CHEST, CHEST, editing);
+			case "legs" -> armorCell(id, EquipmentSlot.LEGS, LEGS, editing);
+			case "boots" -> armorCell(id, EquipmentSlot.FEET, BOOTS, editing);
 			default -> null;
 		};
 	}
@@ -447,7 +456,7 @@ public class ItemHud extends Module {
 
 	public static int cellWidth(Cell c) {
 		if (c.custom != null) return c.custom.width();
-		return (hasIcon(c) ? 17 : 0) + Draw.width(c.text) + 1;
+		return (hasIcon(c) ? 17 : 0) + Draw.shadowedWidth(c.text) + 1;
 	}
 
 	/** Lays every non-empty group out for a screen of width x height. */
@@ -477,7 +486,12 @@ public class ItemHud extends Module {
 			}
 			int w = Math.round((innerW + pad * 2) * g.scale), h = Math.round((innerH + pad * 2) * g.scale);
 			int x = toScreen(g.px, w, width), y = toScreen(g.py, h, height);
-			boxes.add(new Box(g, x, y, w, h, pad, cells, rects));
+			ItemIcon[] icons = new ItemIcon[cells.size()];
+			for (int i = 0; i < icons.length; i++) {
+				Cell c = cells.get(i);
+				if (c.custom == null && c.sprite == null && !c.icon.isEmpty()) icons[i] = new ItemIcon(c.icon);
+			}
+			boxes.add(new Box(g, x, y, w, h, pad, cells, rects, icons));
 		}
 		return boxes;
 	}
@@ -491,8 +505,18 @@ public class ItemHud extends Module {
 		Draw.pixelScale *= group.scale;
 		int iw = Math.round(b.w / group.scale), ih = Math.round(b.h / group.scale);
 		boolean light = group.background && dev.aether.config.ConfigManager.THEME.light();
+		Draw.begin(g);
 		// on the light theme a group's background is white glass, dense enough for dark text over a bright world
 		if (group.background) Draw.round(g, 0, 0, iw, ih, 3, light ? (Math.max(group.bgAlpha, 0xD8) << 24) | 0xF7F8FB : (group.bgAlpha << 24) | 0x0B0D14);
+		for (int i = 0; i < b.cells.size(); i++) {
+			Cell c = b.cells.get(i);
+			if (c.custom != null || c.bar < 0) continue;
+			int[] r = b.rects.get(i);
+			int tx = b.pad + r[0] + (hasIcon(c) ? 17 : 0), y = b.pad + r[1], w = Draw.shadowedWidth(c.text);
+			Draw.fill(g, tx, y + 15, tx + w, y + 16, light ? 0x20000000 : 0x50000000);
+			Draw.fill(g, tx, y + 15, tx + Math.max(1, Math.round(w * c.bar)), y + 16, (c.color & 0xFFFFFF) | 0xE0000000);
+		}
+		Draw.end(g);
 		for (int i = 0; i < b.cells.size(); i++) {
 			Cell c = b.cells.get(i);
 			int[] r = b.rects.get(i);
@@ -502,16 +526,11 @@ public class ItemHud extends Module {
 				continue;
 			}
 			if (c.sprite != null) g.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, c.sprite, x, y, 16, 16);
-			else if (!c.icon.isEmpty()) g.renderItem(c.icon, x, y);
+			else if (b.icons[i] != null) b.icons[i].draw(g, x, y);
 			int tx = x + (hasIcon(c) ? 17 : 0);
 			// on white, plain text turns dark and warning colors a third darker, or mint and amber barely read
 			if (light) Draw.text(g, c.text, tx, y + 5, c.color == 0xFFFFFFFF ? dev.aether.config.ConfigManager.THEME.text() : Draw.mix(c.color, 0xFF000000, 0.33f));
 			else Draw.textShadow(g, c.text, tx, y + 5, c.color);
-			if (c.bar >= 0) {
-				int w = Draw.width(c.text);
-				g.fill(tx, y + 15, tx + w, y + 16, light ? 0x20000000 : 0x50000000);
-				g.fill(tx, y + 15, tx + Math.max(1, Math.round(w * c.bar)), y + 16, (c.color & 0xFFFFFF) | 0xE0000000);
-			}
 		}
 		Draw.pixelScale = before;
 		g.pose().popMatrix();

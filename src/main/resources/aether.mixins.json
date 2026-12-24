@@ -17,6 +17,7 @@
 		"BossHealthOverlayAccessor",
 		"ItemStackMixin",
 		"ItemContainerContentsMixin",
+		"ItemEntityMixin",
 		"ItemEntityRenderStateMixin",
 		"ItemEntityRendererMixin",
 		"ItemEnchantmentsMixin",

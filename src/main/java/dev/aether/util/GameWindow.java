@@ -39,7 +39,7 @@ public final class GameWindow {
 	private static final int[] ICON_SIZES = {16, 32, 48, 128, 256};
 	private static final Set<String> CAPTURE_TOOLS = Set.of("screenclippinghost.exe", "snippingtool.exe", "screensketch.exe",
 			"gamebar.exe", "sharex.exe", "lightshot.exe", "greenshot.exe", "flameshot.exe");
-	private static String shownTitle;
+	private static String shownTitle, shownNick;
 	private static boolean minimizesItself;
 	private static WinDef.HWND checkedFront;
 	private static boolean frontIsCaptureTool;
@@ -60,11 +60,12 @@ public final class GameWindow {
 	}
 
 	public static void tick(Minecraft mc) {
-		String title = title();
-		if (!title.equals(shownTitle)) {
-			shownTitle = title;
+		String nick = mc.getUser().getName();
+		if (shownTitle == null || !nick.equals(shownNick)) {
+			shownNick = nick;
+			shownTitle = title();
 			// the window's setTitle is redirected to title(), whoever calls it
-			mc.getWindow().setTitle(title);
+			mc.getWindow().setTitle(shownTitle);
 		}
 		Window window = mc.getWindow();
 		boolean active = mc.isWindowActive();
