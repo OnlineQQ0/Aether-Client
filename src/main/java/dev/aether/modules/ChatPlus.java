@@ -65,7 +65,7 @@ public class ChatPlus extends Module {
 	}
 
 	/** Your name in a line, not counting "name: ..." at the head of your own messages. */
-	private boolean mentionsMe(String text) {
+	public boolean mentionsMe(String text) {
 		if (text.startsWith("[Aether]")) return false;
 		Matcher m = mentionPattern().matcher(text);
 		while (m.find()) {

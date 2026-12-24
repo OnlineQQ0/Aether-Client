@@ -13,6 +13,7 @@ import dev.aether.setting.NumberSetting;
 import dev.aether.ui.AetherTitleScreen;
 import dev.aether.ui.L;
 import dev.aether.util.BanNotice;
+import dev.aether.util.Journal;
 import dev.aether.util.SafeFile;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -29,6 +30,7 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 
@@ -63,7 +65,16 @@ public class AutoReconnect extends Module {
 	private static final long SESSION_FRESH = 5 * 60_000;
 	private static final long SESSION_EVERY = 30_000;
 
-	private enum Kick {OTHER, BAN, ELSEWHERE, NEEDS_PACK}
+	private enum Kick {
+		OTHER("kick"), BAN("ban"), ELSEWHERE("elsewhere"), NEEDS_PACK("pack");
+
+		/** The journal's name for it. */
+		final String id;
+
+		Kick(String id) {
+			this.id = id;
+		}
+	}
 
 	private final NumberSetting delay = number("delay", "Reconnect after", 5, 1, 60, 1, "s");
 	private final BoolSetting route = bool("route", "Then follow the last shortcut", true);
@@ -78,6 +89,15 @@ public class AutoReconnect extends Module {
 	private int menuTicks;
 	private boolean onServer;
 	private long sessionWritten;
+
+	/** The connection of the current stay on a server, as the journal tells it: a proxy moves the player between its servers over the same one. */
+	private Connection stay;
+	private long staySince;
+	/** The server is handing the player over to another address: a new connection, the same stay. */
+	private boolean transferred;
+	/** When the last stay was cut off (0 once back, or given up), and the tries to get back since. */
+	private long cutOffAt;
+	private int returns;
 
 	public AutoReconnect() {
 		super("auto_reconnect", "Auto Reconnect", "Rejoins after a kick or a lost connection", Category.CHAT, "refresh-cw");
@@ -103,6 +123,30 @@ public class AutoReconnect extends Module {
 		joinedAt = System.currentTimeMillis();
 		onServer = true;
 		writeSession();
+		tellArrival(data);
+	}
+
+	private void tellArrival(ServerData data) {
+		Connection connection = mc.getConnection().getConnection();
+		boolean same = stay == connection || stay != null && transferred;
+		if (stay != null && !same) Journal.add("left");
+		stay = connection;
+		transferred = false;
+		if (same) return;
+		staySince = System.currentTimeMillis();
+		if (cutOffAt != 0) Journal.add("back", "seconds", Math.round((staySince - cutOffAt) / 1000.0), "tries", returns);
+		else Journal.add("join", "server", data.ip, "name", data.name);
+		cutOffAt = 0;
+	}
+
+	/** The server the player is on or on the way back to; null in the menus. */
+	public ServerData server() {
+		return onServer ? last : null;
+	}
+
+	/** When the stay on this server began, 0 when there is none. */
+	public long since() {
+		return stay == null ? 0 : staySince;
 	}
 
 	private void reconnect() {
@@ -120,13 +164,18 @@ public class AutoReconnect extends Module {
 		}
 		// the server would only kick again for the same refusal
 		if (kick == Kick.NEEDS_PACK) last.setResourcePackStatus(ServerData.ServerPackStatus.ENABLED);
+		returns++;
 		onServer = true;
 		writeSession();
 		ConnectScreen.startConnecting(new JoinMultiplayerScreen(new TitleScreen()), mc, ServerAddress.parseString(last.ip), last, false, null);
 	}
 
+	private static Component reason(Screen screen) {
+		return ((DisconnectedScreenAccessor) screen).aether$details().reason();
+	}
+
 	private static Kick kindOf(Screen screen) {
-		Component reason = ((DisconnectedScreenAccessor) screen).aether$details().reason();
+		Component reason = reason(screen);
 		if (reason.getContents() instanceof TranslatableContents translatable) {
 			String key = translatable.getKey();
 			if (key.startsWith("multiplayer.disconnect.banned")) return Kick.BAN;
@@ -170,6 +219,11 @@ public class AutoReconnect extends Module {
 
 	private void decorate(Screen screen) {
 		if (last == null) return;
+		// the server sends the player to another address: this screen is gone before it is seen
+		if (reason(screen).getContents() instanceof TranslatableContents why && why.getKey().equals("disconnect.transfer")) {
+			transferred = true;
+			return;
+		}
 		if (countdown == null || countdown.screen != screen) countdown = start(screen);
 		Countdown current = countdown;
 		int bottom = 0;
@@ -207,15 +261,28 @@ public class AutoReconnect extends Module {
 		joinedAt = 0;
 		failures++;
 		boolean refused = kick == Kick.BAN || kick == Kick.ELSEWHERE;
+		boolean auto = isEnabled() && !refused;
+		tellKick(screen, kick, refused, auto);
 		if (refused) {
 			AetherClient.LOG.info("Auto Reconnect: not going back to {}, {}", last.ip, kick == Kick.BAN ? "banned" : "joined from elsewhere");
 			onServer = false;
 			forgetSession();
 		}
-		boolean auto = isEnabled() && !refused;
 		long pause = pause();
 		if (auto) AetherClient.LOG.info("Auto Reconnect: {} to {} in {} s (try {})", kick == Kick.NEEDS_PACK ? "with the server pack" : "going back", last.ip, pause / 1000, failures);
 		return new Countdown(screen, kick, now + pause, !auto);
+	}
+
+	/** A stay that was cut off, or the way back closed for good. A try that only failed is followed by the next one and not worth a line. */
+	private void tellKick(Screen screen, Kick kick, boolean refused, boolean again) {
+		boolean cutOff = stay != null;
+		if (!cutOff && !(refused && onServer)) return;
+		Journal.add("kick", "reason", Journal.plain(reason(screen).getString()), "kind", kick.id, "again", again);
+		stay = null;
+		transferred = false;
+		if (!cutOff) return;
+		cutOffAt = System.currentTimeMillis();
+		returns = 0;
 	}
 
 	// ------------------------------------------------------------------ after a crash
@@ -233,6 +300,11 @@ public class AutoReconnect extends Module {
 			resume = null;
 			if (isEnabled() && afterCrash.get()) rejoin(session);
 			return;
+		}
+		if (menu && client.level == null) {
+			if (stay != null) Journal.add("left");
+			stay = null;
+			cutOffAt = 0;
 		}
 		if (menu && client.level == null && onServer) {
 			// back in the menus by choice: the pause menu's Disconnect, or a connection given up on
