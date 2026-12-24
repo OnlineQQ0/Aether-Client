@@ -108,8 +108,13 @@ public final class Draw {
 	 * element. Text and items are elements of their own and would end up under it, so they come after.
 	 */
 	public static Quads begin(GuiGraphics g) {
+		return begin(g, 8);
+	}
+
+	/** The same with room for so many shapes from the start, for things made of hundreds of them. */
+	public static Quads begin(GuiGraphics g, int expected) {
 		Atlas atlas = Atlas.current();
-		if (open++ == 0) plate = new Quads(g, atlas.setup, 8);
+		if (open++ == 0) plate = new Quads(g, atlas.setup, expected);
 		else if (plate.textureSetup() != atlas.setup) {
 			// the texture filled up in the middle of a plate: what there is goes out, the rest follows with the new one
 			plate.submit(g);

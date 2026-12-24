@@ -1,7 +1,8 @@
 package dev.aether.modules;
 
 import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.resource.CrossFrameResourcePool;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.aether.mixin.PostChainAccessor;
 import dev.aether.mixin.PostPassAccessor;
@@ -43,6 +44,12 @@ public class MotionBlur extends Module {
 	private final Matrix4f lastViewProjection = new Matrix4f();
 	private Vec3 lastPosition;
 	private long lastFrame;
+	/**
+	 * The picture between the two passes. The game's own pool throws away what wasn't used for three frames, so every
+	 * start of a movement would make a texture the size of the screen anew: two milliseconds in the middle of a turn.
+	 */
+	private final CrossFrameResourcePool textures = new CrossFrameResourcePool(0);
+	private int texturesW, texturesH;
 
 	public MotionBlur() {
 		super("motion_blur", "Motion Blur", "Smooth blur while the camera moves", Category.EFFECTS, "sparkles");
@@ -51,6 +58,7 @@ public class MotionBlur extends Module {
 	@Override
 	public void onDisable() {
 		lastPosition = null;
+		textures.clear();
 	}
 
 	/** The game makes the effect's settings read-only; ours change every frame, so they get a buffer of their own. */
@@ -73,7 +81,7 @@ public class MotionBlur extends Module {
 	 * Blurs the world picture. The view matrix holds only the camera's rotation: the world is drawn relative to the
 	 * camera, so the camera's own movement between frames is added from its positions.
 	 */
-	public void render(GraphicsResourceAllocator pool, Matrix4fc projection, Matrix4fc view, Vec3 position) {
+	public void render(Matrix4fc projection, Matrix4fc view, Vec3 position) {
 		long now = System.nanoTime();
 		float seconds = (now - lastFrame) / 1e9f;
 		lastFrame = now;
@@ -106,6 +114,12 @@ public class MotionBlur extends Module {
 			bytes.putFloat(64, exposure);
 			RenderSystem.getDevice().createCommandEncoder().writeToBuffer(uniform.slice(), bytes);
 		}
-		chain.process(mc.getMainRenderTarget(), pool);
+		RenderTarget screen = mc.getMainRenderTarget();
+		if (screen.width != texturesW || screen.height != texturesH) {
+			textures.clear();
+			texturesW = screen.width;
+			texturesH = screen.height;
+		}
+		chain.process(screen, textures);
 	}
 }
