@@ -52,6 +52,7 @@ object Launcher {
 		if (tool(args)) return
 		if (args.isEmpty() && !single()) return
 		makeClassArchive()
+		tunePackage()
 		val state = LauncherState()
 		Thread.setDefaultUncaughtExceptionHandler { _, e ->
 			LauncherState.record(e)
@@ -123,6 +124,39 @@ object Launcher {
 		}, "class-archive").apply { isDaemon = true }.start()
 	}
 
+	/**
+	 * Java options of the packaged app. They sit in its .cfg file, which an update of the jar doesn't replace, so the
+	 * launcher adds the missing ones itself and they count from the next start. Java then writes an archive of the
+	 * launcher's classes when it quits and maps it at the start instead of reading and checking them one by one. An
+	 * archive of an older jar is only ignored, never replaced, so it is deleted here and the next start makes a new one.
+	 */
+	private val packageOptions = listOf("-XX:SharedArchiveFile=\$APPDIR\\launcher.jsa", "-XX:+AutoCreateSharedArchive", "-XX:+UseSerialGC", "-Xmx768m")
+
+	private fun tunePackage() {
+		val exe = System.getProperty("jpackage.app-path") ?: return
+		Thread({
+			val app = Path.of(exe).resolveSibling("app")
+			val cfg = app.resolve("Aether Launcher.cfg")
+			try {
+				val archive = app.resolve("launcher.jsa").toFile()
+				if (archive.exists() && archive.lastModified() < app.resolve("aether-launcher.jar").toFile().lastModified()) {
+					// Java marks it read-only
+					archive.setWritable(true)
+					Files.delete(archive.toPath())
+				}
+				val lines = Files.readAllLines(cfg)
+				val missing = packageOptions.map { "java-options=$it" } - lines.toSet()
+				if (missing.isEmpty()) return@Thread
+				val aside = cfg.resolveSibling(cfg.fileName.toString() + ".tmp")
+				Files.write(aside, lines.dropLastWhile { it.isBlank() } + missing)
+				Files.move(aside, cfg, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+			} catch (e: IOException) {
+				// installed somewhere the player may not write: it starts as before
+				LauncherState.record(e)
+			}
+		}, "package-options").apply { isDaemon = true }.start()
+	}
+
 	private interface Dwm : com.sun.jna.Library {
 		fun DwmSetWindowAttribute(window: com.sun.jna.Pointer, attribute: Int, value: com.sun.jna.ptr.IntByReference, size: Int): Int
 	}
@@ -164,6 +198,9 @@ object Launcher {
 	 */
 	private fun single(): Boolean = try {
 		val server = ServerSocket(PORT, 4, InetAddress.getLoopbackAddress())
+		// Java may take a moment longer to quit while it writes its class archive: a launcher opened meanwhile must not
+		// knock on a door nobody will open any more
+		Runtime.getRuntime().addShutdownHook(Thread { server.close() })
 		Thread({
 			while (true) {
 				try {
