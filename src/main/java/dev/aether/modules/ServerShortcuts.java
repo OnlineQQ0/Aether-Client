@@ -116,7 +116,7 @@ public class ServerShortcuts extends Module {
 	/** For the journal: a finished route that hasn't been seen to lead anywhere yet, and whether the last one got in. */
 	private Shortcut unconfirmed;
 	private long movedAt;
-	private boolean gotIn;
+	private boolean queued, gotIn;
 	/** What the new world puts into the hotbar comes a moment after the world. */
 	private static final long INVENTORY_WAIT = 2_000;
 	/**
@@ -271,10 +271,20 @@ public class ServerShortcuts extends Module {
 		return lastRoute != null && ConfigManager.serverKey(lastRoute.ip).equals(ConfigManager.serverKey(ip)) ? lastRoute : null;
 	}
 
-	/** A full mode leaves the player in the hub, or in another hub: a route has got in when the hub's item is gone from the hotbar. */
+	/**
+	 * A full mode leaves the player in the hub, and a proxy can move them to another hub: a route has got in when the hub's
+	 * item is gone from the hotbar. In the hub itself that is looked at once, since a player waiting in its queue can lose
+	 * the item for other reasons; from then on only another world counts.
+	 */
 	private void confirmArrival(long now) {
-		if (movedAt == 0 && mc.level != finishedLevel) movedAt = now;
-		if (now < (movedAt != 0 ? movedAt + INVENTORY_WAIT : finishedAt + AFTER_ROUTE) || triggerInHotbar(unconfirmed)) return;
+		boolean moved = mc.level != finishedLevel;
+		if (moved && movedAt == 0) movedAt = now;
+		if (!moved && queued || now < (moved ? movedAt + INVENTORY_WAIT : finishedAt + AFTER_ROUTE)) return;
+		if (triggerInHotbar(unconfirmed)) {
+			if (moved) unconfirmed = null;
+			else queued = true;
+			return;
+		}
 		dev.aether.util.Journal.addOnline("mode", "route", unconfirmed.name);
 		unconfirmed = null;
 		gotIn = true;
@@ -458,6 +468,7 @@ public class ServerShortcuts extends Module {
 					finishedLevel = mc.level;
 					unconfirmed = running;
 					movedAt = 0;
+					queued = false;
 					arrived(running);
 				}
 				if (step >= running.steps.size()) stage = Stage.DONE;
