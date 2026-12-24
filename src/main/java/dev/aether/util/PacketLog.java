@@ -62,6 +62,8 @@ public final class PacketLog {
 	private static final ArrayDeque<Entry> ALL = new ArrayDeque<>(ALL_LIMIT);
 	private static final ArrayDeque<Entry> CHAT = new ArrayDeque<>(CHAT_LIMIT);
 	private static volatile boolean paused;
+	/** Goes up with every entry, so a reader can tell whether anything came since. */
+	private static volatile int version;
 	private static long rateSecond;
 	private static int inCount, outCount, inRate, outRate;
 
@@ -74,15 +76,20 @@ public final class PacketLog {
 			return;
 		}
 		long now = System.currentTimeMillis();
+		String detail = paused ? "" : detail(packet);
+		boolean chat = isChat(packet);
+		Entry entry = new Entry(now, outgoing, packet.type().id().getPath(), detail.length() > DETAIL_LIMIT ? detail.substring(0, DETAIL_LIMIT) + "…" : detail, chat);
 		synchronized (LOCK) {
 			countRate(now, outgoing);
 			if (paused) return;
-			String detail = detail(packet);
-			boolean chat = isChat(packet);
-			Entry entry = new Entry(now, outgoing, packet.type().id().getPath(), detail.length() > DETAIL_LIMIT ? detail.substring(0, DETAIL_LIMIT) + "…" : detail, chat);
 			push(ALL, entry, ALL_LIMIT);
 			if (chat) push(CHAT, entry, CHAT_LIMIT);
+			version++;
 		}
+	}
+
+	public static int version() {
+		return version;
 	}
 
 	private static void push(ArrayDeque<Entry> ring, Entry entry, int limit) {

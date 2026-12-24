@@ -71,6 +71,19 @@ public final class ConfigManager {
 		return name != null && VALID_NAME.matcher(name.trim()).matches();
 	}
 
+	private static List<String> shown;
+	private static long shownAt;
+
+	/** The configs for a page that is drawn every frame: the folder is looked at once a second, not on each of them. */
+	public static List<String> shownList() {
+		long now = System.currentTimeMillis();
+		if (shown == null || now - shownAt > 1000 || !shown.contains(active)) {
+			shown = list();
+			shownAt = now;
+		}
+		return shown;
+	}
+
 	public static List<String> list() {
 		List<String> names = new ArrayList<>();
 		try (Stream<Path> files = Files.list(CONFIGS)) {
@@ -217,6 +230,7 @@ public final class ConfigManager {
 		SafeFile.delete(file(name));
 		// the list below is read from the folder
 		SafeFile.flush();
+		shown = null;
 		if (exists(name)) return false;
 		UI.serverConfigs.values().removeIf(name::equals);
 		if (name.equals(active)) {

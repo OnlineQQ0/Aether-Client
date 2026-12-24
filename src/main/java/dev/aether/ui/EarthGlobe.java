@@ -33,6 +33,8 @@ final class EarthGlobe {
 	private int[] palette;
 	private int paletteKey;
 	private long lastFrame;
+	private int paintedShift, paintedSize, paintedPalette;
+	private float paintedTilt = Float.NaN;
 
 	/** Longitude and latitude facing you. */
 	float lon = 20, lat = 25;
@@ -167,6 +169,12 @@ final class EarthGlobe {
 		if (wanted != size || canvas == null || tilt != builtTilt) build(wanted, tilt);
 		buildPalette();
 		int shift = Math.floorMod(Math.round((lon + 180) / 360f * mapW), mapW);
+		// a globe that stands still is already painted
+		if (shift == paintedShift && builtTilt == paintedTilt && size == paintedSize && paletteKey == paintedPalette) return;
+		paintedShift = shift;
+		paintedTilt = builtTilt;
+		paintedSize = size;
+		paintedPalette = paletteKey;
 		NativeImage image = canvas.image();
 		for (int i = 0; i < count; i++) {
 			int c = col[i] + shift;

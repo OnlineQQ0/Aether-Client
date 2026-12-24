@@ -61,6 +61,10 @@ public class AetherScreen extends Screen {
 	private boolean showFrequent;
 	private double packetScroll;
 	private dev.aether.util.PacketLog.Entry packetTop;
+	private List<dev.aether.util.PacketLog.Entry> packetRows = List.of();
+	private String packetsAsked;
+	private int packetsVersion;
+	private long packetsAt;
 	/** What was sent from the packet page this session, oldest first; up and down in the field walk it. */
 	private static final List<String> SENT = new ArrayList<>();
 	private int sentAt;
@@ -1142,7 +1146,7 @@ public class AetherScreen extends Screen {
 		w.button(g, fx2 + 80, fy, 70, 20, L.ui("configs.folder", "Folder"), false, () -> Util.getPlatform().openPath(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("aether").resolve("configs")));
 
 		int ly1 = fy + 30, ly2 = y2 - 12;
-		List<String> names = ConfigManager.list();
+		List<String> names = ConfigManager.shownList();
 		g.enableScissor(x1 + pad, ly1, x2 - pad, ly2);
 		hits.clip(x1 + pad, ly1, x2 - pad, ly2);
 		int y = ly1 - (int) state.gridScroll;
@@ -1235,6 +1239,7 @@ public class AetherScreen extends Screen {
 		int bx = x2 - pad - 20, by = y1 + 24;
 		iconButton(g, bx, by, "trash-2", L.ui("packets.clear", "Clear"), () -> {
 			dev.aether.util.PacketLog.clear();
+			packetsAsked = null;
 			packetScroll = 0;
 		});
 		bx -= 24;
@@ -1272,10 +1277,20 @@ public class AetherScreen extends Screen {
 		String query = packetSearch.value.trim().toLowerCase(Locale.ROOT);
 		String filter = packetFilter;
 		boolean frequent = showFrequent || chatOnly;
-		List<dev.aether.util.PacketLog.Entry> rows = dev.aether.util.PacketLog.newestFirst(chatOnly, e ->
-				(!"Incoming".equals(filter) || !e.outgoing()) && (!"Outgoing".equals(filter) || e.outgoing())
-						&& (frequent || !dev.aether.util.PacketLog.FREQUENT.contains(e.type()))
-						&& (query.isEmpty() || e.type().contains(query) || e.detail().toLowerCase(Locale.ROOT).contains(query)));
+		// thousands of entries go through the filter: ten times a second is plenty, or at once when the filter changes
+		String asked = filter + (frequent ? "+" : "-") + query;
+		int version = dev.aether.util.PacketLog.version();
+		long now = Util.getMillis();
+		if (!asked.equals(packetsAsked) || version != packetsVersion && now - packetsAt > 100) {
+			packetsAsked = asked;
+			packetsVersion = version;
+			packetsAt = now;
+			packetRows = dev.aether.util.PacketLog.newestFirst(chatOnly, e ->
+					(!"Incoming".equals(filter) || !e.outgoing()) && (!"Outgoing".equals(filter) || e.outgoing())
+							&& (frequent || !dev.aether.util.PacketLog.FREQUENT.contains(e.type()))
+							&& (query.isEmpty() || e.type().contains(query) || e.detail().toLowerCase(Locale.ROOT).contains(query)));
+		}
+		List<dev.aether.util.PacketLog.Entry> rows = packetRows;
 		int rowH = 13, iy = y2 - 32, ih = 22;
 		int lx1 = x1 + pad, lx2 = x2 - pad, ly1 = fy + fh + 8, ly2 = iy - 8;
 		// while scrolled down, new packets on top would push the rows away: keep the ones in view still
@@ -1879,7 +1894,7 @@ public class AetherScreen extends Screen {
 	private static final float ST = 0.82f;
 
 	private void drawConfigDropdown(GuiGraphics g, int x, int barY) {
-		List<String> names = ConfigManager.list();
+		List<String> names = ConfigManager.shownList();
 		int rowH = 14, width = 130;
 		int h = names.size() * rowH + 4 + 16;
 		int y = barY - h - 2;
