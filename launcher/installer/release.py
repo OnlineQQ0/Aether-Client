@@ -33,7 +33,12 @@ runtime = re.search(r'JAVA_VERSION="([^"]+)"', open(os.path.join(launcher, 'buil
 shutil.copyfile(jar, os.path.join(app, 'app', 'aether-launcher.jar'))
 cfg = os.path.join(app, 'app', 'Aether Launcher.cfg')
 text = open(cfg, encoding='utf-8').read()
-open(cfg, 'w', encoding='utf-8').write(re.sub(r'-Djpackage\.app-version=\S+', '-Djpackage.app-version=' + version, text))
+text = re.sub(r'-Djpackage\.app-version=\S+', '-Djpackage.app-version=' + version, text)
+# the same options the launcher adds to an app it finds without them (Launcher.packageOptions)
+for option in ('-XX:SharedArchiveFile=$APPDIR\\launcher.jsa', '-XX:+AutoCreateSharedArchive', '-XX:+UseSerialGC', '-Xmx768m'):
+    if option not in text:
+        text = text.rstrip() + '\njava-options=' + option + '\n'
+open(cfg, 'w', encoding='utf-8').write(text)
 
 subprocess.run([sys.executable, os.path.join(here, 'build_installer.py'), version], check=True)
 
