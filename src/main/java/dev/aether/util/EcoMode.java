@@ -36,7 +36,7 @@ public final class EcoMode {
 	private static final long CHECK_MS = 1000;
 	private static final long FRAME_MS = 1000;
 	/** The game loop's rate while nothing is drawn: ticks still run 20 a second, several per loop. */
-	public static final int LOOP_FPS = 10;
+	private static final int LOOP_FPS = 10;
 	private static final int BELOW_NORMAL_PRIORITY_CLASS = 0x4000;
 
 	private static boolean active;
@@ -57,6 +57,7 @@ public final class EcoMode {
 		if (checked && now - lastCheck < CHECK_MS) return;
 		checked = true;
 		lastCheck = now;
+		Answers.tick(mc);
 		boolean wanted = Files.exists(mc.gameDirectory.toPath().resolve(FLAG));
 		if (wanted == active) {
 			// a start after a crash in eco mode, or with the flag gone: the old settings are still waiting in the file
@@ -69,16 +70,28 @@ public final class EcoMode {
 
 	/**
 	 * Whether this pass of the game loop draws a frame. A minimized window never does, eco mode or not: nobody sees it.
-	 * The resource reload screen always does, because the reload finishes from its render call.
+	 * The resource reload screen always does, because the reload finishes from its render call, and so does a picture
+	 * someone asked for.
 	 */
 	public static boolean drawsFrame(Minecraft mc) {
-		if (mc.getOverlay() != null) return true;
+		if (mc.getOverlay() != null || Answers.drawing()) return true;
 		if (mc.getWindow().isIconified() || mc.getWindow().isMinimized()) return false;
 		if (!active) return true;
 		long now = Util.getMillis();
 		if (now - lastFrame < FRAME_MS) return false;
 		lastFrame = now;
 		return true;
+	}
+
+	public static boolean drawsWorld() {
+		return !active || Answers.drawing();
+	}
+
+	/** How often the game loop runs, given the game's own limit. */
+	public static int loopLimit(int limit) {
+		// chunks are built and handed over frame by frame, so a picture is there sooner at a normal rate
+		if (Answers.drawing()) return Math.max(limit, 30);
+		return active ? Math.min(limit, LOOP_FPS) : limit;
 	}
 
 	private static Path restoreFile(Minecraft mc) {

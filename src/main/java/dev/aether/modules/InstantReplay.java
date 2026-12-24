@@ -9,6 +9,7 @@ import dev.aether.setting.ModeSetting;
 import dev.aether.setting.NumberSetting;
 import dev.aether.ui.L;
 import dev.aether.util.EcoMode;
+import dev.aether.util.Journal;
 import dev.aether.util.ReplayRecorder;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import org.lwjgl.glfw.GLFW;
@@ -16,8 +17,14 @@ import org.lwjgl.glfw.GLFW;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Keeps the last minutes of the game and saves them on a key, like a video card's instant replay. The recording is
@@ -28,20 +35,39 @@ public class InstantReplay extends Module {
 	private static final Path FFMPEG = Path.of(System.getProperty("user.home"), "AetherLauncher", "tools", "ffmpeg", "ffmpeg.exe");
 	private static final Path FOLDER = Path.of(System.getProperty("user.home"), "Videos", "Aether");
 	private static final Path RING = ReplayRecorder.ring();
-	private static final DateTimeFormatter NAME = DateTimeFormatter.ofPattern("'Replay' yyyy-MM-dd HHmmss");
+	private static final DateTimeFormatter NAME = DateTimeFormatter.ofPattern("'Replay' yyyy-MM-dd HHmmss"), DEATH_NAME = DateTimeFormatter.ofPattern("'Death' yyyy-MM-dd HHmmss");
+	private static final long AFTER_DEATH = 2_000;
+	/** Seconds the ring keeps beyond a clip's length, for when its saving has to wait for another one. */
+	private static final int SPARE = 10;
 
 	private final NumberSetting length = number("length", "Keep the last", 60, 15, 300, 15, "s");
 	private final ModeSetting fps = mode("fps", "Frame rate", "60", "60", "120");
 	private final ModeSetting quality = mode("quality", "Quality", "Balanced", "Small", "Balanced", "Best");
 	private final dev.aether.setting.BoolSetting sound = bool("sound", "Game sound", true);
 	private final BindSetting saveKey = add(new BindSetting("save_key", "Save key", GLFW.GLFW_KEY_F8));
+	private final dev.aether.setting.BoolSetting deathClip = bool("death_clip", "Clip of a death", true);
+	private final NumberSetting deathLength = number("death_length", "Clip length", 30, 15, 60, 5, "s").visibleWhen(deathClip::get);
+
+	/** What the ring is being recorded with. */
+	private record Take(int width, int height, String fps, int seconds, String quality, boolean sound) {
+	}
+
+	/** A death whose clip waits for the moment after it; told: it is in the journal too. */
+	private record Death(long at, ReplayRecorder recorder, boolean told) {
+	}
 
 	private volatile ReplayRecorder.Encoder encoder;
 	private volatile boolean detecting, saving;
-	private volatile Thread save;
+	/** One at a time: a clip of a death waits for a replay being saved, and the other way round. */
+	private final ExecutorService saves = Executors.newSingleThreadExecutor(task -> {
+		Thread thread = new Thread(task, "Aether replay save");
+		thread.setDaemon(true);
+		return thread;
+	});
 	private boolean quitting;
 	private ReplayRecorder recorder;
-	private String recording = "";
+	private Take recording;
+	private Death death;
 
 	public InstantReplay() {
 		super("instant_replay", "Instant Replay", "Saves the last minutes of the game on a key", Category.MISC, "camera");
@@ -55,9 +81,10 @@ public class InstantReplay extends Module {
 	private void quit() {
 		// a few more frames are drawn while the world is saved, and they would start a new recording
 		quitting = true;
-		Thread last = save;
+		saveDeath();
+		saves.shutdown();
 		try {
-			if (last != null) last.join(10_000);
+			saves.awaitTermination(10, TimeUnit.SECONDS);
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 		}
@@ -91,7 +118,9 @@ public class InstantReplay extends Module {
 	@Override
 	public void onDisable() {
 		stopRecording();
-		if (!saving) ReplayRecorder.clear(RING);
+		saves.execute(() -> {
+			if (!isEnabled()) ReplayRecorder.clear(RING);
+		});
 	}
 
 	/** Every frame on the render thread, once the picture is complete and before it is shown. */
@@ -100,12 +129,12 @@ public class InstantReplay extends Module {
 			if (recorder != null && (!isEnabled() || EcoMode.active())) stopRecording();
 			return;
 		}
-		String wanted = target.width + "x" + target.height + "@" + fps.get() + "/" + length.intValue() + "/" + quality.get() + "/" + sound.get();
+		Take wanted = new Take(target.width, target.height, fps.get(), kept(), quality.get(), sound.get());
 		if (recorder == null || !recorder.alive() || !wanted.equals(recording)) {
 			// a new size, frame rate or quality starts a new ring: pieces of different streams don't glue together
 			stopRecording();
 			try {
-				recorder = ReplayRecorder.start(FFMPEG, encoder, RING, target.width, target.height, Integer.parseInt(fps.get()), length.intValue(), quality.modes.indexOf(quality.get()), sound.get());
+				recorder = ReplayRecorder.start(FFMPEG, encoder, RING, target.width, target.height, Integer.parseInt(fps.get()), wanted.seconds, quality.modes.indexOf(quality.get()), sound.get());
 				recording = wanted;
 			} catch (IOException e) {
 				AetherClient.LOG.warn("Replay: ffmpeg didn't start: {}", e.toString());
@@ -121,7 +150,11 @@ public class InstantReplay extends Module {
 		if (recorder == null) return;
 		recorder.stop();
 		recorder = null;
-		recording = "";
+		recording = null;
+	}
+
+	private int kept() {
+		return deathClip.get() ? Math.max(length.intValue(), deathLength.intValue() + SPARE) : length.intValue();
 	}
 
 	@Override
@@ -135,11 +168,30 @@ public class InstantReplay extends Module {
 		ReplayRecorder current = recorder;
 		if (current == null || saving) return;
 		saving = true;
-		int seconds = length.intValue();
-		Thread thread = new Thread(() -> {
+		save(current, LocalDateTime.now().format(NAME), length.intValue(), System.currentTimeMillis(), null);
+	}
+
+	/** On the game thread. The clip goes on for a moment after the death; another death within that moment is in the same clip. */
+	public void onDeath(long at, boolean told) {
+		// a minimized game draws no frames: the recording is a still picture then
+		if (!isEnabled() || !deathClip.get() || recorder == null || death != null || mc.getWindow().isMinimized()) return;
+		death = new Death(at, recorder, told);
+		CompletableFuture.delayedExecutor(AFTER_DEATH, TimeUnit.MILLISECONDS, mc).execute(this::saveDeath);
+	}
+
+	private void saveDeath() {
+		if (death == null) return;
+		String name = LocalDateTime.ofInstant(Instant.ofEpochMilli(death.at), ZoneId.systemDefault()).format(DEATH_NAME);
+		save(death.recorder, name, deathLength.intValue(), System.currentTimeMillis(), death);
+		death = null;
+	}
+
+	private void save(ReplayRecorder from, String name, int seconds, long end, Death of) {
+		saves.execute(() -> {
 			try {
-				Path out = current.save(FOLDER, LocalDateTime.now().format(NAME), seconds);
+				Path out = from.save(FOLDER, name, seconds, end);
 				AetherClient.LOG.info("Replay: saved {}", out);
+				if (of != null && of.told) Journal.add("replay", "file", out, "death", of.at);
 				mc.execute(() -> dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CAPTURE, L.tr("aether.instant_replay.saved", "Replay saved: %s", out.getFileName())));
 			} catch (IOException e) {
 				AetherClient.LOG.warn("Replay: not saved: {}", e.getMessage());
@@ -147,11 +199,8 @@ public class InstantReplay extends Module {
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 			} finally {
-				saving = false;
+				if (of == null) saving = false;
 			}
-		}, "Aether replay save");
-		thread.setDaemon(true);
-		save = thread;
-		thread.start();
+		});
 	}
 }

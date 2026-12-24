@@ -113,6 +113,9 @@ public class ServerShortcuts extends Module {
 	private Shortcut lastRoute;
 	private Object arrivedLevel;
 	private long hubSince, arrivedAt;
+	/** For the journal: a finished route that hasn't been seen to lead anywhere yet, and whether the last one got in. */
+	private Shortcut unconfirmed;
+	private boolean gotIn;
 	/**
 	 * Still in the hub's world this long after a route, with the hub's item in hand: the mode didn't let us in, and the
 	 * hub said so in words not recognised as a refusal (a restart, an update). Going again beats standing there.
@@ -218,6 +221,7 @@ public class ServerShortcuts extends Module {
 		s.triggerName = recordTriggerName;
 		s.icon = recordIcon;
 		s.steps.addAll(recorded);
+		gotIn = true;
 		if (recordingForNavigator) {
 			navigatorRoute = s;
 			saveFile();
@@ -238,6 +242,7 @@ public class ServerShortcuts extends Module {
 		finished = null;
 		retryAt = 0;
 		quickStart = false;
+		unconfirmed = null;
 		running = s;
 		stage = Stage.WAIT_ITEM;
 		started = false;
@@ -261,6 +266,21 @@ public class ServerShortcuts extends Module {
 	/** The route to follow again after reconnecting to this server, if one got somewhere here. */
 	public Shortcut routeFor(String ip) {
 		return lastRoute != null && ConfigManager.serverKey(lastRoute.ip).equals(ConfigManager.serverKey(ip)) ? lastRoute : null;
+	}
+
+	/** The full hub and its "wait" leave the player where they were: a route has got in when the world changed or, in the same one, the hub's item is gone. */
+	private void confirmArrival(long now) {
+		if (mc.level == finishedLevel && (now - finishedAt < AFTER_ROUTE || triggerInHotbar(unconfirmed))) return;
+		dev.aether.util.Journal.addOnline("mode", "route", unconfirmed.name);
+		unconfirmed = null;
+		gotIn = true;
+	}
+
+	/** The hub's item is in hand again after a route had got in, and the route is about to be walked once more. */
+	void thrownBack() {
+		if (!gotIn) return;
+		gotIn = false;
+		dev.aether.util.Journal.addOnline("hub");
 	}
 
 	private void arrived(Shortcut s) {
@@ -309,6 +329,7 @@ public class ServerShortcuts extends Module {
 		if (now - hubSince < 4_000) return;
 		hubSince = 0;
 		AetherClient.LOG.info("Shortcut {}: back in the hub, going again", lastRoute.name);
+		thrownBack();
 		runHere(lastRoute);
 	}
 
@@ -319,6 +340,8 @@ public class ServerShortcuts extends Module {
 		backoff = 0;
 		retryAt = 0;
 		recording = false;
+		unconfirmed = null;
+		gotIn = false;
 	}
 
 	private void fail(String key, String fallback) {
@@ -348,6 +371,7 @@ public class ServerShortcuts extends Module {
 	public void onTick() {
 		long now = System.currentTimeMillis();
 		if (recording) tickRecording(now);
+		if (unconfirmed != null) confirmArrival(now);
 		watchForHub(now);
 		if (retryAt != 0) {
 			if (finished == null || mc.level != finishedLevel) {
@@ -428,6 +452,7 @@ public class ServerShortcuts extends Module {
 					finished = running;
 					finishedAt = now;
 					finishedLevel = mc.level;
+					unconfirmed = running;
 					arrived(running);
 				}
 				if (step >= running.steps.size()) stage = Stage.DONE;

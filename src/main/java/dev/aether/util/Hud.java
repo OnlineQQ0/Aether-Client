@@ -24,7 +24,7 @@ public final class Hud {
 		ModuleManager.ITEM_HUD.renderHud(g);
 		ModuleManager.SCREENSHOTS.renderHud(g);
 
-		if (EcoMode.active()) {
+		if (!EcoMode.drawsWorld()) {
 			String eco = dev.aether.ui.L.tr("aether.hud.eco", "Eco mode");
 			dev.aether.ui.Draw.textShadow(g, eco, g.guiWidth() / 2 - dev.aether.ui.Draw.width(eco) / 2, g.guiHeight() / 2 - 4, 0xFFA4A8B4);
 		}
