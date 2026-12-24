@@ -36,7 +36,7 @@ public abstract class GameRendererMixin {
 		// copies: the level renderer may change the matrices it is given
 		org.joml.Matrix4f viewAtStart = new org.joml.Matrix4f(view), projectionAtStart = new org.joml.Matrix4f(projection);
 		original.call(level, pool, delta, outline, camera, view, projection, culling, fog, fogColor, sky);
-		blur.render(pool, projectionAtStart, viewAtStart, camera.position());
+		blur.render(projectionAtStart, viewAtStart, camera.position());
 	}
 
 	@ModifyArg(method = "getProjectionMatrix", at = @At(value = "INVOKE", target = "Lorg/joml/Matrix4f;perspective(FFFF)Lorg/joml/Matrix4f;"), index = 1)

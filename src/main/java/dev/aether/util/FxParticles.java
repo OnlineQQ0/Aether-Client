@@ -189,7 +189,7 @@ public final class FxParticles {
 		int gw = g.guiWidth(), gh = g.guiHeight();
 		String glow = "glow";
 		float[] s = AT, tail = TAIL;
-		Draw.begin(g);
+		Draw.begin(g, LIVE.size() * 2);
 		for (P p : LIVE) {
 			if (!Projection.toScreen(p.x, p.y, p.z, gw, gh, s)) continue;
 			float t = p.age / p.life, unit = s[2];
