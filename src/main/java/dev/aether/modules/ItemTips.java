@@ -13,9 +13,9 @@ import dev.aether.setting.NumberSetting;
 import dev.aether.ui.ContainerTooltip;
 import dev.aether.ui.Draw;
 import dev.aether.ui.L;
+import dev.aether.ui.Quads;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -74,18 +74,21 @@ public class ItemTips extends Module {
 	private final List<String> rows = new ArrayList<>();
 	private int rowsWidth;
 	private final List<Slot> cheap = new ArrayList<>();
+	/** The panel and the edges, put together once; they go out again on every frame until something moves. */
+	private Quads plate;
+	private int plateLeft, plateTop, plateScreen, rowsLeft;
+	private float plateScale;
 
 	public ItemTips() {
 		super("item_tips", "Item Tooltips", "Shulker contents and price per item", Category.MISC, "package");
 		enabledByDefault = true;
-		ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
-			if (screen instanceof AbstractContainerScreen<?> container) ScreenEvents.afterRender(screen).register((s, g, mx, my, delta) -> drawSummary(g, container));
-		});
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
 			if (client.getCurrentServer() != null && !client.isLocalServer()) prices.enter(client.getCurrentServer().ip);
 		});
-		// told by the network thread
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(prices::leave));
+		// told by the network thread, for an old connection perhaps after the next one is there
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
+			if (client.getConnection() == null || client.getConnection() == handler) prices.leave();
+		}));
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> prices.leave());
 	}
 
@@ -110,8 +113,13 @@ public class ItemTips extends Module {
 		notes.clear();
 		chest = null;
 		seen = new ItemStack[0];
+		clearSummary();
+	}
+
+	private void clearSummary() {
 		rows.clear();
 		cheap.clear();
+		plate = null;
 	}
 
 	/** Whether containers show the grid instead of the game's few lines of text. */
@@ -206,8 +214,7 @@ public class ItemTips extends Module {
 			seen = new ItemStack[slots.size()];
 			seenCounts = new int[slots.size()];
 			lots = new Lot[slots.size()];
-			rows.clear();
-			cheap.clear();
+			clearSummary();
 		}
 		boolean changed = false;
 		for (int i = 0; i < seen.length; i++) {
@@ -229,8 +236,7 @@ public class ItemTips extends Module {
 
 	/** The totals beside the chest, and which lots get an edge: the cheapest of each item, and those far below the usual price. */
 	private void sumUp(List<Slot> slots) {
-		rows.clear();
-		cheap.clear();
+		clearSummary();
 		double sum = 0;
 		int items = 0, found = 0;
 		record Best(int slot, boolean only) {
@@ -263,24 +269,37 @@ public class ItemTips extends Module {
 		return lots[slot].total() / seenCounts[slot];
 	}
 
-	/** A panel beside the chest with its totals, and an outline on the lots that are worth a look. */
-	private void drawSummary(GuiGraphics g, AbstractContainerScreen<?> screen) {
+	/**
+	 * A panel beside the chest with its totals, and an outline on the lots that are worth a look. Called with the slots
+	 * drawn and the origin at the window's corner.
+	 */
+	public void drawSummary(GuiGraphics g, AbstractContainerScreen<?> screen) {
 		if (screen != chest || rows.isEmpty() && cheap.isEmpty()) return;
 		Draw.pixelScale = (float) mc.getWindow().getGuiScale();
 		Draw.fade = 1;
-		var pos = (AbstractContainerScreenAccessor) screen;
-		int left = pos.aether$left(), top = pos.aether$top();
-		int x1 = left + pos.aether$width() + 6, x2 = x1 + rowsWidth + 12;
-		// no room on the right: the left side of the chest
-		if (x2 > screen.width - 2) {
-			x1 = left - rowsWidth - 18;
-			x2 = x1 + rowsWidth + 12;
+		var window = (AbstractContainerScreenAccessor) screen;
+		int left = window.aether$left(), top = window.aether$top();
+		if (Draw.usable(plate) && left == plateLeft && top == plateTop && screen.width == plateScreen && Draw.pixelScale == plateScale) plate.submit(g);
+		else {
+			plateLeft = left;
+			plateTop = top;
+			plateScreen = screen.width;
+			plateScale = Draw.pixelScale;
+			putTogether(g, left, window.aether$width(), screen.width);
 		}
+		int color = ConfigManager.THEME.text();
+		for (int i = 0; i < rows.size(); i++) Draw.text(g, rows.get(i), rowsLeft, 5 + i * 11, color);
+	}
+
+	private void putTogether(GuiGraphics g, int left, int window, int screen) {
+		int width = rowsWidth + 12, x = window + 6;
+		// no room on the right: the left side of the chest, over its edge when it is narrow there too
+		if (left + x + width > screen - 2) x = Math.max(2 - left, -6 - width);
+		rowsLeft = x + 6;
 		var t = ConfigManager.THEME;
-		Draw.begin(g);
-		for (Slot slot : cheap) Draw.outline(g, left + slot.x - 1, top + slot.y - 1, left + slot.x + 17, top + slot.y + 17, 2, CHEAP);
-		if (!rows.isEmpty()) Draw.panel(g, x1, top, x2, top + rows.size() * 11 + 8, 4, Draw.withAlpha(t.bg(), 0xE8), t.border());
+		plate = Draw.begin(g, 16 + cheap.size() * 8);
+		for (Slot slot : cheap) Draw.outline(g, slot.x - 1, slot.y - 1, slot.x + 17, slot.y + 17, 2, CHEAP);
+		if (!rows.isEmpty()) Draw.panel(g, x, 0, x + width, rows.size() * 11 + 8, 4, Draw.withAlpha(t.bg(), 0xE8), t.border());
 		Draw.end(g);
-		for (int i = 0; i < rows.size(); i++) Draw.text(g, rows.get(i), x1 + 6, top + 5 + i * 11, t.text());
 	}
 }

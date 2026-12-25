@@ -129,6 +129,14 @@ public final class Draw {
 		plate = null;
 	}
 
+	/**
+	 * Whether a plate from {@link #begin} can go out again as it is, with {@link Quads#submit}: things that stand still
+	 * for many frames don't have to be put together on each. The shared texture may have grown since.
+	 */
+	public static boolean usable(Quads plate) {
+		return plate != null && plate.textureSetup() == Atlas.current().setup;
+	}
+
 	/** A plain rectangle as part of a plate. */
 	static void solid(GuiGraphics g, float x1, float y1, float x2, float y2, int color) {
 		solid(g, x1, y1, x2, y2, color, color, color, color);
