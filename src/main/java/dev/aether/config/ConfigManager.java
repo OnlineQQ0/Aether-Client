@@ -39,8 +39,10 @@ public final class ConfigManager {
 			AetherClient.LOG.error("Could not create config directory", e);
 		}
 		loadGlobal();
-		if (!Files.exists(file(active))) saveConfig(active);
+		boolean first = !Files.exists(file(active));
 		loadConfig(active);
+		// after loading: only then are the modules on that are on by default
+		if (first) saveConfig(active);
 	}
 
 	public static String active() {
