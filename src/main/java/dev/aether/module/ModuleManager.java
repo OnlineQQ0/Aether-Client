@@ -13,6 +13,7 @@ public final class ModuleManager {
 	public static ArrowFix ARROW_FIX;
 	public static TotemFix TOTEM_FIX;
 	public static SlotFix SLOT_FIX;
+	public static Kits KITS;
 	public static ClickPearl CLICK_PEARL;
 	public static FastUse FAST_USE;
 	public static Trajectories TRAJECTORIES;
@@ -71,6 +72,7 @@ public final class ModuleManager {
 		ARROW_FIX = add(new ArrowFix());
 		TOTEM_FIX = add(new TotemFix());
 		SLOT_FIX = add(new SlotFix());
+		KITS = add(new Kits());
 		CLICK_PEARL = add(new ClickPearl());
 		FAST_USE = add(new FastUse());
 		TRAJECTORIES = add(new Trajectories());

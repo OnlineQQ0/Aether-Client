@@ -67,6 +67,7 @@ public class MenuNavigator extends Module {
 		if (!asked) {
 			if (!trigger.is("Item appears") || now < pausedUntil || now - levelSince < SETTLE_AFTER_WORLD) return;
 			if (!shortcuts.triggerInHotbar(route)) return;
+			shortcuts.thrownBack();
 		}
 		// the route is walked by Server Shortcuts, so it has to be on, as it is out of the box
 		if (!shortcuts.isEnabled()) shortcuts.setEnabled(true);
