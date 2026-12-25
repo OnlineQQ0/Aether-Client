@@ -79,6 +79,17 @@ public final class SafeFile {
 		return Files.exists(file) ? Files.readString(file, StandardCharsets.UTF_8) : null;
 	}
 
+	/** Keeps a copy of a file that couldn't be read, next to it: the next save would be the end of what is in it. */
+	public static void setAside(Path file) {
+		WRITER.execute(() -> {
+			try {
+				patiently(() -> Files.copy(file, file.resolveSibling(file.getFileName() + ".unreadable"), StandardCopyOption.REPLACE_EXISTING));
+			} catch (IOException e) {
+				AetherClient.LOG.error("Could not keep a copy of {}", file, e);
+			}
+		});
+	}
+
 	/** Deletes a file, along with a text for it that is still waiting. */
 	public static void delete(Path file) {
 		WAITING.remove(file);

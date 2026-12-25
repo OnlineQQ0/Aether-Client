@@ -64,6 +64,9 @@ public abstract class ChatComponentMixin implements ChatHistory.Chat {
 	public abstract int getLinesPerPage();
 
 	@Shadow
+	public abstract void scrollChat(int by);
+
+	@Shadow
 	protected abstract double getScale();
 
 	@Shadow
@@ -117,6 +120,12 @@ public abstract class ChatComponentMixin implements ChatHistory.Chat {
 
 	@Inject(method = "rescaleChat", at = @At("HEAD"))
 	private void aether$resized(CallbackInfo ci) {
+		aether$history.resized();
+	}
+
+	/** Another server: its resource pack may have come with letters of other widths. */
+	@Inject(method = "restoreState", at = @At("HEAD"))
+	private void aether$restored(ChatComponent.State state, CallbackInfo ci) {
 		aether$history.resized();
 	}
 
@@ -176,7 +185,8 @@ public abstract class ChatComponentMixin implements ChatHistory.Chat {
 
 	@Override
 	public void aether$scrollTo(int lines, boolean news) {
-		chatScrollbarPos = Math.max(0, Math.min(lines, trimmedMessages.size() - getLinesPerPage()));
+		// through the game's own method: mods that scroll smoothly follow that, not the field
+		scrollChat(Math.max(0, Math.min(lines, trimmedMessages.size() - getLinesPerPage())) - chatScrollbarPos);
 		newMessageSinceScroll = news && chatScrollbarPos > 0;
 	}
 
@@ -198,6 +208,12 @@ public abstract class ChatComponentMixin implements ChatHistory.Chat {
 			int y = bottom - i * step - text;
 			for (int m = 0; m < marks.length; m += 2) graphics.fill(marks[m], y - 1, marks[m + 1], y + 8, color);
 		}
+	}
+
+	/** The scroll bar is drawn upwards and as high as the share of the chat in view: with thousands of lines that is nothing. */
+	@WrapOperation(method = "render(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IIZ)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;fill(IIIII)V"), require = 0)
+	private void aether$scrollBar(ChatComponent.ChatGraphicsAccess graphics, int x1, int y1, int x2, int y2, int color, Operation<Void> original) {
+		original.call(graphics, x1, y1, x2, y2 <= y1 ? Math.min(y2, y1 - 6) : y2, color);
 	}
 
 	@Inject(method = "addRecentChat", at = @At("HEAD"), cancellable = true)

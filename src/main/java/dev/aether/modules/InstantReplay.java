@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -39,6 +40,9 @@ public class InstantReplay extends Module {
 	private static final long AFTER_DEATH = 2_000;
 	/** Seconds the ring keeps beyond a clip's length, for when its saving has to wait for another one. */
 	private static final int SPARE = 10;
+	/** A character left alone can die at its spawn all night, and every clip takes tens of megabytes. */
+	private static final int DEATHS_AN_HOUR = 20;
+	private static final long HOUR = 3_600_000, LOST = 10_000;
 
 	private final NumberSetting length = number("length", "Keep the last", 60, 15, 300, 15, "s");
 	private final ModeSetting fps = mode("fps", "Frame rate", "60", "60", "120");
@@ -68,6 +72,8 @@ public class InstantReplay extends Module {
 	private ReplayRecorder recorder;
 	private Take recording;
 	private Death death;
+	private final ArrayDeque<Long> clips = new ArrayDeque<>();
+	private int takes;
 
 	public InstantReplay() {
 		super("instant_replay", "Instant Replay", "Saves the last minutes of the game on a key", Category.MISC, "camera");
@@ -81,15 +87,14 @@ public class InstantReplay extends Module {
 	private void quit() {
 		// a few more frames are drawn while the world is saved, and they would start a new recording
 		quitting = true;
-		saveDeath();
+		stopRecording();
+		saves.execute(() -> ReplayRecorder.clear(RING));
 		saves.shutdown();
 		try {
 			saves.awaitTermination(10, TimeUnit.SECONDS);
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 		}
-		stopRecording();
-		ReplayRecorder.clear(RING);
 	}
 
 	@Override
@@ -134,7 +139,7 @@ public class InstantReplay extends Module {
 			// a new size, frame rate or quality starts a new ring: pieces of different streams don't glue together
 			stopRecording();
 			try {
-				recorder = ReplayRecorder.start(FFMPEG, encoder, RING, target.width, target.height, Integer.parseInt(fps.get()), wanted.seconds, quality.modes.indexOf(quality.get()), sound.get());
+				recorder = ReplayRecorder.start(FFMPEG, encoder, RING.resolve(String.valueOf(++takes)), target.width, target.height, Integer.parseInt(fps.get()), wanted.seconds, quality.modes.indexOf(quality.get()), sound.get());
 				recording = wanted;
 			} catch (IOException e) {
 				AetherClient.LOG.warn("Replay: ffmpeg didn't start: {}", e.toString());
@@ -146,11 +151,15 @@ public class InstantReplay extends Module {
 		recorder.offer(target);
 	}
 
+	/** What is still to be saved from it is saved first; then its pieces go. */
 	private void stopRecording() {
 		if (recorder == null) return;
-		recorder.stop();
+		ReplayRecorder stopped = recorder;
+		stopped.stop();
+		saveDeath();
 		recorder = null;
 		recording = null;
+		saves.execute(stopped::clear);
 	}
 
 	private int kept() {
@@ -174,7 +183,12 @@ public class InstantReplay extends Module {
 	/** On the game thread. The clip goes on for a moment after the death; another death within that moment is in the same clip. */
 	public void onDeath(long at, boolean told) {
 		// a minimized game draws no frames: the recording is a still picture then
-		if (!isEnabled() || !deathClip.get() || recorder == null || death != null || mc.getWindow().isMinimized()) return;
+		if (!isEnabled() || !deathClip.get() || recorder == null || mc.getWindow().isMinimized()) return;
+		// the moment after a death can be lost with everything else the game had to do when a connection ends
+		if (death != null && at - death.at < LOST) return;
+		while (!clips.isEmpty() && at - clips.peek() > HOUR) clips.poll();
+		if (clips.size() >= DEATHS_AN_HOUR) return;
+		clips.add(at);
 		death = new Death(at, recorder, told);
 		CompletableFuture.delayedExecutor(AFTER_DEATH, TimeUnit.MILLISECONDS, mc).execute(this::saveDeath);
 	}

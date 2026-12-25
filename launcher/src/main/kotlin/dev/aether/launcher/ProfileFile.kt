@@ -32,6 +32,8 @@ object ProfileFile {
 	private val folders = listOf("config", "resourcepacks", "shaderpacks")
 	private val files = listOf("options.txt", "servers.dat", "optionsshaders.txt")
 	private val PRIVATE = setOf("logins.json", "session.json")
+	/** What the client writes down about the player's games: messages, places, pictures. */
+	val DIARY = listOf("aether/journal", "aether/answer")
 
 	/**
 	 * What came out of a file: the new profile's name and the settings it carried. unknown: jars inside the file that
@@ -68,8 +70,12 @@ object ProfileFile {
 				val from = installer.game().resolve(folder)
 				if (!from.isDirectory()) continue
 				progress(tr("Кладу в файл $folder", "Adding $folder"))
-				// passwords and where the game last was belong to this computer, not to a shared profile
-				from.walk().filter { it.isRegularFile() && it.fileName.toString().removeSuffix(".tmp") !in PRIVATE }.forEach { zip.put("files/$folder/" + from.relativize(it).toString().replace('\\', '/'), it) }
+				for (file in from.walk().filter { it.isRegularFile() }) {
+					val inside = from.relativize(file).toString().replace('\\', '/')
+					// passwords, where the game last was and what happened in it belong to this computer, not to a shared profile
+					if (file.fileName.toString().removeSuffix(".tmp") in PRIVATE || folder == "config" && DIARY.any { inside.startsWith("$it/") }) continue
+					zip.put("files/$folder/$inside", file)
+				}
 			}
 			files.map { installer.game().resolve(it) }.filter { it.isRegularFile() }.forEach { zip.put("files/${it.name}", it) }
 			zip.putNextEntry(ZipEntry("manifest.json"))

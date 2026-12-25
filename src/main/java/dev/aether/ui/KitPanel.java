@@ -304,10 +304,13 @@ public final class KitPanel extends AbstractWidget {
 
 	// ------------------------------------------------------------------ input
 
-	/** Every click in the inventory comes here first. The one that ends the arranging does nothing else to this panel. */
+	/**
+	 * Every click in the inventory comes here first. The one that ends the arranging does nothing else to this panel, and
+	 * nothing at all while the arranging has a stack on the cursor: beside the window it would throw that stack away.
+	 */
 	private boolean anyClick(MouseButtonEvent click) {
 		boolean here = isMouseOver(click.x(), click.y());
-		if (kits.interrupt() && here) {
+		if (kits.interrupt() && (here || !mc.player.containerMenu.getCarried().isEmpty())) {
 			pressed = true;
 			return false;
 		}

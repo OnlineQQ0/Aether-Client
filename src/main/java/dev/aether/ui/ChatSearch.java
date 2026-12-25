@@ -42,6 +42,8 @@ public final class ChatSearch {
 	private final Field field = new Field();
 	private final Opener opener = new Opener();
 	private boolean open;
+	/** The key that opened or left the search, until it is let go: held down it would go on to the chat itself. */
+	private int held = -1;
 
 	private ChatSearch(ChatScreen screen) {
 		this.screen = screen;
@@ -97,6 +99,10 @@ public final class ChatSearch {
 		place();
 		ScreenEvents.beforeRender(screen).register((s, g, mouseX, mouseY, delta) -> field.visible = open && (field.isFocused() || !hinting()));
 		ScreenKeyboardEvents.allowKeyPress(screen).register((s, key) -> !keyPressed(key));
+		ScreenKeyboardEvents.allowKeyRelease(screen).register((s, key) -> {
+			if (key.key() == held) held = -1;
+			return true;
+		});
 		ScreenEvents.remove(screen).register(s -> ChatHistory.get().endSearch());
 		if (!open) return;
 		field.visible = true;
@@ -154,8 +160,10 @@ public final class ChatSearch {
 	}
 
 	private boolean keyPressed(KeyEvent key) {
+		if (key.key() == held) return true;
 		boolean typing = field.isFocused();
 		if (key.key() == GLFW.GLFW_KEY_F && key.hasControlDownWithQuirk() && !key.hasShiftDown() && !key.hasAltDown()) {
+			held = key.key();
 			if (!open) open();
 			else if (typing) close();
 			else {
@@ -166,6 +174,7 @@ public final class ChatSearch {
 		}
 		// Esc puts away the list of suggestions first, then the search, then the chat
 		if (open && key.isEscape() && (typing || !hints().isVisible())) {
+			held = key.key();
 			close();
 			return true;
 		}
@@ -173,6 +182,7 @@ public final class ChatSearch {
 		ChatComponent chat = mc.gui.getChat();
 		switch (key.key()) {
 			case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
+				held = key.key();
 				ChatHistory.get().stopHere();
 				hide();
 			}

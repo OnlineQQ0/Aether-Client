@@ -50,6 +50,8 @@ public final class Deaths {
 	static void register() {
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
 			onRespawn();
+			// joined on the death screen, that is an old death; health above zero says otherwise
+			dead = true;
 			last = byPlayer = null;
 		});
 	}

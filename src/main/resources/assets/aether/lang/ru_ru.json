@@ -115,6 +115,8 @@
 	"aether.kits.short": "не хватает %s",
 	"aether.kits.belongs": "Комплект: %s",
 	"aether.kits.without": "нет: %s",
+	"aether.kits.empty": "пусто",
+	"aether.kits.contents": "другое содержимое",
 	"aether.kits.flight": "Полёт %s → %s",
 	"aether.kits.refused": "Сервер вернул предмет",
 	"aether.setting.totem_fix.instant_swap": "Мгновенная смена руки",

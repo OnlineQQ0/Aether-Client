@@ -2,6 +2,8 @@ package dev.aether.kits;
 
 import dev.aether.ui.L;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -89,7 +91,13 @@ public final class KitCheck {
 	/** Whether the stack in one slot may go to another at all. */
 	boolean mayGo(int stack, int slot) {
 		if (stack == slot) return true;
-		return !locked[stack] && !locked[slot] && (!Pockets.armor(slot) || Pockets.fits(slot, now.slots[stack]) && now.slots[stack].getCount() == 1);
+		if (locked[stack] || locked[slot]) return false;
+		return !Pockets.armor(slot) || Pockets.fits(slot, now.slots[stack]) && now.slots[stack].getCount() == 1 && (!binds(now.slots[stack]) || binds(want[slot]));
+	}
+
+	/** Put on, it can't be taken off again: nobody asked for that when the kit has none. */
+	private static boolean binds(ItemStack stack) {
+		return EnchantmentHelper.has(stack, EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE);
 	}
 
 	private int bestFor(int slot) {
@@ -138,14 +146,15 @@ public final class KitCheck {
 	}
 
 	private void fillUp(int slot, int stack) {
-		if (locked[stack] || Pockets.armor(slot)) return;
+		// a pumpkin or a head that is worn stays a single one
+		if (locked[stack] || Pockets.armor(slot) || Pockets.armor(stack)) return;
 		int wanted = Math.min(want[slot].getCount(), now.slots[stack].getMaxStackSize());
 		while (now.slots[stack].getCount() < wanted) {
 			int feeder = feederFor(slot, stack, wanted);
-			if (feeder < 0) return;
-			merge(Click.take(feeder));
-			merge(Click.take(stack));
+			if (feeder < 0 || !merge(Click.take(feeder))) return;
+			boolean added = merge(Click.take(stack));
 			if (!now.cursor.isEmpty()) merge(Click.take(feeder));
+			if (!added) return;
 		}
 	}
 
@@ -162,15 +171,16 @@ public final class KitCheck {
 		return best;
 	}
 
-	private void merge(Click click) {
-		now.apply(click);
+	private boolean merge(Click click) {
+		if (!now.apply(click)) return false;
 		merges.add(click);
+		return true;
 	}
 
 	/** Half of a stack that holds enough for two goes to a slot that has less than half of what it should. */
 	private void share(int slot) {
 		int own = from[slot], held = own < 0 ? 0 : now.slots[own].getCount(), enough = (want[slot].getCount() + 1) / 2;
-		if (held >= enough || own >= 0 && locked[own]) return;
+		if (held >= enough || own >= 0 && (locked[own] || Pockets.armor(own))) return;
 		for (int other : ORDER) {
 			int stack = from[other];
 			if (stack < 0 || stack == own || locked[stack] || likeness[slot][stack] < Likeness.SAME) continue;
@@ -205,6 +215,8 @@ public final class KitCheck {
 			if (used[i] || likeness[slot][i] != Likeness.DIFFERENT || !mayGo(i, slot) || atHome(i) && Pockets.armor(i)) continue;
 			int distance = Likeness.distance(want[slot], now.slots[i]);
 			if (distance > bestDistance || distance == bestDistance && i != slot) continue;
+			// it does for the slot it lies in just as well
+			if (i != slot && from[i] < 0 && likeness[i][i] == Likeness.DIFFERENT && rank(i) == rank(slot) && Likeness.distance(want[i], now.slots[i]) <= distance) continue;
 			bestDistance = distance;
 			best = i;
 		}
