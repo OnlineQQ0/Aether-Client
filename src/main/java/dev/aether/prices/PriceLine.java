@@ -1,6 +1,11 @@
 package dev.aether.prices;
 
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.world.item.ItemStack;
+
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -8,23 +13,37 @@ import java.util.regex.Pattern;
 /**
  * A price as servers write it under a lot: "Цена: 1 250 монет", "Price per item: $1.5k".
  *
- * @param pieces   what the amount buys: 0 for the whole stack, 1 for a single item, more when the line says how many
+ * @param pieces   what the amount buys: 0 for the stack it is written on, 1 for a single item, more when the line says how
+ *                 many, {@link #FULL_STACK} for as many as go into a slot
  * @param currency the same for every way of writing it ("монет" and "coins", "руб." and "₽"), empty when nothing is said
  * @param written  the currency as a price is shown with it, empty for plain coins
  * @param selling  the line tells what the item is bought up for, not what it costs
  */
 public record PriceLine(double amount, int pieces, String currency, String written, boolean selling) {
+	public static final int FULL_STACK = -1;
 	private static final int LONGEST = 200;
 	private static final double MOST = 1e15;
 
-	private static final Pattern WORD = Pattern.compile("(?<!\\p{L})цен[аеуы]|стоимост|price|cost");
-	private static final Pattern NOT_ASKED = Pattern.compile("(?:средн|стар|прошл)\\p{L}*\\s+(?:цен|стоимост)|(?:average|avg\\.?|old|last)\\s+price");
+	private static final Pattern WORD = Pattern.compile("(?<!\\p{L})цен[аеуы]|стоимост|price|costs?(?!\\p{L})");
+	private static final Pattern NOT_ASKED = Pattern.compile("(?:средн|стар|прошл|последн|рыночн)\\p{L}*\\s+(?:цен|стоимост)|(?:average|avg\\.?|old|last|market)\\s+price"
+			// "Цена: договорная, пишите 24/7"
+			+ "|(?:цен|стоимост|price|cost)[^\\d]*(?:договорн|бесплатн|negotiable|free(?!\\p{L}))");
 	private static final Pattern SELLING = Pattern.compile("скуп|прода(?:ть|ж)|(?<!\\p{L})sell(?!er)");
-	private static final Pattern PORTION = Pattern.compile("(?:за|per|for|/)\\s*(\\d{1,5})(?!\\d)\\s*(?:шт|ед|предмет|item|pc|piece)"
-			+ "|за\\s*(?:1(?!\\s?[\\d.,])|одну|один|шт|единиц|ед(?!\\p{L}))|/\\s*(?:шт|item|ea(?!\\p{L})|pc)|per\\s+(?:item|piece|unit|one)|(?<!\\p{L})each|apiece");
+	private static final String PIECES = "(?:шт|ед(?!\\p{L})|предмет|item|pcs?(?!\\p{L})|piece)";
+	/** "За 16 шт", "Цена (64 шт): ", "Price for x64: "; a stack; one. */
+	private static final Pattern PORTION = Pattern.compile("(?:за|per|for|/|(?:цен[аы]|стоимость|price|cost)\\s*\\(?)\\s*[xх×]?(\\d{1,5})(?!\\d)(?:\\s*" + PIECES + "|(?=\\s?\\)?:(?!\\d)))"
+			+ "|(?<!\\p{L})(стак|stack)"
+			+ "|за\\s*(?:1(?!\\s?[\\d.,])|одну|один|шт|единиц|ед(?!\\p{L}))|/\\s*(?:шт|ед(?!\\p{L})|item|ea(?!\\p{L})|pc)|per\\s+(?:item|piece|unit|one)|(?<!\\p{L})each|apiece");
 	private static final Pattern NUMBER = Pattern.compile("(\\d{1,3}(?:[ .,'’_]\\d{3})+(?!\\d)(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?)"
 			+ "(?:\\s*(ккк|кк|к|kkk|kk|k|тысяч[аи]?|тыс|миллиард\\p{L}*|млрд|миллион\\p{L}*|млн|м|bn|b|m)(?!\\p{L}))?");
-	private static final Pattern CURRENCY = Pattern.compile("[\\s.]*(?:([\\p{Sc}\\p{So}\\p{Co}])|(\\p{L}{1,16}+)(?!\\p{L}|\\s*:))");
+	private static final String SPAN = "(?:д(?:н(?:ей|я)|ень)?|ч(?:ас(?:а|ов)?)?|мин(?:ут[аыу]?)?|сек(?:унд[аыу]?)?|d(?:ays?)?|h(?:ours?|rs?)?|min(?:ute)?s?|sec(?:ond)?s?)(?!\\p{L})\\.?";
+	/** Numbers beside a price that aren't one: how many, a percentage, a date, the time of day, a span of time ("5m" alone is five million). */
+	private static final Pattern NO_AMOUNT = Pattern.compile("\\d+\\s?" + PIECES + "|\\d+\\s?\\)?:(?!\\d)|\\d+(?:[.,]\\d+)?\\s?%"
+			+ "|\\d{1,2}([./-])\\d{1,2}\\1\\d{2,4}(?!\\d)|\\d{4}-\\d\\d-\\d\\d|\\d{1,2}(?::\\d\\d)+"
+			+ "|(?:\\d+\\s?" + SPAN + "|\\d+\\s?[мm](?=\\s?\\d+\\s?[сs](?!\\p{L})))(?:\\s?\\d+\\s?(?:" + SPAN + "|[мсms](?!\\p{L})\\.?))*");
+	/** A sign, but not a line, an arrow or a tick beside the price; a word, or two for "игровых монет". */
+	private static final Pattern CURRENCY = Pattern.compile("[\\s.]*(?:([\\p{Sc}\\p{Co}[\\p{So}&&[^\\u2500-\\u259f\\u25b2-\\u25c5\\u2713-\\u2718\\u2794-\\u27be]]])"
+			+ "|((\\p{L}{1,16}+)(?:\\s(?:монет|coin)\\p{L}*)?)(?!\\p{L}|\\s*:))");
 	private static final Pattern ENDING = Pattern.compile("(?:ами|ов|ев|ей|ам|ах|[ыиаяуюоеь]|s)$");
 	/** Words that come after a price without being its currency. */
 	private static final Set<String> OTHER_WORDS = Set.of("за", "по", "на", "в", "и", "или", "до", "от", "с", "шт", "штук", "штуку", "ед", "x", "х", "всего",
@@ -33,6 +52,19 @@ public record PriceLine(double amount, int pieces, String currency, String writt
 	/** The price in a line, or null when it doesn't name one. */
 	public static PriceLine read(String line) {
 		return line.length() > LONGEST ? null : in(plain(line));
+	}
+
+	/** The same for a line as it is shown: what is struck through is the price from before. */
+	public static PriceLine read(Component line) {
+		String text = line.getString();
+		PriceLine price = read(text);
+		if (price == null) return null;
+		StringBuilder left = new StringBuilder(text.length());
+		line.visit((style, part) -> {
+			if (!style.isStrikethrough()) left.append(part);
+			return Optional.empty();
+		}, Style.EMPTY);
+		return left.length() == text.length() ? price : read(left.toString());
 	}
 
 	/** Small letters, no colour codes, and one kind of space: numbers are written with several. */
@@ -52,28 +84,40 @@ public record PriceLine(double amount, int pieces, String currency, String writt
 		if (!text.contains("цен") && !text.contains("стоимост") && !text.contains("price") && !text.contains("cost")) return null;
 		Matcher word = WORD.matcher(text);
 		if (!word.find() || NOT_ASKED.matcher(text).find()) return null;
-		Matcher number = NUMBER.matcher(text);
+		Matcher number = NUMBER.matcher(text), other = NO_AMOUNT.matcher(text);
 		Matcher portion = PORTION.matcher(text);
 		int pieces = 0, from = word.end();
+		String currency = "";
 		if (portion.find()) {
-			pieces = portion.group(1) == null ? 1 : Integer.parseInt(portion.group(1));
-			// "6400 (100 за шт)": the last number before the words is the one they are about; "за шт: 100" has it after them
-			int last = -1;
-			number.region(from, Math.max(from, portion.start()));
-			while (number.find()) last = number.start();
+			pieces = portion.group(1) != null ? Integer.parseInt(portion.group(1)) : portion.group(2) != null ? FULL_STACK : 1;
+			// "6400 монет (100 за шт)": the last number before the words is the one they are about; "за шт: 100" has it after them
+			int last = -1, before = Math.max(from, portion.start());
+			for (int at = from; amount(number, other, at, before); at = number.end()) {
+				last = number.start();
+				if (currency.isEmpty()) currency = currency(text, last, number.end());
+			}
 			from = last >= 0 ? last : Math.max(from, portion.end());
 		}
-		number.region(from, text.length());
-		if (!number.find()) return null;
+		if (!amount(number, other, from, text.length())) return null;
 		double amount = amount(number.group(1), number.group(2));
 		if (!(amount > 0 && amount < MOST)) return null;
-		String currency = currency(text, number.start(), number.end());
+		String beside = currency(text, number.start(), number.end());
+		if (!beside.isEmpty()) currency = beside;
 		return new PriceLine(amount, pieces, identity(currency), shown(currency), SELLING.matcher(text).find());
 	}
 
-	/** What one item costs when the whole stack has so many. */
-	public double each(int count) {
-		return amount / (pieces == 0 ? count : pieces);
+	/** Finds the next number that can be an amount of money. */
+	private static boolean amount(Matcher number, Matcher other, int from, int to) {
+		while (number.region(from, to).find()) {
+			if (!other.region(number.start(), to).lookingAt()) return true;
+			from = other.end();
+		}
+		return false;
+	}
+
+	/** What one item costs when this is written on the stack. */
+	public double each(ItemStack stack) {
+		return amount / (pieces == 0 ? stack.getCount() : pieces == FULL_STACK ? stack.getMaxStackSize() : pieces);
 	}
 
 	/** The sign or word beside the number; a sign in front of it counts more than whatever follows. */
@@ -88,7 +132,7 @@ public record PriceLine(double amount, int pieces, String currency, String writt
 		if (!after.lookingAt()) return "";
 		if (after.group(1) != null) return after.group(1);
 		String word = after.group(2);
-		if (OTHER_WORDS.contains(word)) return "";
+		if (OTHER_WORDS.contains(after.group(3))) return "";
 		if (word.startsWith("монет") || word.startsWith("coin") || word.startsWith("коин")) return "coins";
 		if (word.equals("р") || word.equals("руб") || word.equals("rub") || word.startsWith("рубл")) return "₽";
 		if (word.equals("usd") || word.startsWith("доллар") || word.startsWith("dollar")) return "$";

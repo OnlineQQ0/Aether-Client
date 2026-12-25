@@ -20,7 +20,8 @@ import java.util.regex.Pattern;
  */
 public record Lot(double total, double unit, String currency, String written, String goods, int mark, boolean signed) {
 	private static final Pattern BIDS = Pattern.compile("(?<!\\p{L})(?:ставк|ставок|bid)");
-	private static final Pattern SELLER = Pattern.compile("(?:продавец|владелец|seller|owner)[^\\p{L}\\d_]*([^|(•]*)");
+	/** The name, and not the time left when it is in the same line: that one makes a new lot of an old one every second. */
+	private static final Pattern SELLER = Pattern.compile("(?:продавец|владелец|seller|owner)[^\\p{L}\\d_]*([^|(•,;]*?)\\s*(?:[|(•,;]|\\d+(?::\\d\\d|\\s?(?:д|ч|м|с|d|h|m|s)(?!\\p{L}))|$)");
 
 	/** Null for a stack without a price. */
 	public static Lot of(ItemStack stack) {
@@ -29,15 +30,14 @@ public record Lot(double total, double unit, String currency, String written, St
 		List<Component> lines = lore.lines();
 		PriceLine whole = null, asked = null;
 		for (Component line : lines) {
-			PriceLine price = PriceLine.read(line.getString());
+			PriceLine price = PriceLine.read(line);
 			if (price == null) continue;
 			if (whole == null && price.pieces() == 0) whole = price;
 			if (!price.selling() && (asked == null || asked.pieces() != 0 && price.pieces() == 0)) asked = price;
 		}
 		if (whole == null && asked == null) return null;
 		double total = whole == null ? 0 : whole.amount();
-		int count = stack.getCount();
-		if (asked == null) return new Lot(total, whole.each(count), whole.currency(), whole.written(), null, 0, false);
+		if (asked == null) return new Lot(total, whole.each(stack), whole.currency(), whole.written(), null, 0, false);
 
 		String seller = null;
 		boolean bids = false;
@@ -53,7 +53,9 @@ public record Lot(double total, double unit, String currency, String written, St
 		}
 		// what is asked at the start of an auction isn't what the thing will cost
 		String goods = bids || Goods.worn(stack) ? null : Goods.of(stack);
-		int mark = (count * 31 + Double.hashCode(asked.amount())) * 31 + (seller == null ? 0 : seller.hashCode());
-		return new Lot(total, asked.each(count), asked.currency(), asked.written(), goods, mark, seller != null);
+		double unit = asked.each(stack);
+		// a seller's lot that is bought piece by piece stays the same; without a name the amount and the count have to do
+		int mark = seller != null ? Double.hashCode(unit) * 31 + seller.hashCode() : stack.getCount() * 31 + Double.hashCode(asked.amount());
+		return new Lot(total, unit, asked.currency(), asked.written(), goods, mark, seller != null);
 	}
 }

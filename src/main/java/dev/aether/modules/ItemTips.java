@@ -12,9 +12,11 @@ import dev.aether.setting.BoolSetting;
 import dev.aether.setting.NumberSetting;
 import dev.aether.ui.ContainerTooltip;
 import dev.aether.ui.Draw;
+import dev.aether.ui.ItemEditorScreen;
 import dev.aether.ui.L;
 import dev.aether.ui.Quads;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
@@ -32,6 +34,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
+import org.joml.Matrix3x2f;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -52,6 +55,7 @@ public class ItemTips extends Module {
 	private final BoolSetting summary = bool("summary", "Chest summary and cheapest lots", true);
 
 	private final Prices prices = new Prices();
+	private volatile boolean left;
 
 	/** The lines for a stack's tooltip and where they go, for as long as nothing they depend on changes. */
 	private record Note(int count, int lines, int revision, int at, List<Component> added) {
@@ -76,7 +80,8 @@ public class ItemTips extends Module {
 	private final List<Slot> cheap = new ArrayList<>();
 	/** The panel and the edges, put together once; they go out again on every frame until something moves. */
 	private Quads plate;
-	private int plateLeft, plateTop, plateScreen, rowsLeft;
+	private final Matrix3x2f platePose = new Matrix3x2f();
+	private int plateScreen, rowsLeft;
 	private float plateScale;
 
 	public ItemTips() {
@@ -85,10 +90,16 @@ public class ItemTips extends Module {
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
 			if (client.getCurrentServer() != null && !client.isLocalServer()) prices.enter(client.getCurrentServer().ip);
 		});
-		// told by the network thread, for an old connection perhaps after the next one is there
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
-			if (client.getConnection() == null || client.getConnection() == handler) prices.leave();
-		}));
+		// told by the network thread, and what that one gives the game to do is dropped when the player leaves by himself
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> left = true);
+		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			if (!left || client.getConnection() != null) return;
+			left = false;
+			prices.leave();
+			// an open chest holds on to the whole world, and modules don't tick until the next one
+			shown = null;
+			forget();
+		});
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> prices.leave());
 	}
 
@@ -142,7 +153,8 @@ public class ItemTips extends Module {
 	public void addPrices(ItemStack stack, List<Component> lines) {
 		// the creative search reads every item's tooltip on a thread of its own
 		if (!isEnabled() || !mc.isSameThread()) return;
-		Note note = notes.get(stack);
+		// the editor changes the very stack it shows
+		Note note = mc.screen instanceof ItemEditorScreen ? null : notes.get(stack);
 		if (note == null || !note.fits(stack, lines, prices.revision())) {
 			note = write(stack, lines);
 			if (notes.size() >= KEPT_NOTES) notes.clear();
@@ -155,7 +167,7 @@ public class ItemTips extends Module {
 		int at = lines.size();
 		List<Component> added = new ArrayList<>();
 		for (int i = 0; i < lines.size(); i++) {
-			PriceLine price = PriceLine.read(lines.get(i).getString());
+			PriceLine price = PriceLine.read(lines.get(i));
 			if (price == null) continue;
 			at = i + 1;
 			if (price.pieces() == 1) continue;
@@ -167,7 +179,8 @@ public class ItemTips extends Module {
 	}
 
 	private void addUnitPrice(ItemStack stack, PriceLine price, List<Component> added) {
-		if (unitPrice.get() && stack.getCount() > 1) added.add(gray(L.tr("aether.item_tips.unit", "Per item: %s", PriceLine.format(price.each(stack.getCount())))));
+		double each = price.each(stack);
+		if (unitPrice.get() && each != price.amount()) added.add(gray(L.tr("aether.item_tips.unit", "Per item: %s", PriceLine.format(each))));
 		double share = 1 - fee.get() / 100;
 		if (share == 1) return;
 		added.add(gray(L.tr("aether.item_tips.after_fee", "After the fee: %s", PriceLine.format(price.amount() * share))));
@@ -190,7 +203,7 @@ public class ItemTips extends Module {
 		if (lot.goods() != null && off < -0.1) {
 			line.append(" · ").append(Component.literal(L.tr("aether.item_tips.cheaper", "%s%% cheaper", Math.min(99, Math.round(-off * 100)))).withColor(CHEAP & 0xFFFFFF));
 		} else if (lot.goods() != null && off > 0.1) {
-			line.append(" · ").append(Component.literal(L.tr("aether.item_tips.dearer", "%s%% dearer", PriceLine.format(Math.round(off * 100)))).withColor(DEAR & 0xFFFFFF));
+			line.append(" · ").append(Component.literal(L.tr("aether.item_tips.dearer", "%s%% pricier", Math.min(999, Math.round(off * 100)))).withColor(DEAR & 0xFFFFFF));
 		}
 		added.add(line);
 	}
@@ -245,7 +258,7 @@ public class ItemTips extends Module {
 		for (int i = 0; i < lots.length; i++) {
 			Lot lot = lots[i];
 			if (lot == null) continue;
-			if (lot.goods() != null && lot.unit() <= prices.usual(lot.goods(), lot.currency()) * 0.8) cheap.add(slots.get(i));
+			if (remembered && lot.goods() != null && lot.unit() <= prices.usual(lot.goods(), lot.currency()) * 0.8) cheap.add(slots.get(i));
 			if (lot.total() == 0) continue;
 			found++;
 			sum += lot.total();
@@ -278,14 +291,13 @@ public class ItemTips extends Module {
 		Draw.pixelScale = (float) mc.getWindow().getGuiScale();
 		Draw.fade = 1;
 		var window = (AbstractContainerScreenAccessor) screen;
-		int left = window.aether$left(), top = window.aether$top();
-		if (Draw.usable(plate) && left == plateLeft && top == plateTop && screen.width == plateScreen && Draw.pixelScale == plateScale) plate.submit(g);
+		// the whole pose and not just the corner: other mods move the window while it opens
+		if (Draw.usable(plate) && g.pose().equals(platePose, 0) && screen.width == plateScreen && Draw.pixelScale == plateScale) plate.submit(g);
 		else {
-			plateLeft = left;
-			plateTop = top;
+			platePose.set(g.pose());
 			plateScreen = screen.width;
 			plateScale = Draw.pixelScale;
-			putTogether(g, left, window.aether$width(), screen.width);
+			putTogether(g, window.aether$left(), window.aether$width(), screen.width);
 		}
 		int color = ConfigManager.THEME.text();
 		for (int i = 0; i < rows.size(); i++) Draw.text(g, rows.get(i), rowsLeft, 5 + i * 11, color);

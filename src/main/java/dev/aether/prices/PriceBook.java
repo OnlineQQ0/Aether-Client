@@ -11,9 +11,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -94,11 +96,13 @@ final class PriceBook {
 		return seen == null ? 0 : seen.usual;
 	}
 
-	/** The currencies a thing has a usual price in, the most common first. */
+	/** The currencies a thing has a usual price in, the most common first and no two that are written the same. */
 	List<String> currenciesOf(String goods) {
 		List<String> found = new ArrayList<>(2);
 		for (String currency : currencies.keySet()) if (usual(goods, currency) > 0) found.add(currency);
 		if (found.size() > 1) found.sort(Comparator.comparingInt(currency -> -kinds.get(kind(goods, currency)).units.length));
+		Set<String> written = new HashSet<>();
+		found.removeIf(currency -> !written.add(written(currency)));
 		return found;
 	}
 
@@ -167,6 +171,8 @@ final class PriceBook {
 			}
 		}
 		json.endObject();
+		// there is only room for so many
+		book.currencies.keySet().removeIf(currency -> book.kinds.keySet().stream().noneMatch(kind -> kind.endsWith("|" + currency)));
 		return book;
 	}
 
