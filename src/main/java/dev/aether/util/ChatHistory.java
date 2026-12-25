@@ -53,6 +53,8 @@ public final class ChatHistory {
 	private int layout = 1;
 	/** How many of the shown messages have their lines in the list. */
 	private int listed;
+	/** How many messages there were by the last count: another mod's search takes some of them out for a moment. */
+	private int known;
 
 	private String query = "";
 	/** What the search has found; null while the whole chat is shown. */
@@ -94,6 +96,8 @@ public final class ChatHistory {
 	/** A new message; a repeat takes the place of the one before it. */
 	public void add(GuiMessage message, boolean repeat) {
 		int scroll = chat.aether$scroll(), added = repeat ? -dropNewest() : 0;
+		// the game puts it among the messages right after this
+		known++;
 		// looked up now, one message at a time, so that a search has nothing to prepare
 		String text = ChatEntry.of(message).aether$text();
 		boolean shows = found == null || text.contains(query);
@@ -112,6 +116,7 @@ public final class ChatHistory {
 	private int dropNewest() {
 		if (messages.isEmpty()) return 0;
 		GuiMessage newest = messages.removeFirst();
+		known--;
 		if (found != null && found.peekFirst() != newest) return 0;
 		if (found != null) found.removeFirst();
 		listed--;
@@ -122,6 +127,7 @@ public final class ChatHistory {
 
 	/** The oldest message was just dropped from the history. */
 	public void forget(GuiMessage oldest) {
+		known--;
 		if (found != null && found.peekLast() != oldest) return;
 		if (found != null) found.removeLast();
 		if (listed <= shown().size()) return;
@@ -133,6 +139,7 @@ public final class ChatHistory {
 	/** The chat was wiped. */
 	public void cleared() {
 		listed = 0;
+		known = 0;
 		left = null;
 		stop = null;
 		if (found != null) found.clear();
@@ -156,6 +163,7 @@ public final class ChatHistory {
 	private void relist() {
 		lines.clear();
 		listed = 0;
+		known = messages.size();
 		list(3 * chat.aether$linesPerPage(), WRAPPING);
 	}
 
@@ -169,12 +177,17 @@ public final class ChatHistory {
 	}
 
 	public void tick() {
-		if (listed < shown().size()) list(0, WRAPPING);
+		if (unlisted()) list(0, WRAPPING);
+	}
+
+	/** Whether there are older messages to add. After others put back what they had taken out, the list stays as they made it. */
+	private boolean unlisted() {
+		return listed < shown().size() && (found != null || known == messages.size());
 	}
 
 	/** The chat is about to be scrolled this far. */
 	public void reach(int scroll) {
-		if (listed < shown().size()) list(scroll + 2 * chat.aether$linesPerPage(), 0);
+		if (unlisted()) list(scroll + 2 * chat.aether$linesPerPage(), 0);
 	}
 
 	private Place place() {

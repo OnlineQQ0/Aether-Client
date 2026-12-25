@@ -11,10 +11,13 @@ import net.minecraft.world.effect.MobEffectUtil;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -22,9 +25,11 @@ import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -102,6 +107,7 @@ public final class Likeness {
 				+ attributes(want, have, say)
 				+ effects(want, have, say)
 				+ flight(want, have, say)
+				+ contents(want, have, say)
 				+ name(want, have, say)
 				+ lore(want, have, say);
 	}
@@ -170,7 +176,8 @@ public final class Likeness {
 	}
 
 	private static String roman(int level) {
-		return Component.translatable("enchantment.level." + level).getString();
+		// the game has words for the first ten only
+		return level > 10 ? String.valueOf(level) : Component.translatable("enchantment.level." + level).getString();
 	}
 
 	private record Bonus(Holder<Attribute> attribute, AttributeModifier.Operation operation, EquipmentSlotGroup slot) {
@@ -242,6 +249,27 @@ public final class Likeness {
 		if (rocket == null || other == null || rocket.flightDuration() == other.flightDuration()) return 0;
 		if (say != null) say.accept(L.tr("aether.kits.flight", "Flight %s → %s", rocket.flightDuration(), other.flightDuration()));
 		return 1;
+	}
+
+	/** Boxes and bundles go by the kinds of things inside; how many are left of them doesn't count. */
+	private static int contents(ItemStack want, ItemStack have, Consumer<String> say) {
+		Set<Item> wanted = inside(want), actual = inside(have);
+		if (wanted.equals(actual)) return 0;
+		int distance = 0;
+		for (Item kind : wanted) if (!actual.contains(kind)) distance += 2;
+		for (Item kind : actual) if (!wanted.contains(kind)) distance++;
+		if (say != null) say.accept(actual.isEmpty() ? L.tr("aether.kits.empty", "empty") : L.tr("aether.kits.contents", "other contents"));
+		return distance;
+	}
+
+	private static Set<Item> inside(ItemStack stack) {
+		ItemContainerContents box = stack.get(DataComponents.CONTAINER);
+		BundleContents bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
+		if (box == null && bundle == null) return Set.of();
+		Set<Item> kinds = new HashSet<>();
+		if (box != null) for (ItemStack item : box.nonEmptyItems()) kinds.add(item.getItem());
+		if (bundle != null) for (ItemStack item : bundle.items()) kinds.add(item.getItem());
+		return kinds;
 	}
 
 	private static int name(ItemStack want, ItemStack have, Consumer<String> say) {

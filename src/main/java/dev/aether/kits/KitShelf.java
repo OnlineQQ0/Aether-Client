@@ -21,6 +21,8 @@ public final class KitShelf {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
 	public final List<Kit> kits = new ArrayList<>();
+	/** Kits that couldn't be read, kept in the file as they are. */
+	private final List<JsonElement> unread = new ArrayList<>();
 	private Kit chosen;
 
 	public KitShelf() {
@@ -33,12 +35,14 @@ public final class KitShelf {
 					kits.add(Kit.read(kit.getAsJsonObject()));
 				} catch (RuntimeException e) {
 					AetherClient.LOG.warn("A kit could not be read and is left out", e);
+					unread.add(kit);
 				}
 			}
 			int index = root.has("chosen") ? root.get("chosen").getAsInt() : -1;
 			if (index >= 0 && index < kits.size()) chosen = kits.get(index);
 		} catch (IOException | RuntimeException e) {
 			AetherClient.LOG.error("Could not read kits", e);
+			SafeFile.setAside(FILE);
 		}
 	}
 
@@ -76,6 +80,7 @@ public final class KitShelf {
 		root.addProperty("chosen", kits.indexOf(chosen));
 		JsonArray list = new JsonArray();
 		for (Kit kit : kits) list.add(kit.write());
+		unread.forEach(list::add);
 		root.add("kits", list);
 		SafeFile.later(FILE, () -> GSON.toJson(root));
 	}

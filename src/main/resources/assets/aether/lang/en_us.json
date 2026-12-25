@@ -115,6 +115,8 @@
   "aether.kits.short": "%s short",
   "aether.kits.belongs": "Kit: %s",
   "aether.kits.without": "no %s",
+  "aether.kits.empty": "empty",
+  "aether.kits.contents": "other contents",
   "aether.kits.flight": "Flight %s → %s",
   "aether.kits.refused": "The server put it back",
   "aether.setting.totem_fix.instant_swap": "Instant hand swap",

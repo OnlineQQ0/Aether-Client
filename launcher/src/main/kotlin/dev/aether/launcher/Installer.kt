@@ -91,6 +91,7 @@ class Installer(private val mc: String) {
 		to.resolve("mods").createDirectories()
 		progress(tr("Создаю профиль «$name»", "Creating profile $name"))
 		copyTree(from.resolve("config"), to.resolve("config"))
+		ProfileFile.DIARY.forEach { deleteTree(to.resolve("config").resolve(it)) }
 		if (light) {
 			val keep = PERFORMANCE.values.toSet()
 			origin.list().filter { it.enabled && (it.isAether || it.id in keep) }.forEach { it.file.copyTo(to.resolve("mods").resolve(it.file.name)) }
