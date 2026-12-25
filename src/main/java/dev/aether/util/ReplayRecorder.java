@@ -16,6 +16,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -198,21 +199,25 @@ public final class ReplayRecorder {
 		}
 	}
 
-	/** Glues the newest pieces covering about seconds into an mp4; runs ffmpeg, so call it off the render thread. */
-	public Path save(Path folder, String name, int seconds) throws IOException, InterruptedException {
-		input.flush();
+	/**
+	 * Glues the pieces covering about seconds before the moment end into an mp4. The moment can have passed a while ago
+	 * (another replay was being saved), as long as the ring still holds it. Runs ffmpeg, so call it off the render thread.
+	 */
+	public Path save(Path folder, String name, int seconds, long end) throws IOException, InterruptedException {
+		if (alive()) input.flush();
 		// the newest piece is still being written; waiting for the next one to start leaves it whole, so the save takes in
 		// up to two seconds after the key as well, and nothing ends on a broken frame
 		List<Path> pieces = pieces();
 		if (pieces.isEmpty()) throw new IOException("nothing recorded yet");
-		Path writing = pieces.get(pieces.size() - 1);
+		Path writing = pieces.stream().filter(p -> p.toFile().lastModified() >= end).findFirst().orElse(pieces.get(pieces.size() - 1));
 		long until = System.currentTimeMillis() + (SEGMENT_SECONDS + 2) * 1000L;
 		while (System.currentTimeMillis() < until && pieces.get(pieces.size() - 1).equals(writing) && alive()) {
 			Thread.sleep(100);
 			pieces = pieces();
 		}
-		int end = pieces.indexOf(writing);
-		pieces = pieces.subList(0, end + 1);
+		// stopped in the meantime: the last piece is whole once ffmpeg has gone
+		if (!running) process.waitFor(3, TimeUnit.SECONDS);
+		pieces = pieces.subList(0, pieces.indexOf(writing) + 1);
 		int keep = Math.min(pieces.size(), seconds / SEGMENT_SECONDS + 1);
 		pieces = pieces.subList(pieces.size() - keep, pieces.size());
 		// the pieces are copied first: ffmpeg goes on overwriting the oldest one while this one reads
@@ -226,19 +231,33 @@ public final class ReplayRecorder {
 		Path listFile = stage.resolve("list.txt");
 		Files.writeString(listFile, list, StandardCharsets.UTF_8);
 		Files.createDirectories(folder);
-		Path out = folder.resolve(name + ".mp4");
+		Path out = reserve(folder, name);
 		Process glue = new ProcessBuilder(ffmpeg.toString(), "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0",
 				"-i", listFile.toString(), "-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", out.toString())
 				.redirectErrorStream(true).redirectOutput(stage.resolve("glue.log").toFile()).start();
 		boolean done = glue.waitFor(60, TimeUnit.SECONDS);
 		String log = Files.exists(stage.resolve("glue.log")) ? Files.readString(stage.resolve("glue.log")).trim() : "";
 		clear(stage);
-		if (!done) {
-			glue.destroyForcibly();
-			throw new IOException("ffmpeg took too long to save");
+		if (done && glue.exitValue() == 0 && Files.size(out) > 0) return out;
+		if (!done) glue.destroyForcibly().waitFor();
+		Files.deleteIfExists(out);
+		throw new IOException(done ? "ffmpeg failed to save: " + log : "ffmpeg took too long to save");
+	}
+
+	/** An empty file under a name nobody has: two games side by side can save in the same second. */
+	private static Path reserve(Path folder, String name) throws IOException {
+		for (int copy = 1; ; copy++) {
+			try {
+				return Files.createFile(folder.resolve(name + (copy == 1 ? "" : " " + copy) + ".mp4"));
+			} catch (FileAlreadyExistsException taken) {
+				// the next number
+			}
 		}
-		if (glue.exitValue() != 0 || !Files.exists(out)) throw new IOException("ffmpeg failed to save: " + log);
-		return out;
+	}
+
+	/** Removes what was recorded, once nothing is to be saved from it any more. */
+	public void clear() {
+		clear(ring);
 	}
 
 	private List<Path> pieces() throws IOException {

@@ -11,6 +11,6 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class FramerateLimitTrackerMixin {
 	@ModifyReturnValue(method = "getFramerateLimit", at = @At("RETURN"))
 	private int aether$ecoLimit(int limit) {
-		return EcoMode.active() ? Math.min(limit, EcoMode.LOOP_FPS) : limit;
+		return EcoMode.loopLimit(limit);
 	}
 }

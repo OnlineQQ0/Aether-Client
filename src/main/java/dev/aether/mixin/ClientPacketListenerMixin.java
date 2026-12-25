@@ -56,6 +56,7 @@ public class ClientPacketListenerMixin {
 	private void aether$damage(Entity entity, DamageSource source, Operation<Void> original) {
 		Minecraft mc = Minecraft.getInstance();
 		if (source.is(DamageTypes.ARROW) && source.getEntity() == mc.player && entity != mc.player) ModuleManager.ARROW_FIX.onArrowHit();
+		if (entity == mc.player) dev.aether.util.Deaths.onDamage(source);
 		if (source.getEntity() == mc.player) {
 			ModuleManager.AUTO_GG.onHit(entity);
 			ModuleManager.DAMAGE_NUMBERS.onHit(entity);

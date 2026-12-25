@@ -161,8 +161,8 @@ private fun Replay(state: LauncherState, file: Path) {
 /** When it was recorded, from the name the client gives it; any other video goes by its own name. */
 fun replayName(file: Path): String {
 	val name = file.fileName.toString().removeSuffix(".mp4")
-	val (month, day, hour, minute, rest) = Regex("Replay \\d{4}-(\\d\\d)-(\\d\\d) (\\d\\d)(\\d\\d)\\d\\d(.*)").matchEntire(name)?.destructured ?: return name
-	return "${day.toInt()}.$month, $hour:$minute" + if (rest.isBlank()) "" else "  ·  ${rest.trim()}"
+	val (kind, month, day, hour, minute, rest) = Regex("(Replay|Death) \\d{4}-(\\d\\d)-(\\d\\d) (\\d\\d)(\\d\\d)\\d\\d(.*)").matchEntire(name)?.destructured ?: return name
+	return "${day.toInt()}.$month, $hour:$minute" + (if (kind == "Death") tr("  ·  смерть", "  ·  death") else "") + if (rest.isBlank()) "" else "  ·  ${rest.trim()}"
 }
 
 @Composable
