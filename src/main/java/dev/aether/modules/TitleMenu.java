@@ -14,6 +14,7 @@ public class TitleMenu extends Module {
 	private final BoolSetting background = bool("background", "Client backdrop in menus", true);
 	private final BoolSetting widgets = bool("widgets", "Client style for the game's buttons", true);
 	private final dev.aether.setting.ModeSetting backdrop = mode("backdrop", "Backdrop", "Night", "Night", "Aurora", "Plain");
+	private final BoolSetting winter = bool("winter", "Winter", true).visibleWhen(() -> dev.aether.ui.Winter.SEASON);
 
 	public TitleMenu() {
 		super("title_menu", "Main Menu", "The title screen and menus in the client's style", Category.MISC, "home");
@@ -27,6 +28,11 @@ public class TitleMenu extends Module {
 	/** Night, Aurora or Plain. */
 	public String backdrop() {
 		return backdrop.get();
+	}
+
+	/** Snow over the menus while it is the season for it. */
+	public boolean winter() {
+		return winter.get();
 	}
 
 	public boolean stylesWidgets() {

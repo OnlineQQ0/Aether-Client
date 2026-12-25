@@ -114,6 +114,13 @@ fun SettingsPage(state: LauncherState) {
 			}
 			Text(switch.label, note, Modifier.at(72, 297 + i * 30))
 		}
+		if (Winter.season) {
+			Toggle(Winter.wanted, Modifier.at(PW - 28 - 200, 296)) {
+				Winter.wanted = it
+				keep("winter", it.toString())
+			}
+			Text(tr("Зима", "Winter"), note, Modifier.at(PW - 28 - 156, 297))
+		}
 		AetherButton(tr("По умолчанию", "Defaults"), Kind.Glass, Modifier.at(28, 458, 140, 36)) {
 			setMemory(Installer.defaultMemoryMb())
 			jvm = Installer.DEFAULT_JVM
