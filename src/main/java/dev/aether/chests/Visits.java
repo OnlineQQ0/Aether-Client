@@ -18,6 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
@@ -30,6 +31,10 @@ public final class Visits {
 	/** A window that opens later than this after a click at a block has nothing to do with it. */
 	private static final long PATIENCE = 2000;
 	private static final String GAME_TITLE = "container.", ENDER_CHEST_TITLE = "container.enderchest";
+
+	/** A click at a container whose window hasn't come yet. */
+	private record Click(BlockPos pos, ClientLevel level, long at) {
+	}
 
 	/** An open container. */
 	private static final class Visit {
@@ -59,9 +64,8 @@ public final class Visits {
 	}
 
 	private final Minecraft mc = Minecraft.getInstance();
-	private BlockPos used;
-	private ClientLevel usedIn;
-	private long usedAt;
+	/** In the order the server answers them: with a slow one a held button clicks again before the first window comes. */
+	private final ArrayDeque<Click> clicks = new ArrayDeque<>();
 	private Visit visit;
 
 	/** Not one of the player's own slots below. */
@@ -73,33 +77,42 @@ public final class Visits {
 		boolean handsFull = !player.getMainHandItem().isEmpty() || !player.getOffhandItem().isEmpty();
 		// sneaking with something in hand puts it down beside the chest instead of opening it
 		boolean opens = !(player.isSecondaryUseActive() && handsFull) && ContainerKind.of(mc.level.getBlockState(pos)) != null;
-		used = opens ? pos.immutable() : null;
-		usedIn = mc.level;
-		usedAt = Util.getMillis();
+		if (!opens) {
+			forgetUse();
+			return;
+		}
+		dropLate();
+		clicks.add(new Click(pos.immutable(), mc.level, Util.getMillis()));
+	}
+
+	private void dropLate() {
+		clicks.removeIf(click -> click.level != mc.level || Util.getMillis() - click.at >= PATIENCE);
 	}
 
 	/** The player did something else that may open a window. */
 	public void forgetUse() {
-		used = null;
-		usedIn = null;
+		clicks.clear();
 	}
 
 	/** A window opened, or was laid out anew. Tells the blocks when it is a container that was just used, else null. */
 	public List<BlockPos> onOpen(AbstractContainerScreen<?> screen, WorldMemory memory) {
 		AbstractContainerMenu menu = screen.getMenu();
-		if (visit != null && visit.menu == menu) return null;
+		// the player's own inventory opens without the server, and has as many slots beside the Inventory's as a hopper
+		if (menu.containerId == 0 || visit != null && visit.menu == menu) return null;
 		finish();
-		BlockPos pos = used;
-		boolean fresh = pos != null && usedIn == mc.level && Util.getMillis() - usedAt < PATIENCE;
-		forgetUse();
-		if (!fresh || memory == null) return null;
+		dropLate();
+		Click click = clicks.poll();
+		if (click == null || memory == null) return null;
+		BlockPos pos = click.pos;
 		BlockState state = mc.level.getBlockState(pos);
 		ContainerKind kind = ContainerKind.of(state);
 		int slots = 0;
 		for (Slot slot : menu.slots) if (isOwn(slot)) slots++;
 		if (kind == null || !kind.fits(state, slots) || !isOwnTitle(screen.getTitle(), kind)) return null;
-		List<BlockPos> blocks = kind == ContainerKind.ENDER_CHEST ? List.of()
-				: ContainerKind.isDouble(state) ? List.of(pos, ChestBlock.getConnectedBlockPos(pos, state)) : List.of(pos);
+		List<BlockPos> standsOn = ContainerKind.isDouble(state) ? List.of(pos, ChestBlock.getConnectedBlockPos(pos, state)) : List.of(pos);
+		// another one was clicked meanwhile: whose window this is can't be told, the first may have stayed shut
+		for (Click later : clicks) if (!standsOn.contains(later.pos)) return null;
+		List<BlockPos> blocks = kind == ContainerKind.ENDER_CHEST ? List.of() : standsOn;
 		visit = new Visit(menu, memory, kind, blocks.isEmpty() ? null : Place.dimension(mc.level), blocks);
 		return blocks;
 	}
