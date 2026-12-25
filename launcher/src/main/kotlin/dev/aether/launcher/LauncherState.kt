@@ -63,7 +63,10 @@ class LauncherState {
 	private var task: Job? = null
 	val prefs = Properties().apply {
 		runCatching { Files.newInputStream(Installer.home().resolve("launcher.properties")).use { load(it) } }
-	}.also { Lang.load(it.getProperty("language")) }
+	}.also {
+		Lang.load(it.getProperty("language"))
+		Winter.wanted = it.getProperty("winter") != "false"
+	}
 	private val game = Game(ver.mc, ver.loader, Installer.home(), installer.game())
 	/** The games running, by profile ("" is the main one): started from here or by the launcher before this one. */
 	private val runs = ConcurrentHashMap<String, Run>()

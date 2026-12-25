@@ -36,7 +36,7 @@ public final class MenuBackground {
 		float time = (System.currentTimeMillis() - START) / 1000f;
 		if (t().menuImage && MenuImage.draw(g, w, h)) {
 			if (t().menuImageDim > 0) g.fill(0, 0, w, h, t().menuImageDim << 24);
-			if (t().menuImageEffects) specks(g, w, h, time);
+			if (t().menuImageEffects) air(g, w, h, time);
 			return;
 		}
 		String style = dev.aether.module.ModuleManager.TITLE_MENU.backdrop();
@@ -56,7 +56,7 @@ public final class MenuBackground {
 				int color = i % 2 == 0 ? t().accent() : t().accent2();
 				Draw.glow(g, cx, cy, r * (5 + i) / 14, r * (3 + i % 3) / 12, Draw.withAlpha(color, 0x2C - i * 3));
 			}
-			specks(g, w, h, time);
+			air(g, w, h, time);
 			vignette(g, w, h);
 		}
 		Draw.grain(g, 0, 0, w, h);
@@ -87,10 +87,12 @@ public final class MenuBackground {
 		float cover = Math.max(w / 1920f, h / 1080f) * 1.06f;
 		layer(g, SKY, w, h, cover, 0.15f, time, 0);
 		LoadingArt.aurora(g, LoadingArt.AURORA, w, h, 1, time);
-		specks(g, w, h / 2, time);
+		boolean winter = Winter.on();
+		if (!winter) specks(g, w, h / 2, time);
 		layer(g, FAR, w, h, cover, 0.35f, time, 1);
 		layer(g, MID, w, h, cover, 0.6f, time, 2);
 		layer(g, NEAR, w, h, cover, 1f, time, 3);
+		if (winter) Winter.snow(g, w, h, 1, lookX);
 		vignette(g, w, h);
 		Draw.grain(g, 0, 0, w, h);
 	}
@@ -103,6 +105,7 @@ public final class MenuBackground {
 		g.pose().translate(x, y);
 		g.pose().scale(cover, cover);
 		g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, id, 0, 0, 0, 0, 1920, 1080, 1920, 1080, 1920, 1080, 0xFFFFFFFF);
+		if (i > 0 && Winter.on()) g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, Winter.COVERS[i - 1], 0, Winter.COVER_TOP, 0, 0, 1920, Winter.COVER_H, 1920, Winter.COVER_H, 1920, Winter.COVER_H, 0xFFFFFFFF);
 		g.pose().popMatrix();
 	}
 
@@ -110,6 +113,11 @@ public final class MenuBackground {
 	private static void vignette(GuiGraphics g, int w, int h) {
 		g.fillGradient(0, 0, w, h / 3, 0x50000000, 0);
 		g.fillGradient(0, h * 2 / 3, w, h, 0, 0x70000000);
+	}
+
+	private static void air(GuiGraphics g, int w, int h, float time) {
+		if (Winter.on()) Winter.snow(g, w, h, 1, 0);
+		else specks(g, w, h, time);
 	}
 
 	/** Faint specks drift upwards and twinkle. */

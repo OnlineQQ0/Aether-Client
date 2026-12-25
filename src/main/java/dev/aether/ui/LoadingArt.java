@@ -69,12 +69,18 @@ public final class LoadingArt {
 		float settle = at(since, 0, 1400);
 		float scale = Math.max(width / (float) LAYER_W, height / (float) LAYER_H);
 		int w = (int) Math.ceil(LAYER_W * scale), h = (int) Math.ceil(LAYER_H * scale);
+		boolean winter = Winter.on();
 		for (int i = 0; i < LAYERS.length; i++) {
 			float lift = i == 0 ? 0 : (2 + 4f * i) * (1 - settle);
 			float shown = i == 0 ? 1 : at(since, i * 120, 700);
 			g.pose().pushMatrix();
 			g.pose().translate((width - w) / 2f, height - h + lift);
 			g.blit(RenderPipelines.GUI_TEXTURED, LAYERS[i], 0, 0, 0, 0, w, h, LAYER_W, LAYER_H, LAYER_W, LAYER_H, ARGB.white(alpha * shown));
+			if (winter && i > 0) {
+				float top = Winter.COVER_TOP * scale;
+				g.pose().translate(0, top);
+				g.blit(RenderPipelines.GUI_TEXTURED, Winter.COVERS[i - 1], 0, 0, 0, 0, w, Math.round(h - top), LAYER_W, Winter.COVER_H, LAYER_W, Winter.COVER_H, ARGB.white(alpha * shown));
+			}
 			g.pose().popMatrix();
 			if (i == 0) aurora(g, AURORA, width, height, alpha * at(since, 120, 700), since / 1000.0);
 		}
@@ -82,6 +88,11 @@ public final class LoadingArt {
 		g.fill(0, 0, width, height, ARGB.color(Math.round(alpha * 90), SKY_TOP));
 		double time = since / 1000.0;
 		float starsIn = at(since, 0, 600);
+		if (winter) {
+			// the twinkling squares would pass for square flakes; the sky's picture has stars of its own
+			Winter.snow(g, width, height, alpha * starsIn, 0);
+			return;
+		}
 		Draw.begin(g);
 		for (float[] star : STARS) {
 			float twinkle = 0.45f + 0.55f * (0.5f + 0.5f * (float) Math.sin(time * 2.4 + star[3]));
@@ -222,6 +233,8 @@ public final class LoadingArt {
 			textures.registerAndLoad(LOGO, new JarTexture(LOGO, "/assets/aether/textures/gui/loading_logo.png"));
 			for (int i = 0; i < LAYERS.length; i++) textures.registerAndLoad(LAYERS[i], new JarTexture(LAYERS[i], "/assets/aether/textures/menu/" + LAYER_NAMES[i] + ".png"));
 			textures.registerAndLoad(AURORA, new JarTexture(AURORA, "/assets/aether/textures/menu/aurora_band.png"));
+			if (!Winter.SEASON) return;
+			for (Identifier cover : Winter.COVERS) textures.registerAndLoad(cover, new JarTexture(cover, "/assets/aether/textures/menu/" + cover.getPath().substring("loading/".length()) + ".png"));
 		}
 
 		@Override

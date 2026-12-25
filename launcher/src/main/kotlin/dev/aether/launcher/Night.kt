@@ -2,7 +2,10 @@ package dev.aether.launcher
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -25,13 +28,22 @@ import org.jetbrains.skia.Shader as SkiaShader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.asComposeShader
 import kotlinx.coroutines.delay
+import java.awt.AlphaComposite
 import java.awt.GradientPaint
 import java.awt.Graphics2D
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
+import java.time.LocalDate
 import javax.imageio.ImageIO
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+/** Snow on the mountains and in the air, from December to the middle of January; the client's menu has the same. */
+object Winter {
+	val season = LocalDate.now().let { it.monthValue == 12 || it.monthValue == 1 && it.dayOfMonth <= 15 }
+	var wanted by mutableStateOf(true)
+	val on get() = season && wanted
+}
 
 /**
  * The night behind the window, alive: the sky, an aurora drifting across it in two layers that ripple and shimmer, the
@@ -43,7 +55,19 @@ private object Night {
 	private var originals: List<BufferedImage>? = null
 	private var layers: List<ImageBitmap>? = null
 
-	private fun originals() = originals ?: names.map { ImageIO.read(Night::class.java.getResource("/bg/$it.png")) }.also { originals = it }
+	private fun read(name: String) = ImageIO.read(Night::class.java.getResource("/bg/$name.png"))
+
+	private fun originals() = originals ?: names.map { name ->
+		read(name).also {
+			if (Winter.on && name != "sky") it.createGraphics().apply {
+				// the picture of the snow is the lowest part of the mountains' one; softer than in the client, words stand on it here
+				val snow = read(name.replace("mountains", "snow"))
+				composite = AlphaComposite.SrcOver.derive(0.75f)
+				drawImage(snow, 0, it.height - snow.height, null)
+				dispose()
+			}
+		}
+	}.also { originals = it }
 
 	fun layers() = layers ?: originals().map { it.toPicture() }.also { layers = it }
 
@@ -51,6 +75,16 @@ private object Night {
 	fun splashOver() {
 		originals = null
 		layers = null
+	}
+
+	/** How near a flake is, where it starts across and down, the pace of its sway and where in the sway it starts. */
+	class Flake(val near: Float, val x: Float, val y: Float, val pace: Float, val phase: Float)
+
+	/** By how near they are, in a few steps: a step is drawn in one call. */
+	val flakes: List<List<Flake>> by lazy {
+		val random = java.util.Random(0x5709L)
+		List(110) { Flake(random.nextFloat().let { it * it }, random.nextFloat(), random.nextFloat(), 0.4f + 0.6f * random.nextFloat(), random.nextFloat() * 6.28f) }
+			.groupBy { (it.near * 4).roundToInt() }.values.toList()
 	}
 
 	val stars: List<Triple<Float, Float, Float>> by lazy {
@@ -62,10 +96,16 @@ private object Night {
 	 * The sky and everything in front of the aurora, each flattened into one picture the size of the window. Drawing
 	 * four 1920 x 1080 layers on every frame of the sky cost more than the frame itself.
 	 */
-	private var flat: Triple<IntSize, ImageBitmap, ImageBitmap>? = null
+	private var flat: Flat? = null
+
+	private class Flat(val size: IntSize, val winter: Boolean, val sky: ImageBitmap, val front: ImageBitmap)
 
 	fun flattened(width: Int, height: Int): Pair<ImageBitmap, ImageBitmap> {
-		flat?.takeIf { it.first == IntSize(width, height) }?.let { return it.second to it.third }
+		val winter = Winter.on
+		flat?.takeIf { it.size == IntSize(width, height) && it.winter == winter }?.let { return it.sky to it.front }
+		// drawn once more, for winter switched on or off or another size: the splash that shares the pictures is long over
+		val again = flat != null
+		if (again) splashOver()
 		val pictures = originals()
 		val sky = paint(width, height, BufferedImage.TYPE_INT_RGB) { draw(pictures[0], width, height) }
 		val front = paint(width, height, BufferedImage.TYPE_INT_ARGB) {
@@ -73,7 +113,8 @@ private object Night {
 			paint = GradientPaint(0f, height * 0.35f, java.awt.Color(8, 9, 14, 0), 0f, height.toFloat(), java.awt.Color(8, 9, 14, 215))
 			fillRect(0, 0, width, height)
 		}
-		flat = Triple(IntSize(width, height), sky, front)
+		flat = Flat(IntSize(width, height), winter, sky, front)
+		if (again) splashOver()
 		return sky to front
 	}
 
@@ -162,6 +203,22 @@ fun DrawScope.night(seconds: Float, lift: (Int) -> Float = { 0f }, shown: (Int) 
 			if (points.isEmpty()) continue
 			drawPoints(points, PointMode.Points, Color.White.copy(alpha = twinkle * 0.75f * starsShown), strokeWidth = (if (big) 2.6f else 1.6f) * density, cap = StrokeCap.Round)
 		}
+	}
+	if (Winter.on) snow(seconds, starsShown)
+}
+
+/** Falling snow: nearer flakes are larger, brighter and faster. */
+private fun DrawScope.snow(seconds: Float, alpha: Float) {
+	for (flakes in Night.flakes) {
+		val near = flakes.first().near
+		val across = (1.6f + 3.4f * near) * density
+		val points = flakes.map {
+			val sway = sin(seconds * it.pace + it.phase) * (0.004f + 0.008f * near)
+			val x = (it.x + seconds * 0.006f + sway).mod(1f)
+			val y = (it.y + seconds * (0.03f + 0.055f * near)).mod(1f)
+			Offset(x * (size.width + across) - across / 2, y * (size.height + across) - across / 2)
+		}
+		drawPoints(points, PointMode.Points, Color(0xFFE8EDFF).copy(alpha = (0.27f + 0.5f * near) * alpha), strokeWidth = across, cap = StrokeCap.Round)
 	}
 }
 

@@ -94,6 +94,8 @@ Settings live in `config/aether/`, every file written aside and swapped in with 
 
 The sky of the main menu and the loading screens is alive: a separate aurora band, `textures/menu/aurora_band.png` (drawn by `branding/make_aurora.py`, seamless horizontally), drifts over the painted aurora. `LoadingArt.aurora` draws it as narrow vertical strips, each lifted by a slow wave of its own place along the band, so the curtains ripple while the band drifts sideways; a second, fainter copy drifts the other way. The launcher draws the same thing (`Night.kt`).
 
+From December to the middle of January it is winter there and in the launcher (`ui/Winter`, `Winter` in `Night.kt`): snow lies on the mountains and falls over the picture. The lying snow is a separate picture over each range (`snow_far.png`, `snow_mid.png`, `snow_near.png`, drawn by `branding/make_snow.py` from the outline of the range), the falling one is 170 small circles in one element, sized in whole screen pixels so they don't glitter on the way down. The loading screen and the menu under it share one clock, so the flakes stay where they are while the one fades into the other. The switch ("Winter" in the Main Menu module, and on the launcher's Settings page) shows only in season.
+
 `ui/AetherTitleScreen` replaces the main menu; next to the buttons there's a Quick Join panel with server shortcuts that narrows when space runs out.
 
 The loading screens are drawn in `ui/LoadingArt`:
