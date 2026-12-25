@@ -1,5 +1,22 @@
 [
   {
+    "version": "2.17.0",
+    "ru": [
+      "Меню клиента работают в 1,5–2,5 раза быстрее",
+      "«Комплекты»: чего не хватает и раскладка по местам",
+      "Поиск по чату (Ctrl+F), история до 5000 сообщений",
+      "«Повтор» сам сохраняет ролик смерти",
+      "Зима в главном меню и лаунчере"
+    ],
+    "en": [
+      "The client's menus run 1.5 to 2.5 times faster",
+      "Kits: see what is missing and put everything in its place",
+      "Chat search (Ctrl+F) and a history of up to 5000 messages",
+      "Instant Replay saves a clip of a death by itself",
+      "Winter in the main menu and the launcher"
+    ]
+  },
+  {
     "version": "2.16.0",
     "ru": [
       "«Параметры» сохраняются сразу",
