@@ -4,60 +4,134 @@ import dev.aether.config.ConfigManager;
 import dev.aether.mixin.AbstractContainerScreenAccessor;
 import dev.aether.module.Category;
 import dev.aether.module.Module;
+import dev.aether.prices.Goods;
+import dev.aether.prices.Lot;
+import dev.aether.prices.PriceLine;
+import dev.aether.prices.Prices;
 import dev.aether.setting.BoolSetting;
 import dev.aether.setting.NumberSetting;
 import dev.aether.ui.ContainerTooltip;
 import dev.aether.ui.Draw;
+import dev.aether.ui.ItemEditorScreen;
 import dev.aether.ui.L;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import dev.aether.ui.Quads;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
-import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
+import org.joml.Matrix3x2f;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
-/** Extras in item tooltips: what's inside a shulker box, and the price per item on auctions and in shops. */
+/** Extras in item tooltips: what's inside a shulker box, and on auctions and in shops the price per item and the usual one. */
 public class ItemTips extends Module {
-	private static final Pattern PRICE_WORD = Pattern.compile("цен[аеуы]|стоимост|price|cost");
-	private static final Pattern ALREADY_UNIT = Pattern.compile("за\\s*(1|одну|один|шт|единиц)|/\\s*шт|per item|each");
-	private static final Pattern NUMBER = Pattern.compile("(\\d[\\d \\u00a0.,']*\\d|\\d)\\s*(кк|kk|млрд|млн|к|k|м|m|b)?(?![a-zа-яё])");
+	private static final int CHEAP = 0xFF5FE0B8, DEAR = 0xFFF5C16C;
 
 	private final BoolSetting preview = bool("preview", "Shulker box contents", true);
 	private final BoolSetting onlyShift = bool("only_shift", "Only while holding Shift", false).visibleWhen(preview::get);
 	private final BoolSetting unitPrice = bool("unit_price", "Price per item", true);
+	private final BoolSetting usualPrice = bool("usual_price", "Usual price", true);
 	private final NumberSetting fee = number("fee", "Auction fee", 0, 0, 50, 0.5, "%");
 	private final BoolSetting summary = bool("summary", "Chest summary and cheapest lots", true);
 
-	private record Lot(net.minecraft.world.inventory.Slot slot, double price) {
+	private final Prices prices = new Prices();
+	private volatile boolean left;
+
+	/** The lines for a stack's tooltip and where they go, for as long as nothing they depend on changes. */
+	private record Note(int count, int lines, int revision, int at, List<Component> added) {
+		boolean fits(ItemStack stack, List<Component> tooltip, int prices) {
+			return count == stack.getCount() && lines == tooltip.size() && revision == prices;
+		}
 	}
 
-	private List<Lot> lots = List.of();
-	private long lastScan;
-	private AbstractContainerScreen<?> scanned;
-	private ScreenRectangle summaryArea;
+	private static final int KEPT_NOTES = 64;
+	private final Map<ItemStack, Note> notes = new IdentityHashMap<>();
+	private Screen shown;
+
+	/** The open chest, what lies in its slots, and what is said about it. */
+	private AbstractContainerScreen<?> chest;
+	private boolean remembered;
+	private ItemStack[] seen = new ItemStack[0];
+	private int[] seenCounts = new int[0];
+	private Lot[] lots = new Lot[0];
+	private int pricesSeen;
+	private final List<String> rows = new ArrayList<>();
+	private int rowsWidth;
+	private final List<Slot> cheap = new ArrayList<>();
+	/** The panel and the edges, put together once; they go out again on every frame until something moves. */
+	private Quads plate;
+	private final Matrix3x2f platePose = new Matrix3x2f();
+	private int plateScreen, rowsLeft;
+	private float plateScale;
 
 	public ItemTips() {
 		super("item_tips", "Item Tooltips", "Shulker contents and price per item", Category.MISC, "package");
 		enabledByDefault = true;
-		ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
-			if (screen instanceof AbstractContainerScreen<?> container) ScreenEvents.afterRender(screen).register((s, g, mx, my, delta) -> drawSummary(g, container));
+		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+			if (client.getCurrentServer() != null && !client.isLocalServer()) prices.enter(client.getCurrentServer().ip, client.level);
 		});
+		// told by the network thread, and what that one gives the game to do is dropped when the player leaves by himself
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> left = true);
+		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			if (!left || client.getConnection() != null) return;
+			left = false;
+			prices.leave();
+			// an open chest holds on to the whole world, and modules don't tick until the next one
+			shown = null;
+			forget();
+		});
+		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> prices.leave());
+	}
+
+	@Override
+	public void onTick() {
+		if (mc.screen != shown) {
+			shown = mc.screen;
+			forget();
+		}
+		if (usualPrice.get()) prices.tick();
+		if (!usualPrice.get() && !summary.get()) return;
+		if (shown instanceof AbstractContainerScreen<?> screen && !(screen instanceof InventoryScreen) && !(screen instanceof CreativeModeInventoryScreen)) look(screen);
+	}
+
+	@Override
+	public void onDisable() {
+		shown = null;
+		forget();
+	}
+
+	private void forget() {
+		notes.clear();
+		chest = null;
+		seen = new ItemStack[0];
+		clearSummary();
+	}
+
+	private void clearSummary() {
+		rows.clear();
+		cheap.clear();
+		plate = null;
 	}
 
 	/** Whether containers show the grid instead of the game's few lines of text. */
@@ -76,144 +150,186 @@ public class ItemTips extends Module {
 		return Optional.of(new ContainerTooltip.Data(contents.stream().toList(), tint));
 	}
 
-	/** Adds the price per item under a stack's price line, if it has one. */
-	public void addUnitPrice(ItemStack stack, List<Component> lines) {
-		if (!isEnabled()) return;
+	/** Adds the price per item under a stack's price line, if it has one, and what such a thing usually costs. */
+	public void addPrices(ItemStack stack, List<Component> lines) {
+		// the creative search reads every item's tooltip on a thread of its own
+		if (!isEnabled() || !mc.isSameThread()) return;
+		// the editor changes the very stack it shows
+		Note note = mc.screen instanceof ItemEditorScreen ? null : notes.get(stack);
+		if (note == null || !note.fits(stack, lines, prices.revision())) {
+			note = write(stack, lines);
+			if (notes.size() >= KEPT_NOTES) notes.clear();
+			notes.put(stack, note);
+		}
+		lines.addAll(note.at, note.added);
+	}
+
+	private Note write(ItemStack stack, List<Component> lines) {
+		int at = lines.size();
+		List<Component> added = new ArrayList<>();
 		for (int i = 0; i < lines.size(); i++) {
-			double price = priceIn(lines.get(i).getString());
-			if (price <= 0) continue;
-			int at = i + 1;
-			if (unitPrice.get() && stack.getCount() > 1) {
-				lines.add(at++, Component.literal(L.tr("aether.item_tips.unit", "Per item: %s", format(price / stack.getCount()))).withStyle(ChatFormatting.GRAY));
-			}
-			double share = 1 - fee.get() / 100;
-			if (share < 1) {
-				lines.add(at++, Component.literal(L.tr("aether.item_tips.after_fee", "After the fee: %s", format(price * share))).withStyle(ChatFormatting.GRAY));
-				lines.add(at, Component.literal(L.tr("aether.item_tips.break_even", "Profit if resold above: %s", format(price / share))).withStyle(ChatFormatting.GRAY));
-			}
+			PriceLine price = PriceLine.read(lines.get(i));
+			if (price == null) continue;
+			at = i + 1;
+			if (price.pieces() == 1) continue;
+			addUnitPrice(stack, price, added);
+			break;
+		}
+		if (usualPrice.get()) addUsualPrice(stack, added);
+		return new Note(stack.getCount(), lines.size(), prices.revision(), at, List.copyOf(added));
+	}
+
+	private void addUnitPrice(ItemStack stack, PriceLine price, List<Component> added) {
+		double each = price.each(stack);
+		if (unitPrice.get() && each != price.amount()) added.add(gray(L.tr("aether.item_tips.unit", "Per item: %s", PriceLine.format(each))));
+		double share = 1 - fee.get() / 100;
+		if (share == 1) return;
+		added.add(gray(L.tr("aether.item_tips.after_fee", "After the fee: %s", PriceLine.format(price.amount() * share))));
+		added.add(gray(L.tr("aether.item_tips.break_even", "Profit if resold above: %s", PriceLine.format(price.amount() / share))));
+	}
+
+	private void addUsualPrice(ItemStack stack, List<Component> added) {
+		if (!prices.ready()) return;
+		String goods = Goods.of(stack);
+		if (goods == null) return;
+		Lot lot = Lot.of(stack);
+		if (lot == null) {
+			prices.currenciesOf(goods).stream().limit(2).forEach(currency -> added.add(usually(prices.usual(goods, currency), currency, stack.getCount())));
 			return;
 		}
-	}
-
-	/** The price written in a line, or -1 when it isn't a line with a whole-stack price. */
-	private static double priceIn(String line) {
-		String text = line.toLowerCase(Locale.ROOT);
-		if (ALREADY_UNIT.matcher(text).find()) return -1;
-		Matcher word = PRICE_WORD.matcher(text);
-		if (!word.find()) return -1;
-		Matcher number = NUMBER.matcher(text);
-		return number.find(word.end()) ? parsePrice(number.group(1), number.group(2)) : -1;
-	}
-
-	private static double priceOf(ItemStack stack) {
-		ItemLore lore = stack.get(DataComponents.LORE);
-		if (lore == null) return -1;
-		for (Component line : lore.lines()) {
-			double price = priceIn(line.getString());
-			if (price > 0) return price;
+		double usual = prices.usual(goods, lot.currency());
+		if (usual == 0) return;
+		MutableComponent line = usually(usual, lot.currency(), stack.getCount());
+		double off = lot.unit() / usual - 1;
+		if (lot.goods() != null && off < -0.1) {
+			line.append(" · ").append(Component.literal(L.tr("aether.item_tips.cheaper", "%s%% cheaper", Math.min(99, Math.round(-off * 100)))).withColor(CHEAP & 0xFFFFFF));
+		} else if (lot.goods() != null && off > 0.1) {
+			line.append(" · ").append(Component.literal(L.tr("aether.item_tips.dearer", "%s%% pricier", Math.min(999, Math.round(off * 100)))).withColor(DEAR & 0xFFFFFF));
 		}
-		return -1;
+		added.add(line);
 	}
 
-	/** Priced lots in the open chest; the price lines don't change often, so it's rescanned a few times a second. */
-	private List<Lot> scan(AbstractContainerScreen<?> screen) {
-		long now = System.currentTimeMillis();
-		if (screen == scanned && now - lastScan < 200) return lots;
-		scanned = screen;
-		lastScan = now;
-		List<Lot> found = new ArrayList<>();
-		for (var slot : screen.getMenu().slots) {
-			if (slot.container instanceof Inventory || !slot.hasItem()) continue;
-			double price = priceOf(slot.getItem());
-			if (price > 0) found.add(new Lot(slot, price));
+	private MutableComponent usually(double unit, String currency, int count) {
+		String line = L.tr("aether.item_tips.usually", "Usually %s each", prices.format(unit, currency));
+		return gray(count > 1 ? line + " · " + prices.format(unit * count, currency) : line);
+	}
+
+	private static MutableComponent gray(String text) {
+		return Component.literal(text).withStyle(ChatFormatting.GRAY);
+	}
+
+	/** Reads what is new in the chest: the game puts another stack into a slot or changes its count, and nothing else matters here. */
+	private void look(AbstractContainerScreen<?> screen) {
+		List<Slot> slots = screen.getMenu().slots;
+		boolean remember = usualPrice.get() && prices.ready();
+		if (screen != chest || slots.size() != seen.length || remember != remembered) {
+			chest = screen;
+			remembered = remember;
+			seen = new ItemStack[slots.size()];
+			seenCounts = new int[slots.size()];
+			lots = new Lot[slots.size()];
+			clearSummary();
 		}
-		lots = found;
-		return found;
+		boolean changed = false;
+		for (int i = 0; i < seen.length; i++) {
+			Slot slot = slots.get(i);
+			if (slot.container instanceof Inventory) continue;
+			ItemStack stack = slot.getItem();
+			if (stack == seen[i] && stack.getCount() == seenCounts[i]) continue;
+			seen[i] = stack;
+			seenCounts[i] = stack.getCount();
+			Lot lot = Lot.of(stack);
+			changed |= lot != null || lots[i] != null;
+			lots[i] = lot;
+			if (lot != null && remember) prices.remember(lot);
+		}
+		if (!summary.get() || !changed && pricesSeen == prices.revision()) return;
+		pricesSeen = prices.revision();
+		sumUp(slots);
 	}
 
-	/** Where the panel with the totals stands beside this window; null when there is none. */
-	public ScreenRectangle summaryBeside(AbstractContainerScreen<?> screen) {
-		return isEnabled() && summary.get() && screen == scanned && !lots.isEmpty() ? summaryArea : null;
+	/** The totals beside the chest, and which lots get an edge: the cheapest of each item, and those far below the usual price. */
+	private void sumUp(List<Slot> slots) {
+		clearSummary();
+		double sum = 0;
+		int items = 0, found = 0;
+		record Best(int slot, boolean only) {
+		}
+		Map<Item, Best> byItem = new HashMap<>();
+		for (int i = 0; i < lots.length; i++) {
+			Lot lot = lots[i];
+			if (lot == null) continue;
+			if (remembered && lot.goods() != null && lot.unit() <= prices.usual(lot.goods(), lot.currency()) * 0.8) cheap.add(slots.get(i));
+			if (lot.total() == 0) continue;
+			found++;
+			sum += lot.total();
+			items += seenCounts[i];
+			Best best = byItem.get(seen[i].getItem());
+			if (best == null) byItem.put(seen[i].getItem(), new Best(i, true));
+			else byItem.put(seen[i].getItem(), new Best(each(i) < each(best.slot) ? i : best.slot, false));
+		}
+		for (Best best : byItem.values()) if (!best.only && !cheap.contains(slots.get(best.slot))) cheap.add(slots.get(best.slot));
+		if (found == 0) return;
+
+		rows.add(L.tr("aether.item_tips.lots", "Lots: %s", found + " / " + items));
+		rows.add(L.tr("aether.item_tips.total", "Total: %s", PriceLine.format(sum)));
+		if (byItem.size() == 1) rows.add(L.tr("aether.item_tips.average", "Average each: %s", PriceLine.format(sum / items)));
+		if (fee.get() > 0) rows.add(L.tr("aether.item_tips.after_fee", "After the fee: %s", PriceLine.format(sum * (1 - fee.get() / 100))));
+		rowsWidth = 0;
+		for (String row : rows) rowsWidth = Math.max(rowsWidth, Draw.width(row));
 	}
 
-	/** A panel beside the chest with its totals, and an outline on the cheapest lot of each kind of item. */
-	private void drawSummary(GuiGraphics g, AbstractContainerScreen<?> screen) {
-		if (!isEnabled() || !summary.get()) return;
-		List<Lot> found = scan(screen);
-		if (found.isEmpty()) return;
+	private double each(int slot) {
+		return lots[slot].total() / seenCounts[slot];
+	}
+
+	/**
+	 * A panel beside the chest with its totals, and an outline on the lots that are worth a look. Called with the slots
+	 * drawn and the origin at the window's corner.
+	 */
+	public void drawSummary(GuiGraphics g, AbstractContainerScreen<?> screen) {
+		if (screen != chest || rows.isEmpty() && cheap.isEmpty()) return;
 		Draw.pixelScale = (float) mc.getWindow().getGuiScale();
 		Draw.fade = 1;
-		var pos = (AbstractContainerScreenAccessor) screen;
-		int left = pos.aether$left(), top = pos.aether$top();
+		var window = (AbstractContainerScreenAccessor) screen;
+		// the whole pose and not just the corner: other mods move the window while it opens
+		if (Draw.usable(plate) && g.pose().equals(platePose, 0) && screen.width == plateScreen && Draw.pixelScale == plateScale) plate.submit(g);
+		else {
+			platePose.set(g.pose());
+			plateScreen = screen.width;
+			plateScale = Draw.pixelScale;
+			putTogether(g, window.aether$left(), window.aether$width(), screen.width);
+		}
+		int color = ConfigManager.THEME.text();
+		for (int i = 0; i < rows.size(); i++) Draw.text(g, rows.get(i), rowsLeft, 5 + i * 11, color);
+	}
 
-		double sum = 0;
-		int items = 0;
-		Map<net.minecraft.world.item.Item, List<Lot>> byItem = new HashMap<>();
-		for (Lot lot : found) {
-			sum += lot.price;
-			items += lot.slot.getItem().getCount();
-			byItem.computeIfAbsent(lot.slot.getItem().getItem(), k -> new ArrayList<>()).add(lot);
-		}
-		for (List<Lot> same : byItem.values()) {
-			if (same.size() < 2) continue;
-			Lot best = same.get(0);
-			for (Lot lot : same) if (lot.price / lot.slot.getItem().getCount() < best.price / best.slot.getItem().getCount()) best = lot;
-			int x = left + best.slot.x, y = top + best.slot.y;
-			Draw.outline(g, x - 1, y - 1, x + 17, y + 17, 2, 0xFF5FE0B8);
-		}
+	/** Where the panel stands beside this window, on the screen; null when there is none. */
+	public ScreenRectangle summaryBeside(AbstractContainerScreen<?> screen) {
+		if (screen != chest || rows.isEmpty()) return null;
+		var window = (AbstractContainerScreenAccessor) screen;
+		int left = window.aether$left();
+		return new ScreenRectangle(left + panelLeft(left, window.aether$width(), screen.width), window.aether$top(), rowsWidth + 12, panelHeight());
+	}
 
-		List<String> rows = new ArrayList<>();
-		rows.add(L.tr("aether.item_tips.lots", "Lots: %s", found.size() + " / " + items));
-		rows.add(L.tr("aether.item_tips.total", "Total: %s", format(sum)));
-		if (byItem.size() == 1) rows.add(L.tr("aether.item_tips.average", "Average each: %s", format(sum / items)));
-		if (fee.get() > 0) rows.add(L.tr("aether.item_tips.after_fee", "After the fee: %s", format(sum * (1 - fee.get() / 100))));
-		int width = 0;
-		for (String row : rows) width = Math.max(width, Draw.width(row));
-		int x1 = left + pos.aether$width() + 6, y1 = top, x2 = x1 + width + 12;
-		// no room on the right: the left side of the chest
-		if (x2 > screen.width - 2) {
-			x1 = left - width - 18;
-			x2 = x1 + width + 12;
-		}
-		summaryArea = new ScreenRectangle(x1, y1, x2 - x1, rows.size() * 11 + 8);
+	/** From the window's left edge. */
+	private int panelLeft(int left, int window, int screen) {
+		int width = rowsWidth + 12, x = window + 6;
+		// no room on the right: the left side of the chest, over its edge when it is narrow there too
+		return left + x + width > screen - 2 ? Math.max(2 - left, -6 - width) : x;
+	}
+
+	private int panelHeight() {
+		return rows.size() * 11 + 8;
+	}
+
+	private void putTogether(GuiGraphics g, int left, int window, int screen) {
+		int x = panelLeft(left, window, screen);
+		rowsLeft = x + 6;
 		var t = ConfigManager.THEME;
-		Draw.panel(g, x1, y1, x2, y1 + rows.size() * 11 + 8, 4, Draw.withAlpha(t.bg(), 0xE8), t.border());
-		for (int i = 0; i < rows.size(); i++) Draw.text(g, rows.get(i), x1 + 6, y1 + 5 + i * 11, t.text());
-	}
-
-	/** "1 000 000", "1,000,000", "1.5" with an optional "к"/"кк"/"млн"-like suffix. */
-	static double parsePrice(String digits, String suffix) {
-		String s = digits.replaceAll("[ \\u00a0']", "");
-		int dots = s.length() - s.replace(".", "").length(), commas = s.length() - s.replace(",", "").length();
-		if (dots > 0 && commas > 0) {
-			// both: the last one is the decimal point
-			char decimal = s.lastIndexOf('.') > s.lastIndexOf(',') ? '.' : ',';
-			s = s.replace(decimal == '.' ? "," : ".", "").replace(decimal, '.');
-		} else if (dots + commas > 1) {
-			s = s.replace(".", "").replace(",", "");
-		} else if (dots + commas == 1) {
-			int at = Math.max(s.indexOf('.'), s.indexOf(','));
-			// one separator with three digits after it groups thousands, unless a suffix makes it "1.500к"
-			boolean thousands = s.length() - at - 1 == 3 && suffix == null;
-			s = thousands ? s.replace(".", "").replace(",", "") : s.replace(',', '.');
-		}
-		double value;
-		try {
-			value = Double.parseDouble(s);
-		} catch (NumberFormatException e) {
-			return -1;
-		}
-		if (suffix == null) return value;
-		return value * switch (suffix) {
-			case "к", "k" -> 1e3;
-			case "млрд", "b" -> 1e9;
-			default -> 1e6;
-		};
-	}
-
-	static String format(double value) {
-		if (value >= 1000) return String.format(Locale.ROOT, "%,.0f", value).replace(',', ' ');
-		String s = String.format(Locale.ROOT, value >= 10 ? "%.1f" : "%.2f", value);
-		return s.contains(".") ? s.replaceAll("\\.?0+$", "") : s;
+		plate = Draw.begin(g, 16 + cheap.size() * 8);
+		for (Slot slot : cheap) Draw.slotMark(g, slot.x, slot.y, CHEAP, false);
+		if (!rows.isEmpty()) Draw.panel(g, x, 0, x + rowsWidth + 12, panelHeight(), 4, Draw.withAlpha(t.bg(), 0xE8), t.border());
+		Draw.end(g);
 	}
 }

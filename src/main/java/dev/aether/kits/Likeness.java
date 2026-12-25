@@ -135,13 +135,13 @@ public final class Likeness {
 	}
 
 	/** A name a server gave: an anvil leaves plain text without any style, and such a name says nothing about the item. */
-	private static String serverName(ItemStack stack) {
+	public static String serverName(ItemStack stack) {
 		Component name = stack.get(DataComponents.CUSTOM_NAME);
 		if (name == null || name.getSiblings().isEmpty() && name.getStyle().equals(Style.EMPTY)) return null;
 		return name.getString();
 	}
 
-	private static String face(ItemStack head) {
+	public static String face(ItemStack head) {
 		ResolvableProfile profile = head.get(DataComponents.PROFILE);
 		if (profile == null) return "";
 		for (var texture : profile.partialProfile().properties().get("textures")) return texture.value();
@@ -262,7 +262,8 @@ public final class Likeness {
 		return distance;
 	}
 
-	private static Set<Item> inside(ItemStack stack) {
+	/** The kinds of things in a box or a bundle. */
+	public static Set<Item> inside(ItemStack stack) {
 		ItemContainerContents box = stack.get(DataComponents.CONTAINER);
 		BundleContents bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
 		if (box == null && bundle == null) return Set.of();

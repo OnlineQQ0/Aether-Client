@@ -119,7 +119,8 @@ public final class SafeFile {
 	public static void write(Path file, String text) throws IOException {
 		Files.createDirectories(file.getParent());
 		Path aside = file.resolveSibling(file.getFileName() + ".tmp");
-		Files.writeString(aside, text, StandardCharsets.UTF_8);
+		// as bytes, like in append: one broken letter must not keep the whole file from being saved
+		Files.write(aside, text.getBytes(StandardCharsets.UTF_8));
 		swapIn(aside, file);
 	}
 

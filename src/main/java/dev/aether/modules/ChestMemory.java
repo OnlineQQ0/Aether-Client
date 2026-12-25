@@ -9,7 +9,6 @@ import dev.aether.chests.WorldMemory;
 import dev.aether.config.ConfigManager;
 import dev.aether.config.Theme;
 import dev.aether.input.Bind;
-import dev.aether.mixin.BiomeManagerAccessor;
 import dev.aether.module.Category;
 import dev.aether.module.Module;
 import dev.aether.setting.BindSetting;
@@ -19,7 +18,9 @@ import dev.aether.ui.Draw;
 import dev.aether.util.Notify;
 import dev.aether.util.Projection;
 import dev.aether.util.RenderTypes3D;
+import dev.aether.util.WorldFile;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
@@ -56,6 +57,7 @@ public class ChestMemory extends Module {
 	private final BindSetting search = bindSetting("search", "Find things", Bind.NONE);
 
 	private final Visits visits = new Visits();
+	private volatile boolean left;
 	private ClientLevel level;
 	private WorldMemory memory;
 	private Trail trail;
@@ -84,8 +86,13 @@ public class ChestMemory extends Module {
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (isEnabled() && inGame() && screen instanceof AbstractContainerScreen<?> container) onOpen(container);
 		});
-		// comes from the network thread when the server drops the connection
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(this::leave));
+		// told by the network thread, and what that one gives the game to do is dropped when the player leaves by himself
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> left = true);
+		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			if (!left || client.getConnection() != null) return;
+			left = false;
+			leave();
+		});
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> leave());
 		WorldRenderEvents.AFTER_ENTITIES.register(this::render);
 	}
@@ -123,7 +130,7 @@ public class ChestMemory extends Module {
 	/** Another dimension, another game mode behind the same address, or a new connection. */
 	private void enter() {
 		String world = worldName();
-		String name = world == null ? null : WorldMemory.fileName(world, ((BiomeManagerAccessor) mc.level.getBiomeManager()).aether$seed());
+		String name = world == null ? null : WorldFile.name(WorldMemory.FOLDER, world, mc.level);
 		if (memory == null || name == null || !memory.isFor(name, mc.level.registryAccess())) {
 			leave();
 			if (name != null) memory = new WorldMemory(name, mc.level.registryAccess());
@@ -146,7 +153,7 @@ public class ChestMemory extends Module {
 	/** The server's address, or the folder of a singleplayer world; null in a replay. */
 	private static String worldName() {
 		if (mc.getSingleplayerServer() != null) return mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString();
-		return mc.getCurrentServer() == null ? null : ConfigManager.serverKey(mc.getCurrentServer().ip);
+		return mc.getCurrentServer() == null ? null : mc.getCurrentServer().ip;
 	}
 
 	// ------------------------------------------------------------------ finding

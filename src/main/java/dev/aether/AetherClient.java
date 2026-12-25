@@ -89,7 +89,7 @@ public class AetherClient implements ClientModInitializer {
 			return overlay || ModuleManager.CHAT_PLUS.allows(message.getString());
 		});
 		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signed, sender, params, time) -> ModuleManager.CHAT_PLUS.allows(message.getString()));
-		net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> ModuleManager.ITEM_TIPS.addUnitPrice(stack, lines));
+		net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> ModuleManager.ITEM_TIPS.addPrices(stack, lines));
 		net.fabricmc.fabric.api.client.rendering.v1.TooltipComponentCallback.EVENT.register(data -> data instanceof dev.aether.ui.ContainerTooltip.Data d ? new dev.aether.ui.ContainerTooltip(d) : null);
 
 		WorldRenderEvents.END_EXTRACTION.register(dev.aether.util.Projection::capture);

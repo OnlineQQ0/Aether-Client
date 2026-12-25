@@ -25,8 +25,8 @@ import java.util.concurrent.CompletableFuture;
  * and written on other threads; everything else happens on the game's.
  */
 public final class WorldMemory {
-	private static final Path FOLDER = FabricLoader.getInstance().getConfigDir().resolve("aether").resolve("chests");
-	private static final int LIMIT = 600, LONGEST_NAME = 60;
+	public static final Path FOLDER = FabricLoader.getInstance().getConfigDir().resolve("aether").resolve("chests");
+	private static final int LIMIT = 600;
 	private static final long SAVE_PAUSE = 30_000;
 
 	/** What a file holds: the places, and those that couldn't be made out, to be written back as they are. */
@@ -49,16 +49,6 @@ public final class WorldMemory {
 		this.file = FOLDER.resolve(name);
 		this.registries = registries;
 		reading = CompletableFuture.supplyAsync(() -> read(file, registries), Util.ioPool());
-	}
-
-	/**
-	 * One proxy address holds several game modes whose dimensions have the same names; the seed the server sends for its
-	 * biomes, already hashed, tells them apart.
-	 */
-	public static String fileName(String world, long seed) {
-		StringBuilder name = new StringBuilder();
-		world.codePoints().limit(LONGEST_NAME).forEach(c -> name.appendCodePoint(Character.isLetterOrDigit(c) || c == '.' || c == '-' ? c : '_'));
-		return name + "-" + Long.toHexString(seed) + ".json";
 	}
 
 	/** Items belong to the registries of one connection: after another one the same world is read anew. */
