@@ -8,6 +8,7 @@ import dev.aether.modules.ChestMemory;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -15,6 +16,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
+import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -53,12 +55,15 @@ public final class ChestSearchScreen extends Screen {
 
 	private Find hovered;
 	private List<Component> directions, tooltip;
+	/** The game empties the result slot when the inventory's window goes away, though what it is made of stays. */
+	private final ItemStack crafted;
 
 	public ChestSearchScreen(ChestMemory memory, Screen from, int key) {
 		super(Component.literal(L.tr("aether.chests.search", "Find things")));
 		this.memory = memory;
 		this.from = from;
 		this.held = key;
+		crafted = from instanceof InventoryScreen inventory ? inventory.getMenu().getResultSlot().getItem() : ItemStack.EMPTY;
 		query.focused = true;
 	}
 
@@ -78,6 +83,7 @@ public final class ChestSearchScreen extends Screen {
 		gridX = left + PAD;
 		gridY = top + PAD + FIELD + GAP;
 		target = Mth.clamp(target, 0, furthest());
+		iconsFrom = -1;
 		if (loading == null) loading = memory.finds();
 	}
 
@@ -94,6 +100,10 @@ public final class ChestSearchScreen extends Screen {
 		if (loading == null) loading = memory.finds();
 		// the tooltip follows Shift and whatever else other mods show on it
 		tooltip = null;
+		if (minecraft.getOverlay() == null) return;
+		// a resource pack is being loaded: the icons are made of the old one's pictures
+		icons.clear();
+		iconsFrom = -1;
 	}
 
 	// ------------------------------------------------------------------ the list
@@ -342,6 +352,13 @@ public final class ChestSearchScreen extends Screen {
 	@Override
 	public void onClose() {
 		minecraft.setScreen(from);
+		if (!crafted.isEmpty()) ((InventoryScreen) from).getMenu().getResultSlot().set(crafted);
+	}
+
+	/** A portal closes windows, but it wouldn't tell the server about the container behind this one. */
+	@Override
+	public boolean isAllowedInPortal() {
+		return true;
 	}
 
 	@Override
