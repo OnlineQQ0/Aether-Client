@@ -12,6 +12,7 @@ import dev.aether.ui.L;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -49,6 +50,7 @@ public class ItemTips extends Module {
 	private List<Lot> lots = List.of();
 	private long lastScan;
 	private AbstractContainerScreen<?> scanned;
+	private ScreenRectangle summaryArea;
 
 	public ItemTips() {
 		super("item_tips", "Item Tooltips", "Shulker contents and price per item", Category.MISC, "package");
@@ -129,6 +131,11 @@ public class ItemTips extends Module {
 		return found;
 	}
 
+	/** Where the panel with the totals stands beside this window; null when there is none. */
+	public ScreenRectangle summaryBeside(AbstractContainerScreen<?> screen) {
+		return isEnabled() && summary.get() && screen == scanned && !lots.isEmpty() ? summaryArea : null;
+	}
+
 	/** A panel beside the chest with its totals, and an outline on the cheapest lot of each kind of item. */
 	private void drawSummary(GuiGraphics g, AbstractContainerScreen<?> screen) {
 		if (!isEnabled() || !summary.get()) return;
@@ -168,6 +175,7 @@ public class ItemTips extends Module {
 			x1 = left - width - 18;
 			x2 = x1 + width + 12;
 		}
+		summaryArea = new ScreenRectangle(x1, y1, x2 - x1, rows.size() * 11 + 8);
 		var t = ConfigManager.THEME;
 		Draw.panel(g, x1, y1, x2, y1 + rows.size() * 11 + 8, 4, Draw.withAlpha(t.bg(), 0xE8), t.border());
 		for (int i = 0; i < rows.size(); i++) Draw.text(g, rows.get(i), x1 + 6, y1 + 5 + i * 11, t.text());

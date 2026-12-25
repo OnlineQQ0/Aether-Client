@@ -131,5 +131,6 @@ public class ClientPacketListenerMixin {
 	@Inject(method = "handleContainerContent", at = @At("TAIL"))
 	private void aether$content(ClientboundContainerSetContentPacket packet, CallbackInfo ci) {
 		if (packet.containerId() == 0) ModuleManager.TOTEM_FIX.onServerOffhand();
+		else ModuleManager.CHEST_MEMORY.onContents(packet.containerId());
 	}
 }

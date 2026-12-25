@@ -14,6 +14,7 @@ public final class ModuleManager {
 	public static TotemFix TOTEM_FIX;
 	public static SlotFix SLOT_FIX;
 	public static Kits KITS;
+	public static ChestMemory CHEST_MEMORY;
 	public static ClickPearl CLICK_PEARL;
 	public static FastUse FAST_USE;
 	public static Trajectories TRAJECTORIES;
@@ -73,6 +74,7 @@ public final class ModuleManager {
 		TOTEM_FIX = add(new TotemFix());
 		SLOT_FIX = add(new SlotFix());
 		KITS = add(new Kits());
+		CHEST_MEMORY = add(new ChestMemory());
 		CLICK_PEARL = add(new ClickPearl());
 		FAST_USE = add(new FastUse());
 		TRAJECTORIES = add(new Trajectories());

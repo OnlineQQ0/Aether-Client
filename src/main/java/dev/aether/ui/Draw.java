@@ -202,6 +202,12 @@ public final class Draw {
 		end(g);
 	}
 
+	/** A mark on a slot of one of the game's windows: an edge, and a wash of its colour over what is to be taken. */
+	public static void slotMark(GuiGraphics g, int x, int y, int color, boolean lit) {
+		if (lit) fill(g, x, y, x + 16, y + 16, withAlpha(color, 0x38));
+		outline(g, x - 1, y - 1, x + 17, y + 17, 2, color);
+	}
+
 	private static void corners(GuiGraphics g, Atlas.Spot spot, float x1, float y1, float x2, float y2, float r, int color) {
 		spot(g, spot, x1, y1, x1 + r, y1 + r, 0, 0, 0.5f, 0.5f, color);
 		spot(g, spot, x2 - r, y1, x2, y1 + r, 0.5f, 0, 1, 0.5f, color);

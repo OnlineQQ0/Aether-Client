@@ -15,4 +15,7 @@ public interface AbstractContainerScreenAccessor {
 
 	@Accessor("imageWidth")
 	int aether$width();
+
+	@Accessor("imageHeight")
+	int aether$height();
 }

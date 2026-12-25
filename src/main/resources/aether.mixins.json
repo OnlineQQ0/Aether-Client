@@ -12,6 +12,7 @@
 		"WindowMixin",
 		"AbstractContainerScreenAccessor",
 		"AbstractContainerScreenKitsMixin",
+		"BiomeManagerAccessor",
 		"AnvilScreenAccessor",
 		"PostChainAccessor",
 		"PostPassAccessor",
