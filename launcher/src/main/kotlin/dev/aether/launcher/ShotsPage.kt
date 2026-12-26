@@ -113,8 +113,9 @@ private fun Shot(state: LauncherState, file: Path) {
 		}
 		Row(Modifier.fillMaxWidth().height(34.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
 			if (over) {
-				Label(captionOf(file), Aether.body(11.5.sp, Aether.Muted), Modifier.weight(1f))
+				Spacer(Modifier.weight(1f))
 				Caption(tr("Копия", "Copy")) { copy(state, file) }
+				Caption(tr("Правка", "Edit")) { state.go(Nav(Tab.Shots, picture = file)) }
 				Caption(tr("Удалить", "Delete")) { trash(state, file) }
 			} else {
 				Label(captionOf(file), Aether.body(11.5.sp, Aether.Muted), Modifier.weight(1f))
@@ -179,14 +180,16 @@ private fun captionOf(file: Path): String {
 	return DateTimeFormatter.ofPattern("d.MM, HH:mm").format(time) + "  ·  " + if (profile == "1.21.11") tr("Основной", "Main") else profile
 }
 
-private fun copy(state: LauncherState, file: Path) = state.load {
-	val image = ImageIO.read(file.toFile())
+private fun copy(state: LauncherState, file: Path) = state.load { state.putOnClipboard(ImageIO.read(file.toFile())) }
+
+/** The picture itself, for any program that takes one. */
+fun LauncherState.putOnClipboard(image: java.awt.Image) {
 	Toolkit.getDefaultToolkit().systemClipboard.setContents(object : Transferable {
 		override fun getTransferDataFlavors() = arrayOf(DataFlavor.imageFlavor)
 		override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.imageFlavor
 		override fun getTransferData(flavor: DataFlavor) = image
 	}, null)
-	state.say(tr("Скриншот скопирован: вставляй в Discord или куда угодно", "Screenshot copied: paste it into Discord or anywhere"), Aether.Ok)
+	say(tr("Скриншот скопирован: вставляй в Discord или куда угодно", "Screenshot copied: paste it into Discord or anywhere"), Aether.Ok)
 }
 
 /** The file itself on the clipboard, the way Explorer copies one: Discord and folders take it as is. */

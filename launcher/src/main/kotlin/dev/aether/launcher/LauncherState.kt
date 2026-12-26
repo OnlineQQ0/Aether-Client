@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
+import java.awt.image.BufferedImage
 import java.io.IOException
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -44,8 +45,8 @@ enum class Tab(private val ru: String, private val en: String) {
 	val title get() = tr(ru, en)
 }
 
-/** A place in the launcher, for back and forward: a tab, optionally a project page, one mod's version list or a replay being cut on it. */
-data class Nav(val tab: Tab, val project: String? = null, val versionsOf: Installer.Mod? = null, val replay: Path? = null)
+/** A place in the launcher, for back and forward: a tab, optionally a project page, one mod's version list, a replay being cut or a screenshot being edited on it. */
+data class Nav(val tab: Tab, val project: String? = null, val versionsOf: Installer.Mod? = null, val replay: Path? = null, val picture: Path? = null)
 
 /** What went wrong with the game, in plain words, and what can be done about it. */
 data class Problem(val title: String, val detail: String, val suspect: Installer.Mod?, val file: Path?, val profile: String = "")
@@ -315,7 +316,7 @@ class LauncherState {
 
 	private fun direction(from: Nav, to: Nav) = when {
 		to.tab != from.tab -> if (to.tab.ordinal > from.tab.ordinal) 1 else -1
-		to.project != null || to.versionsOf != null || to.replay != null -> 1
+		to.project != null || to.versionsOf != null || to.replay != null || to.picture != null -> 1
 		else -> -1
 	}
 
@@ -928,6 +929,17 @@ class LauncherState {
 		ui {
 			replaysShown = true
 			if (nav.replay == file) go(Nav(Tab.Shots))
+		}
+	}
+
+	/** Saves an edited screenshot as a copy and goes back to the gallery, where it comes first. */
+	fun savePicture(file: Path, picture: BufferedImage, touches: List<Touch>) = run {
+		val saved = Retouch.save(file, picture, touches)
+		say(tr("Сохранено: ${saved.fileName}", "Saved: ${saved.fileName}"), Aether.Ok)
+		refresh()
+		ui {
+			replaysShown = false
+			if (nav.picture == file) go(Nav(Tab.Shots))
 		}
 	}
 

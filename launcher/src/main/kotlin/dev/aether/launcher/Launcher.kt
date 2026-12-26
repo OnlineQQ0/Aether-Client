@@ -170,7 +170,7 @@ object Launcher {
 		}
 	}
 
-	/** Dev: "--shot file.png [tab|replays|clip.mp4|project id]" opens a view, takes a picture of the window and quits. */
+	/** Dev: "--shot file.png [tab|replays|clip.mp4|shot.png|project id]" opens a view, takes a picture of the window and quits. */
 	private suspend fun shot(state: LauncherState, args: Array<String>, frame: Frame) {
 		val view = args.getOrElse(2) { "" }
 		val tab = Tab.entries.firstOrNull { it.name.equals(view, ignoreCase = true) }
@@ -180,6 +180,7 @@ object Launcher {
 				tab != null -> Nav(tab)
 				view == "replays" -> Nav(Tab.Shots)
 				view.endsWith(".mp4") -> Nav(Tab.Shots, replay = Path.of(view))
+				view.endsWith(".png") -> Nav(Tab.Shots, picture = Path.of(view))
 				else -> Nav(Tab.Catalog, project = view)
 			},
 		)

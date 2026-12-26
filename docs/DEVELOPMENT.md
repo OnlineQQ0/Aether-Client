@@ -50,7 +50,7 @@ The signature is Ed25519, made by `installer/Sign.java` with a private key kept 
 | `-Daether.profile=<name>` | the profile for `--run` |
 | `--prepare` | only downloads libraries and assets |
 | `--analyze file.jfr` | summarizes a Java Flight Recorder file |
-| `--shot file [tab, replays, clip.mp4 or project id]` | renders the window to an image and exits |
+| `--shot file [tab, replays, clip.mp4, shot.png or project id]` | renders the window to an image and exits |
 | `--new-profile <name> [light]` | creates a profile |
 | `--update` | installs a newer signed release and restarts into it |
 | `--export`, `--import` | a profile to a file and back |
@@ -178,6 +178,7 @@ The launcher is all Kotlin, with the interface in Compose Multiplatform (drawn w
 | `Game.kt` | preparing libraries and launching the game |
 | `Installer.kt` | installing and updating mods, with a backup in `aether-backup/<date>` |
 | `ShotsPage.kt`, `TrimPage.kt`, `Replays.kt` | the gallery: screenshots and replays, cutting a replay, ffmpeg behind both |
+| `EditPage.kt`, `Retouch.kt` | editing a screenshot: the page, and what is done to the picture |
 | `Changes.kt` | what the last update brought, from `resources/changes.json` |
 | `Modrinth.kt`, `Images.kt` | the catalog, mod versions, cached images from the web |
 | `ProfileFile.kt`, `Profile.kt`, `Prism.kt`, `DiscordIpc.kt` | profile files, JFR analysis, reading Prism Launcher lists |
@@ -201,6 +202,8 @@ The Load page (`LoadPage.kt`) shows every game started from the launcher: its sh
 Before starting the game, `Game.trueFullscreen` marks its `javaw.exe` with the Windows compatibility flag `DISABLEDXMAXIMIZEDWINDOWEDMODE` (`HKCU\...\AppCompatFlags\Layers`, keeping any flags already set for that file). Without it Windows shows a fullscreen game through the desktop compositor, much like a borderless window; with it the game is either windowed or truly fullscreen.
 
 The gallery (`ShotsPage.kt`) shows the screenshots of every profile or, on its second chip, the clips Instant Replay saved to `Videos/Aether`. Everything about a clip comes from the ffmpeg the recorder already uses (`Replays.kt`): a cover from one second in, its length, and for the cutting page (`TrimPage.kt`) a picture of every keyframe, read with `-skip_frame nokey` so that only keyframes are decoded (half a second for a 20-second clip). Covers and keyframes are cached in the temp folder by path and modification time. Cutting copies the streams, so nothing is lost and it takes no time, but a part can only start on a keyframe: the left handle steps between them (the client records one every two seconds), the right one moves freely. The part is saved next to the original as a new file. "Copy" puts the file itself on the clipboard, which Discord takes as an upload. Without ffmpeg clips still open and copy, just without covers and trimming.
+
+"Edit" under a screenshot opens it on a page of its own (`EditPage.kt`), where a drag crops it, blurs a part or draws an arrow; "Undo" takes back the last one, a new crop replaces the one before. What is done is a list of `Touch`es in the picture's own pixels, and `Retouch` puts them on a copy of it in the background, for the page as well as for the file, so what one sees is what gets saved. A blurred part keeps only the average colours of patches 24 to 64 pixels large in a full HD picture: an ordinary blur or a fine mosaic leaves enough of a nick to work it out again. The copy goes next to the original, which stays, and can be put on the clipboard without being saved.
 
 After an update the Play page shows a card with what's new until it's closed. The texts are in `resources/changes.json`, two languages per version, inside the jar, so nothing is fetched. `seenVersion` in `launcher.properties` remembers the last version shown: someone who skipped a few releases sees them all (five lines at most), and a launcher without an installed game is a new player and sees none. `release.py` stops if the version being released has no entry, and turns the English lines into the release notes.
 
