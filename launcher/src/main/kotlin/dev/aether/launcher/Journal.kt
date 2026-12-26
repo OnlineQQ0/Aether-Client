@@ -12,8 +12,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.Executors
 
-/** One line of a journal: when, what, and the fields of its kind. */
-class Entry(val at: Long, val type: String, private val fields: JsonObject) {
+/** One line of a journal: when, what, and the fields of its kind. file and start say where the line stands. */
+class Entry(val at: Long, val type: String, private val fields: JsonObject, val file: String = "", val start: Long = 0) {
 	private fun value(name: String) = fields.get(name)?.takeIf { it.isJsonPrimitive }?.asJsonPrimitive
 
 	fun text(name: String): String? = value(name)?.asString?.takeIf { it.isNotBlank() }
@@ -35,8 +35,8 @@ object Journal {
 	/** The names of a day's files: the client's and the launcher's. */
 	fun filesOf(day: LocalDate) = listOf("$day.jsonl", "$day-launcher.jsonl")
 
-	/** Adds a line about now, in order with the others and off the calling thread. */
-	fun add(game: Path, type: String, vararg fields: Pair<String, Any?>) {
+	/** Adds a line about now, in order with the others and off the calling thread; then, once it is on the disk, calls [written]. */
+	fun add(game: Path, type: String, vararg fields: Pair<String, Any?>, written: () -> Unit = {}) {
 		val at = System.currentTimeMillis()
 		writer.execute {
 			val line = JsonObject().apply {
@@ -56,17 +56,18 @@ object Journal {
 			} catch (e: IOException) {
 				LauncherState.record(e)
 			}
+			written()
 		}
 	}
 
 	/** Null for a line that isn't one: cut off by a power cut, or not written to its end yet. */
-	fun parse(line: String): Entry? {
+	fun parse(line: String, file: String = "", start: Long = 0): Entry? {
 		if (line.isBlank()) return null
 		return try {
 			val fields = JsonParser.parseString(line) as? JsonObject ?: return null
 			val at = fields.get("at")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber } ?: return null
 			val type = fields.get("type")?.takeIf { it.isJsonPrimitive } ?: return null
-			Entry(at.asLong, type.asString, fields)
+			Entry(at.asLong, type.asString, fields, file, start)
 		} catch (e: JsonParseException) {
 			null
 		} catch (e: NumberFormatException) {
@@ -75,7 +76,7 @@ object Journal {
 	}
 }
 
-/** What a thing that happened is about; each kind has its own colour and its own count. */
+/** What a thing that happened is about; each kind has its own colour, its own count and its own switch in Telegram. */
 enum class Topic { Quiet, Closed, Kick, Ban, Death, Message, Crash }
 
 /** Something that happened, told in one sentence: a kick together with the way back, a crash with the restart after it. */

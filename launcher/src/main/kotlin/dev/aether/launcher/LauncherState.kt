@@ -23,6 +23,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Properties
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -110,6 +111,7 @@ class LauncherState {
 
 	val console = ConsoleState(this)
 	val catalog = CatalogState(this)
+	val telegram = Telegram(this)
 	var signInHint by mutableStateOf("")
 		private set
 	/** Whether the gallery shows replays rather than screenshots. */
@@ -218,6 +220,9 @@ class LauncherState {
 
 	val playingCount: Int get() = runs.values.count { it.isAlive }
 
+	/** When a running game was started; null when it isn't running or Windows won't say. */
+	fun runningSince(name: String): Long? = runs[name]?.takeIf { it.isAlive }?.startedAt?.takeIf { it > 0 }
+
 	/** Whether anyone can see the window: not in the notification area and not minimized. */
 	val onScreen: Boolean get() = window?.let { it.isShowing && it.extendedState and Frame.ICONIFIED == 0 } ?: true
 
@@ -246,7 +251,7 @@ class LauncherState {
 
 	fun refresh() = ui { revision++ }
 
-	private fun ui(block: () -> Unit) {
+	fun ui(block: () -> Unit) {
 		if (SwingUtilities.isEventDispatchThread()) block() else SwingUtilities.invokeLater(block)
 	}
 
@@ -399,8 +404,8 @@ class LauncherState {
 
 	fun gameOf(name: String): Path = installerOf(name).game()
 
-	/** What only the launcher knows about a game goes into the journal next to the client's own lines. */
-	private fun journal(name: String, type: String, vararg fields: Pair<String, Any?>) = Journal.add(gameOf(name), type, *fields)
+	/** What only the launcher knows about a game goes into the journal next to the client's own lines; the bot hears of it at once. */
+	private fun journal(name: String, type: String, vararg fields: Pair<String, Any?>) = Journal.add(gameOf(name), type, *fields) { telegram.look(name) }
 
 	/** The end of a game's log file, for a game whose output nobody read. */
 	private fun logOf(name: String, startedAt: Long): String = runCatching {
@@ -575,17 +580,18 @@ class LauncherState {
 	/**
 	 * Asks the game to close the way its own window button does, so the world and the settings are saved. A game that
 	 * doesn't answer (still loading, or hung) is ended by force: at once on a second press, otherwise after a while.
+	 * Returns the game's end to wait for, or null when it isn't running.
 	 */
-	fun stopGame(name: String = profile) {
+	fun stopGame(name: String = profile): Future<Int>? {
 		val run = runs[name]
 		if (run == null || !run.isAlive) {
 			say(tr("Игра этого профиля не запущена", "This profile's game isn't running"), Aether.Muted)
-			return
+			return null
 		}
 		closedOnPurpose.add(name)
 		if (!stopping.add(name)) {
 			run.handle.destroyForcibly()
-			return
+			return run.exit
 		}
 		journal(name, "closed")
 		say(tr("Закрываю игру: ${profileName(name)}", "Closing the game: ${profileName(name)}"), Aether.Muted)
@@ -598,6 +604,7 @@ class LauncherState {
 			if (asked) runCatching { run.exit.get(CLOSE_SECONDS, TimeUnit.SECONDS) }
 			if (run.isAlive) run.handle.destroyForcibly()
 		}
+		return run.exit
 	}
 
 	// ---- profiles

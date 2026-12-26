@@ -30,9 +30,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** The period of the games' journals the Report page shows. */
+/** What the Report page shows: a period of the games' journals, or the bot that tells the same in Telegram. */
 enum class ReportView(private val ru: String, private val en: String, val hours: Int) {
-	Day("Сутки", "Day", 24), Week("Неделя", "Week", 7 * 24);
+	Day("Сутки", "Day", 24), Week("Неделя", "Week", 7 * 24), Telegram("Telegram", "Telegram", 0);
 
 	val title get() = tr(ru, en)
 }
@@ -44,12 +44,12 @@ private const val AT_FIRST = 8
 fun ReportPage(state: LauncherState) {
 	val view = state.reportView
 	Box(Modifier.fillMaxSize()) {
-		Row(Modifier.at(PW - 28 - 208, 6), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+		Row(Modifier.at(PW - 28 - 312, 6), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
 			ReportView.entries.forEach { choice ->
 				AetherButton(choice.title, Kind.Chip, Modifier.size(100.dp, 32.dp), selected = view == choice) { state.reportView = choice }
 			}
 		}
-		Events(state, view)
+		if (view == ReportView.Telegram) TelegramSetup(state) else Events(state, view)
 	}
 }
 
