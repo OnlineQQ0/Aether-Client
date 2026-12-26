@@ -141,7 +141,7 @@ public final class ChestSearchScreen extends Screen {
 	@Override
 	public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
 		if (t().blur) renderBlurredBackground(g);
-		g.fillGradient(0, 0, width, height, 0x90050510, 0xB0050510);
+		g.fillGradient(0, 0, width, height, 0x9010121A, 0xB010121A);
 	}
 
 	@Override

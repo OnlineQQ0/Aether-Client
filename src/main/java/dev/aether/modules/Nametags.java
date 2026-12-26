@@ -115,7 +115,7 @@ public class Nametags extends Module {
 		if (health.get()) {
 			float total = p.getHealth() + p.getAbsorptionAmount();
 			t.hp = total >= 10 ? String.valueOf(Math.round(total)) : String.format("%.1f", total);
-			t.hpColor = p.getAbsorptionAmount() > 0 ? 0xFFFFD34D : Draw.mix(0xFFFF4D5E, 0xFF5FE0B8, Math.min(1, p.getHealth() / Math.max(1, p.getMaxHealth())));
+			t.hpColor = p.getAbsorptionAmount() > 0 ? 0xFFE3C77C : Draw.mix(0xFFDE8088, 0xFF7CC9AE, Math.min(1, p.getHealth() / Math.max(1, p.getMaxHealth())));
 		} else {
 			t.hp = null;
 		}

@@ -264,7 +264,7 @@ public final class FxParticles {
 			return switch (mode) {
 				case "Rainbow" -> r -> Draw.hsv(r.nextFloat(), 0.65f, 1);
 				case "Custom" -> r -> Draw.mix(custom | 0xFF000000, 0xFFFFFFFF, r.nextFloat() * 0.3f);
-				case "Fire" -> r -> Draw.mix(0xFFFF5A1F, 0xFFFFD34D, r.nextFloat());
+				case "Fire" -> r -> Draw.mix(0xFFFF5A1F, 0xFFE3C77C, r.nextFloat());
 				case "Ice" -> r -> Draw.mix(0xFF5FC8FF, 0xFFE6F7FF, r.nextFloat());
 				case "Love" -> r -> Draw.mix(0xFFFF4D7A, 0xFFFF9EC4, r.nextFloat());
 				default -> r -> Draw.mix(0xFFB79CFF, 0xFF6FB7FF, r.nextFloat());

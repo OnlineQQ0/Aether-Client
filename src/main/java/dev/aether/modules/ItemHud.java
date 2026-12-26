@@ -236,7 +236,7 @@ public class ItemHud extends Module {
 		if (!on.get()) return null;
 		int n = count(match);
 		if (n == 0 && hideEmpty.get() && !editing) return null;
-		int color = n == 0 ? 0xFFFF4D5E : n < warnBelow ? 0xFFFFB020 : 0xFFFFFFFF;
+		int color = n == 0 ? 0xFFDE8088 : n < warnBelow ? 0xFFFFB020 : 0xFFFFFFFF;
 		return new Cell(id, icon, String.valueOf(n), color);
 	}
 
@@ -245,7 +245,7 @@ public class ItemHud extends Module {
 		ItemStack s = mc.player.getItemBySlot(slot);
 		if (s.isEmpty() || !s.isDamageableItem()) return editing ? new Cell(id, placeholder, "--", 0xFF8A8F9C) : null;
 		int pct = Math.round(100f * (s.getMaxDamage() - s.getDamageValue()) / s.getMaxDamage());
-		int color = pct <= 15 ? 0xFFFF4D5E : pct <= 35 ? 0xFFFFB020 : 0xFF5FE0B8;
+		int color = pct <= 15 ? 0xFFDE8088 : pct <= 35 ? 0xFFFFB020 : 0xFF7CC9AE;
 		return new Cell(id, s, pct + "%", color);
 	}
 
@@ -365,7 +365,7 @@ public class ItemHud extends Module {
 				if (!pingCounter.get() || mc.hasSingleplayerServer()) yield null;
 				int ms = dev.aether.util.NetUtil.ping();
 				String label = ms + " " + dev.aether.ui.L.ui("hud.ms", "ms");
-				int color = ms < 80 ? 0xFF5FE0B8 : ms < 160 ? 0xFFFFB020 : 0xFFFF4D5E;
+				int color = ms < 80 ? 0xFF7CC9AE : ms < 160 ? 0xFFFFB020 : 0xFFDE8088;
 				float[] line = pingLine.get() ? dev.aether.util.ServerLag.pingHeights() : null;
 				if (line == null) yield text(id, label, color);
 				yield new Cell(id, ItemStack.EMPTY, null, label, color, new PingLine(line, label, color));
@@ -374,9 +374,9 @@ public class ItemHud extends Module {
 				// in single player there is no lag worth showing
 				if (!tpsCounter.get() || mc.hasSingleplayerServer() || !dev.aether.util.ServerLag.known()) yield null;
 				int frozen = dev.aether.util.ServerLag.frozenSeconds();
-				if (frozen > 0) yield text(id, dev.aether.ui.L.tr("aether.hud.server_frozen", "Server silent %s s", String.valueOf(frozen)), 0xFFFF4D5E);
+				if (frozen > 0) yield text(id, dev.aether.ui.L.tr("aether.hud.server_frozen", "Server silent %s s", String.valueOf(frozen)), 0xFFDE8088);
 				double tps = dev.aether.util.ServerLag.tps();
-				yield text(id, String.format(java.util.Locale.ROOT, "TPS %.1f", tps), tps > 18.5 ? 0xFF5FE0B8 : tps > 14 ? 0xFFFFB020 : 0xFFFF4D5E);
+				yield text(id, String.format(java.util.Locale.ROOT, "TPS %.1f", tps), tps > 18.5 ? 0xFF7CC9AE : tps > 14 ? 0xFFFFB020 : 0xFFDE8088);
 			}
 			case "cps" -> cps.get() ? text(id, "CPS " + dev.aether.util.Cps.left() + " | " + dev.aether.util.Cps.right(), 0xFFFFFFFF) : null;
 			case "speed" -> speed.get() ? text(id, String.format("%.1f %s", speedValue, dev.aether.ui.L.ui("hud.bps", "b/s")), 0xFFFFFFFF) : null;
@@ -409,7 +409,7 @@ public class ItemHud extends Module {
 			String name = icon.is(Items.CLOCK) && !e.getKey().getPath().equals("clock") ? e.getKey().getPath() : icon.getHoverName().getString();
 			if (name.length() > 22) name = name.substring(0, 21) + "...";
 			float secs = e.getValue() / 1000f;
-			int color = secs < 1 ? 0xFF5FE0B8 : 0xFFFFFFFF;
+			int color = secs < 1 ? 0xFF7CC9AE : 0xFFFFFFFF;
 			cells.add(new Cell("cooldowns", icon.copyWithCount(1), null, name + "  " + (secs >= 10 ? String.format("%.0f", secs) : String.format("%.1f", secs)) + dev.aether.ui.L.ui("hud.sec", "s"), color));
 		}
 		if (cells.isEmpty() && editing) cells.add(new Cell("cooldowns", new ItemStack(Items.CLOCK), dev.aether.ui.L.ui("hud.cooldowns", "Cooldowns"), 0xFF8A8F9C));

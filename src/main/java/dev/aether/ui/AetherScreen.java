@@ -128,7 +128,7 @@ public class AetherScreen extends Screen {
 		}
 		if (t().blur) renderBlurredBackground(g);
 		float e = ease(openedAt, 0, 260);
-		if (t().dimBackground) g.fillGradient(0, 0, width, height, Draw.alpha(0x99050510, e), Draw.alpha(0xCC050510, e));
+		if (t().dimBackground) g.fillGradient(0, 0, width, height, Draw.alpha(0x9910121A, e), Draw.alpha(0xCC10121A, e));
 	}
 
 	private static final int FADE_MS = 320;
@@ -638,7 +638,7 @@ public class AetherScreen extends Screen {
 			}
 		});
 
-		// dark glass that lights up under the pointer; the open one is the selected plate
+		// a plate that brightens under the pointer; the open one is the selected plate
 		if (selected) Draw.selectedPlate(g, x1, y1, x2, y2, 1);
 		else Draw.glassPlate(g, x1, y1, x2, y2, hover * 0.6f, t().hover(0.55f));
 		int mid = y1 + (y2 - y1) / 2;
@@ -975,7 +975,7 @@ public class AetherScreen extends Screen {
 			Draw.scaled(g, pack, x2 - 50 - Draw.width(pack) * 0.72f, y + 12, 0.72f, t().textDim(), false);
 			w.toggle(g, x2 - 46, y + 9, "shortcut-pack:" + System.identityHashCode(s), s.serverPack, () -> module.setServerPack(s, !s.serverPack));
 			boolean hover = hits.hovered(x2 - 19, y + 8, x2 - 5, y + 22);
-			Draw.icon(g, "trash-2", x2 - 17, y + 10, 10, hover ? 0xFFFF4D5E : t().textDim());
+			Draw.icon(g, "trash-2", x2 - 17, y + 10, 10, hover ? 0xFFDE8088 : t().textDim());
 			hits.add(x2 - 19, y + 8, x2 - 5, y + 22, (mx, my, b) -> {
 				module.remove(s);
 				toast(L.tr("aether.ui.shortcuts.removed", "Removed %s", s.name));
@@ -997,7 +997,7 @@ public class AetherScreen extends Screen {
 			Draw.bold(g, Draw.ellipsize(login.server(), x2 - x1 - 120), x1 + 8, y + 4, t().text());
 			Draw.scaled(g, Draw.ellipsize(login.nick(), (int) ((x2 - x1 - 120) / 0.78f), 0.78f), x1 + 8, y + 14, 0.78f, t().textDim(), false);
 			boolean hover = hits.hovered(x2 - 19, y + 5, x2 - 5, y + 19);
-			Draw.icon(g, "trash-2", x2 - 17, y + 7, 10, hover ? 0xFFFF4D5E : t().textDim());
+			Draw.icon(g, "trash-2", x2 - 17, y + 7, 10, hover ? 0xFFDE8088 : t().textDim());
 			hits.add(x2 - 19, y + 5, x2 - 5, y + 19, (mx, my, b) -> {
 				dev.aether.util.LoginVault.remove(login);
 				toast(L.ui("auto_login.forgotten", "Password forgotten"));
@@ -1036,7 +1036,7 @@ public class AetherScreen extends Screen {
 		for (var step : route.steps) path.append(path.isEmpty() ? "" : "  ›  ").append(step.name().trim());
 		Draw.scaled(g, Draw.ellipsize(path.toString(), (int) ((x2 - x1 - 46) / 0.78f), 0.78f), x1 + 27, y + 17, 0.78f, t().textDim(), false);
 		boolean hover = hits.hovered(x2 - 19, y + 8, x2 - 5, y + 22);
-		Draw.icon(g, "trash-2", x2 - 17, y + 10, 10, hover ? 0xFFFF4D5E : t().textDim());
+		Draw.icon(g, "trash-2", x2 - 17, y + 10, 10, hover ? 0xFFDE8088 : t().textDim());
 		hits.add(x2 - 19, y + 8, x2 - 5, y + 22, (mx, my, b) -> shortcuts.forgetNavigatorRoute());
 		return y + 34;
 	}
@@ -1072,7 +1072,7 @@ public class AetherScreen extends Screen {
 				ConfigManager.markDirty();
 			});
 			boolean delHover = hits.hovered(x2 - 15, y + 4, x2 - 2, y + 18);
-			Draw.icon(g, "trash-2", x2 - 14, y + 7, 10, delHover ? 0xFFFF4D5E : t().textDim());
+			Draw.icon(g, "trash-2", x2 - 14, y + 7, 10, delHover ? 0xFFDE8088 : t().textDim());
 			final int index = i;
 			hits.add(x2 - 16, y + 3, x2 - 1, y + 19, (mx, my, b) -> {
 				if (index < module.entries.size()) module.entries.remove(index);
@@ -1752,8 +1752,8 @@ public class AetherScreen extends Screen {
 			// actions on the right
 			int bx = rx2 - 26;
 			boolean delHover = hits.hovered(bx, y + 7, bx + 20, y + 27);
-			if (delHover) Draw.round(g, bx, y + 7, bx + 20, y + 27, t().radius, Draw.withAlpha(0xFF4D5E, 0x26));
-			Draw.icon(g, "trash-2", bx + 5, y + 12, 10, delHover ? 0xFFFF4D5E : t().textDim());
+			if (delHover) Draw.round(g, bx, y + 7, bx + 20, y + 27, t().radius, Draw.withAlpha(0xDE8088, 0x26));
+			Draw.icon(g, "trash-2", bx + 5, y + 12, 10, delHover ? 0xFFDE8088 : t().textDim());
 			hits.add(bx, y + 7, bx + 20, y + 27, (mx, my, b) -> {
 				Friends.remove(n);
 				toast(L.tr("aether.friend.removed", "Removed %s from friends", n));

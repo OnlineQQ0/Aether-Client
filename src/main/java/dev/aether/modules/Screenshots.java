@@ -95,15 +95,15 @@ public class Screenshots extends Module {
 		if (chatButtons.get()) {
 			String name = saved.getName();
 			MutableComponent line = Component.literal(L.tr("aether.screenshots.saved", "Screenshot:") + " ").withStyle(ChatFormatting.GRAY);
-			line.append(button(L.tr("aether.screenshots.open", "Open"), "open", name, ChatFormatting.AQUA));
-			line.append(" ").append(button(L.tr("aether.screenshots.copy", "Copy"), "copy", name, ChatFormatting.GREEN));
-			line.append(" ").append(button(L.tr("aether.screenshots.folder", "Folder"), "folder", name, ChatFormatting.YELLOW));
-			line.append(" ").append(button(L.tr("aether.screenshots.delete", "Delete"), "delete", name, ChatFormatting.RED));
+			line.append(button(L.tr("aether.screenshots.open", "Open"), "open", name, Chat.VIOLET));
+			line.append(" ").append(button(L.tr("aether.screenshots.copy", "Copy"), "copy", name, Chat.VIOLET));
+			line.append(" ").append(button(L.tr("aether.screenshots.folder", "Folder"), "folder", name, Chat.VIOLET));
+			line.append(" ").append(button(L.tr("aether.screenshots.delete", "Delete"), "delete", name, Chat.RED));
 			Chat.info(line);
 		}
 	}
 
-	private static Component button(String text, String action, String name, ChatFormatting color) {
+	private static Component button(String text, String action, String name, int color) {
 		return Component.literal("[" + text + "]").withStyle(s -> s.withColor(color)
 			.withClickEvent(new ClickEvent.RunCommand("aether_shot " + action + " " + name))
 			.withHoverEvent(new HoverEvent.ShowText(Component.literal(name))));

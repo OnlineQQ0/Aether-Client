@@ -52,7 +52,7 @@ fun ConsolePage(state: LauncherState) {
 		val list = rememberLazyListState()
 		val atBottom by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= list.layoutInfo.totalItemsCount - 3 } ?: true } }
 		LaunchedEffect(console.lines.size) { if (atBottom && console.lines.isNotEmpty()) list.scrollToItem(console.lines.size - 1) }
-		// the log sits on a sunken plate of dark glass
+		// the log sits on a plate of its own
 		Box(Modifier.at(28, top, PW - 48, PH - top - 44).drawBehind { glassPlate(0f) }.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)) {
 			SelectionContainer {
 				LazyColumn(Modifier.fillMaxSize().padding(end = 14.dp), list) {

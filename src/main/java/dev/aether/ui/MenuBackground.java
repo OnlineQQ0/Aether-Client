@@ -109,8 +109,9 @@ public final class MenuBackground {
 		g.pose().popMatrix();
 	}
 
-	/** Darker edges pull the eye to the middle. */
+	/** A veil over the picture, so it stays behind the menu, and darker edges that pull the eye to the middle. */
 	private static void vignette(GuiGraphics g, int w, int h) {
+		g.fill(0, 0, w, h, 0x5C14161E);
 		g.fillGradient(0, 0, w, h / 3, 0x50000000, 0);
 		g.fillGradient(0, h * 2 / 3, w, h, 0, 0x70000000);
 	}

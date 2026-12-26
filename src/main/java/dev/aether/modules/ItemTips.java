@@ -49,7 +49,7 @@ import java.util.Set;
 
 /** Extras in item tooltips: what's inside a shulker box, and on auctions and in shops the price per item and the usual one. */
 public class ItemTips extends Module {
-	private static final int CHEAP = 0xFF5FE0B8, DEAR = 0xFFF5C16C;
+	private static final int CHEAP = 0xFF7CC9AE, DEAR = 0xFFDDB982;
 
 	private final BoolSetting preview = bool("preview", "Shulker box contents", true);
 	private final BoolSetting onlyShift = bool("only_shift", "Only while holding Shift", false).visibleWhen(preview::get);

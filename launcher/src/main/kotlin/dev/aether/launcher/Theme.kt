@@ -12,16 +12,19 @@ import androidx.compose.ui.unit.sp
 
 /** The launcher's look: the client's Midnight theme and the Aether design system's values. */
 object Aether {
-	val Bg = Color(0xFF0E1016)
-	val Card = Color(0xFF171A24)
-	val Text = Color.White
+	val Bg = Color(0xFF14161E)
+	/** What lies over the sky where a page needs quiet behind it. */
+	val Ground = Color(20, 22, 31)
+	val Card = Color(0xFF1D202A)
+	val Text = Color(0xFFE2E4EC)
 	val Muted = Color(0xFFA4A8B4)
-	val Dim = Color(0xFF686B76)
-	val Accent = Color(0xFF8A5CFF)
-	val AccentText = Color(0xFFA98BFF)
-	val Ok = Color(0xFF5FE0B8)
-	val Bad = Color(0xFFEF6B6B)
-	val Warn = Color(0xFFF5C16C)
+	val Dim = Color(0xFF757986)
+	val Accent = Color(0xFF8E80C6)
+	val AccentText = Color(0xFFB4A9DC)
+	val OnPrimary = Color(0xFFF3F1FA)
+	val Ok = Color(0xFF7CC9AE)
+	val Bad = Color(0xFFD98A8A)
+	val Warn = Color(0xFFDDB982)
 	val Log = Color(0xFFC6C9D4)
 	val GlassBase = Color(10, 8, 20, 190)
 	val TrackOff = Color(0xFF30343F)

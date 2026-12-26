@@ -16,7 +16,7 @@ import java.util.List;
 /** The player list (Tab): friends marked and on top, your choice of order, ping as a number. */
 public class TabList extends Module {
 	private final BoolSetting markFriends = bool("mark_friends", "Mark friends", true);
-	private final ColorSetting friendColor = color("friend_color", "Friend mark color", 0xFF5FE0B8).visibleWhen(markFriends::get);
+	private final ColorSetting friendColor = color("friend_color", "Friend mark color", 0xFF7CC9AE).visibleWhen(markFriends::get);
 	private final BoolSetting friendsFirst = bool("friends_first", "Friends on top", true);
 	private final ModeSetting sort = mode("sort", "Order", "Server", "Server", "Name", "Ping");
 	private final BoolSetting pingNumbers = bool("ping_numbers", "Ping as a number", true);
@@ -62,6 +62,6 @@ public class TabList extends Module {
 	}
 
 	public static int pingColor(int ms) {
-		return ms < 0 ? 0xFF8A8F9C : ms < 80 ? 0xFF5FE0B8 : ms < 160 ? 0xFFFFD34D : ms < 300 ? 0xFFFFB020 : 0xFFFF4D5E;
+		return ms < 0 ? 0xFF8A8F9C : ms < 80 ? 0xFF7CC9AE : ms < 160 ? 0xFFE3C77C : ms < 300 ? 0xFFFFB020 : 0xFFDE8088;
 	}
 }

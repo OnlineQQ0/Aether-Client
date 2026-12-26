@@ -66,7 +66,7 @@ public class Trajectories extends Module {
 	private final BoolSetting highlightEntity = bool("highlight_entity", "Highlight hit entity", true);
 	private final BoolSetting danger = bool("danger", "Warn if landing near me", true);
 	private final NumberSetting dangerRadius = number("danger_radius", "Danger radius", 4, 1, 12, 0.5, "m");
-	private final ColorSetting dangerColor = color("danger_color", "Danger color", 0xFFFF4D5E);
+	private final ColorSetting dangerColor = color("danger_color", "Danger color", 0xFFDE8088);
 
 	// text
 	private final BoolSetting info = bool("info", "Info label", true);
@@ -151,7 +151,7 @@ public class Trajectories extends Module {
 		Vec3 end = t.result.end();
 		String text = L.tr("aether.traj.alert", "%s thrown by %s -> lands at %d %d %d in %.1fs",
 			t.type, t.owner, (int) Math.floor(end.x), (int) Math.floor(end.y), (int) Math.floor(end.z), t.result.ticks() / 20.0);
-		mc.gui.getChat().addMessage(net.minecraft.network.chat.Component.literal("[Aether] ").withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE)
+		mc.gui.getChat().addMessage(dev.aether.util.Chat.prefix()
 			.append(net.minecraft.network.chat.Component.literal(text).withStyle(net.minecraft.ChatFormatting.GRAY)));
 		if (alertSound.get()) mc.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_PLING.value(), 1.6f, 0.6f));
 	}

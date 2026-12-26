@@ -29,7 +29,7 @@ public final class WidgetStyle {
 		Draw.fade = 1;
 	}
 
-	/** A game button as dark glass; the button itself keys its hover animation. */
+	/** A game button as one of the client's plates; the button itself keys its hover animation. */
 	public static void button(GuiGraphics g, Object button, int x, int y, int w, int h, boolean active, boolean hovered, float alpha) {
 		begin(alpha);
 		if (active) Draw.glassPlate(g, x, y, x + w, y + h, Draw.eased(button, hovered), Draw.withAlpha(Draw.mix(t().inset(), t().card(), 0.5f), 0xD8));
@@ -51,7 +51,7 @@ public final class WidgetStyle {
 		end();
 	}
 
-	/** A game text field as dark glass that lights up while it has the focus. */
+	/** A game text field as a plate that brightens while it has the focus. */
 	public static void textField(GuiGraphics g, Object field, int x, int y, int w, int h, boolean active, boolean focused) {
 		begin(1);
 		Draw.glassPlate(g, x, y, x + w, y + h, Draw.eased(field, focused), Draw.withAlpha(t().inset(), active ? 0xE8 : 0xA0));

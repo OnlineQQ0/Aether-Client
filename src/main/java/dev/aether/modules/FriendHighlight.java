@@ -13,7 +13,7 @@ import net.minecraft.world.entity.player.Player;
 
 /** Friends stand out: their name tag in the friend color with a star, and an outline seen through walls. */
 public class FriendHighlight extends Module {
-	private final ColorSetting color = color("color", "Friend color", 0xFF5FE0B8);
+	private final ColorSetting color = color("color", "Friend color", 0xFF7CC9AE);
 	private final BoolSetting nametag = bool("nametag", "Color name tag", true);
 	private final BoolSetting star = bool("star", "Star before name", true);
 	private final BoolSetting outline = bool("outline", "Outline through walls", true);

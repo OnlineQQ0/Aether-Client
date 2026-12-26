@@ -39,7 +39,7 @@ public class ChatPlus extends Module {
 
 	private final BoolSetting mentions = bool("mentions", "Highlight when someone mentions you", true);
 	private final BoolSetting mentionSound = bool("mention_sound", "Sound on a mention", true).visibleWhen(mentions::get);
-	private final ColorSetting mentionColor = color("mention_color", "Mention color", 0xFFFFD34D).visibleWhen(mentions::get);
+	private final ColorSetting mentionColor = color("mention_color", "Mention color", 0xFFE3C77C).visibleWhen(mentions::get);
 	private final StringSetting aliases = add(new StringSetting("aliases", "Other names, comma separated", "", 100, "name1, name2")).visibleWhen(mentions::get);
 	private final BoolSetting hideAds = bool("hide_ads", "Hide ads", true);
 	private final StringSetting adWords = add(new StringSetting("ad_words", "Ad words, comma separated", "discord.gg, t.me/, vk.com/, vk.cc/, youtube.com/, youtu.be/", 200, "discord.gg, t.me/")).visibleWhen(hideAds::get);

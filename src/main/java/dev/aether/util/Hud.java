@@ -38,7 +38,7 @@ public final class Hud {
 			int x = g.guiWidth() / 2 - dev.aether.ui.Draw.width(text) / 2;
 			int y = g.guiHeight() / 2 + 14;
 			boolean blink = (System.currentTimeMillis() / 250) % 2 == 0;
-			dev.aether.ui.Draw.textShadow(g, text, x, y, blink ? 0xFFFF4D5E : 0xFFFFB020);
+			dev.aether.ui.Draw.textShadow(g, text, x, y, blink ? 0xFFDE8088 : 0xFFFFB020);
 		}
 	}
 }
