@@ -51,8 +51,14 @@ data class Nav(
 	val space: Boolean = false,
 )
 
-/** What went wrong with the game, in plain words, and what can be done about it. */
-data class Problem(val title: String, val detail: String, val suspect: Installer.Mod?, val file: Path?, val profile: String = "")
+/**
+ * What went wrong with the game, in plain words, and what can be done about it. unsure: some mod did it, and the suspect
+ * is no more than a guess. late: it came after the first two minutes. trace: the lines of the crash that name code.
+ */
+data class Problem(
+	val title: String, val detail: String, val suspect: Installer.Mod?, val file: Path?, val profile: String = "",
+	val unsure: Boolean = false, val late: Boolean = false, val trace: String = "",
+)
 
 /**
  * Everything the launcher knows and does, apart from drawing it: settings, the games it started, the guard that
@@ -120,6 +126,9 @@ class LauncherState {
 	/** What the last update brought, until the card with it is closed. */
 	var changes by mutableStateOf<List<Changes.Entry>>(emptyList())
 		private set
+	/** The search for a mod that crashes the game, until its answer is put away. */
+	var hunt by mutableStateOf<Hunt?>(null)
+	val searching: Boolean get() = hunt.let { it != null && it.verdict == null }
 	/** The performance recording being made: whose game writes it, and where. */
 	private var recording: Pair<String, Path>? = null
 	/** The last list of mods read, shown while the page reads it again. */
@@ -128,6 +137,7 @@ class LauncherState {
 	init {
 		// before anything looks at what is running: autostart would open a second game in the same folder
 		running.find().forEach { (name, run) -> follow(name, run, shown = false) }
+		finishSearch()
 		val last = prefs.getProperty("profile", "")
 		if (last.isNotEmpty() && last in Installer.profiles()) select(last)
 		nick = pref("nick", profile, Prism.accounts().firstOrNull() ?: "Player")
@@ -354,10 +364,10 @@ class LauncherState {
 	}
 
 	/** What a profile starts with: its own nickname, memory and window, the rest shared. */
-	private fun options(name: String, world: String?) = Game.Options(
+	private fun options(name: String, world: String?, recordTo: Path?) = Game.Options(
 		pref("nick", name, "Player"), pref("memory", name, Installer.defaultMemoryMb().toString()).toLong(),
 		prefs.getProperty("jvmArgs", Installer.DEFAULT_JVM), pref("winW", name, ""), pref("winH", name, ""),
-		pref("fullscreen", name, "false") == "true", flag("priority", true), profileFile(name), world, name,
+		pref("fullscreen", name, "false") == "true", flag("priority", true), recordTo, world, name,
 	)
 
 	/** Starts one profile's game. Runs on a worker thread. Only the guard's restart keeps eco mode on. */
@@ -365,7 +375,7 @@ class LauncherState {
 		val own = installerOf(name)
 		own.syncClient()
 		if (!keepEco) writeEco(name, false)
-		val options = options(name, world)
+		val options = options(name, world, profileFile(name))
 		var used = options.memoryMb
 		runs.forEach { (other, process) -> if (process.isAlive) used += pref("memory", other, "2048").toLong() }
 		if (used > Installer.totalMemoryMb() - 2048) say(tr("Играм вместе отдано $used МБ из ${Installer.totalMemoryMb()}: может не хватить памяти", "The games get $used MB of ${Installer.totalMemoryMb()} together: memory may run out"), Aether.Bad)
@@ -378,6 +388,38 @@ class LauncherState {
 		refresh()
 		return process
 	}
+
+	/**
+	 * Starts a game for a round of the search for a broken mod. The guard, the crash card and Discord hear nothing of it,
+	 * and the loader doesn't open its window of errors, which would keep a game that failed from ending.
+	 */
+	internal fun launchTrial(name: String, ready: Game.Ready, windowed: Boolean): Pair<Process, Run> {
+		writeEco(name, false)
+		stopping.remove(name)
+		closedOnPurpose.remove(name)
+		val folder = installerOf(name).game()
+		// or the client would take the person back to the server it crashed on
+		Files.deleteIfExists(folder.resolve("config/aether/session.json"))
+		val usual = options(name, null, null)
+		val options = usual.copy(fullscreen = usual.fullscreen && !windowed, jvmArgs = usual.jvmArgs + " -Dfabric.noGui=true -Daether.trial=true")
+		val process = Game(ver.mc, ver.loader, Installer.home(), folder).start(ready, options, true)
+		val run = Run(process)
+		runs[name] = run
+		run.exit.thenRun(::refresh)
+		refresh()
+		return process to run
+	}
+
+	/** A round's game left by the launcher before this one, if it still runs. */
+	internal fun adoptTrial(name: String, entry: String): Run? = running.adopt(entry)?.also { run ->
+		runs[name] = run
+		run.exit.thenRun(::refresh)
+	}
+
+	/** Whether the profile's last game was closed with the launcher's button. */
+	internal fun closedByHand(name: String) = name in closedOnPurpose
+
+	internal fun prepareGame(progress: (String) -> Unit) = game.prepare(progress)
 
 	/** Looks after a running game until it ends. shown: the console reads its output and says how it ended. */
 	private fun follow(name: String, run: Run, shown: Boolean) {
@@ -429,7 +471,7 @@ class LauncherState {
 		Thread({
 			try {
 				Thread.sleep(10_000)
-				if (playing(name)) return@Thread
+				if (playing(name) || searching && hunt?.profile == name) return@Thread
 				val ready = game.prepare {}
 				val shown = name == profile
 				val process = launch(name, ready, null, shown, keepEco = true)
@@ -483,7 +525,7 @@ class LauncherState {
 			delay(2_000)
 			while (isActive) {
 				runCatching {
-					if (!flag("discord", true) || playingCount > 0) discord.show(null)
+					if (!flag("discord", true) || playingCount > 0 || searching) discord.show(null)
 					else discord.show(DiscordIpc.Activity("Aether Launcher", tr("Профиль: ${profileName(profile)}", "Profile: ${profileName(profile)}"), openedAt, "Aether Client"))
 				}
 				delay(5_000)
@@ -575,6 +617,11 @@ class LauncherState {
 			say(tr("Игра этого профиля не запущена", "This profile's game isn't running"), Aether.Muted)
 			return
 		}
+		// a round of the search that plays itself is over together with the search
+		if (searching && hunt?.played == false) {
+			cancel()
+			return
+		}
 		closedOnPurpose.add(name)
 		if (!stopping.add(name)) {
 			run.handle.destroyForcibly()
@@ -583,13 +630,16 @@ class LauncherState {
 		say(tr("Закрываю игру: ${profileName(name)}", "Closing the game: ${profileName(name)}"), Aether.Muted)
 		// a game ended by force would take itself back to the server on the next start
 		run.exit.thenRun { runCatching { Files.deleteIfExists(installerOf(name).game().resolve("config/aether/session.json")) } }
-		load {
-			val asked = ProcessBuilder("taskkill", "/PID", run.handle.pid().toString())
-				.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor() == 0
-			// no window to ask yet: the game is only starting, there is nothing to save
-			if (asked) runCatching { run.exit.get(CLOSE_SECONDS, TimeUnit.SECONDS) }
-			if (run.isAlive) run.handle.destroyForcibly()
-		}
+		load { closeGame(run) }
+	}
+
+	/** Asks a game to close and waits for it, then ends it by force. */
+	internal fun closeGame(run: Run) {
+		val asked = ProcessBuilder("taskkill", "/PID", run.handle.pid().toString())
+			.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor() == 0
+		// no window to ask yet: the game is only starting, there is nothing to save
+		if (asked) runCatching { run.exit.get(CLOSE_SECONDS, TimeUnit.SECONDS) }
+		if (run.isAlive) run.handle.destroyForcibly()
 	}
 
 	// ---- profiles
@@ -856,22 +906,7 @@ class LauncherState {
 			return
 		}
 		val own = installerOf(name)
-		var crash: Path? = null
-		try {
-			for (dir in listOf(own.game().resolve("crash-reports"), own.game())) {
-				if (!Files.isDirectory(dir)) continue
-				Files.list(dir).use { files ->
-					for (f in files.toList()) {
-						val n = f.fileName.toString()
-						if (!(n.startsWith("crash-") || n.startsWith("hs_err_pid")) || !Files.isRegularFile(f)) continue
-						val t = Files.getLastModifiedTime(f).toMillis()
-						if (t >= startedAt && (crash == null || t > Files.getLastModifiedTime(crash).toMillis())) crash = f
-					}
-				}
-			}
-		} catch (e: Exception) {
-			record(e)
-		}
+		val crash = crashReport(own, startedAt)
 		recording?.takeIf { it.first == name }?.second?.let { recorded ->
 			if (!Files.isRegularFile(recorded)) return@let
 			console.note(tr("Профиль записан: $recorded", "Profile recorded: $recorded"))
@@ -885,10 +920,41 @@ class LauncherState {
 			say(tr("Игра закрыта", "Game closed"), Aether.Muted)
 			return
 		}
-		console.problem = analyze(own, output, crash, own.game().resolve("logs").resolve("latest.log"), code).copy(profile = name)
+		val crashedAt = crash?.toFile()?.lastModified() ?: System.currentTimeMillis()
+		console.problem = analyze(own, output, crash, own.game().resolve("logs").resolve("latest.log"), code)
+			.copy(profile = name, late = crashedAt - startedAt > 120_000, trace = traceOf(output, crash))
 		// another profile's crash waits on the Console page instead of taking the player there
 		if (name == profile) go(Nav(Tab.Console))
 		else say(tr("«${profileName(name)}» вылетел: причина на вкладке «Консоль»", "${profileName(name)} crashed: the cause is on the Console page"), Aether.Bad)
+	}
+
+	/** The newest crash report the game or Java itself wrote since then. */
+	internal fun crashReport(own: Installer, since: Long): Path? {
+		var crash: Path? = null
+		try {
+			for (dir in listOf(own.game().resolve("crash-reports"), own.game())) {
+				if (!Files.isDirectory(dir)) continue
+				Files.list(dir).use { files ->
+					for (f in files.toList()) {
+						val n = f.fileName.toString()
+						if (!(n.startsWith("crash-") || n.startsWith("hs_err_pid")) || !Files.isRegularFile(f)) continue
+						val t = Files.getLastModifiedTime(f).toMillis()
+						if (t >= since && (crash == null || t > Files.getLastModifiedTime(crash).toMillis())) crash = f
+					}
+				}
+			}
+		} catch (e: Exception) {
+			record(e)
+		}
+		return crash
+	}
+
+	/** The lines of a crash that name code. The report's list of all the mods would name every one of them. */
+	private fun traceOf(log: String, crash: Path?): String {
+		val report = crash?.let { runCatching { Files.readString(it) }.getOrNull() }?.substringBefore("-- System Details --") ?: ""
+		return (log.takeLast(200_000).lines() + report.lines())
+			.filter { line -> line.trimStart().startsWith("at ") || listOf("Caused by", "/ERROR]", "Mixin").any { it in line } }
+			.takeLast(1_500).joinToString("\n")
 	}
 
 	/** Turns a log and a crash report into a readable cause. Known causes first, then the general case. */
@@ -921,14 +987,14 @@ class LauncherState {
 		if (crash != null) {
 			val what = Regex("(?m)^Description: (.+)$").find(report)?.groupValues?.get(1)?.trim() ?: tr("ошибка в Java", "a Java error")
 			val why = Regex("(?m)^([\\w.$]+(?:Exception|Error)[^\\r\\n]*)$").find(report)?.groupValues?.get(1)?.trim() ?: ""
-			return Problem(tr("Игра вылетела: $what", "The game crashed: $what"), why + blame, suspect ?: newest, file)
+			return Problem(tr("Игра вылетела: $what", "The game crashed: $what"), why + blame, suspect ?: newest, file, unsure = suspect == null)
 		}
 		val error = log.lastIndexOf("/ERROR]")
 		if (error >= 0) {
 			val end = log.indexOf('\n', error).let { if (it < 0) log.length else it }
-			return Problem(tr("Игра завершилась с ошибкой", "The game ended with an error"), log.substring(error + 8, end).trim() + blame, suspect ?: newest, file)
+			return Problem(tr("Игра завершилась с ошибкой", "The game ended with an error"), log.substring(error + 8, end).trim() + blame, suspect ?: newest, file, unsure = suspect == null)
 		}
-		return Problem(tr("Игра закрылась с кодом $code", "The game closed with code $code"), tr("Ошибки в выводе нет: игру закрыли принудительно или её остановила сама Java.$recent", "No error in the output: the game was force-closed or Java itself stopped it.$recent"), newest, file)
+		return Problem(tr("Игра закрылась с кодом $code", "The game closed with code $code"), tr("Ошибки в выводе нет: игру закрыли принудительно или её остановила сама Java.$recent", "No error in the output: the game was force-closed or Java itself stopped it.$recent"), newest, file, unsure = true)
 	}
 
 	/** Saves a part of a replay as a clip of its own and goes back to the gallery, where it comes first. */

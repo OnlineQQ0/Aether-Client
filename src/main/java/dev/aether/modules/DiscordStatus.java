@@ -32,7 +32,7 @@ public class DiscordStatus extends Module {
 		// modules tick only in a world; the status has to follow the main menu too
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			// Discord hears about it every five seconds at most
-			if (++ticks % 20 == 0 && isEnabled()) update();
+			if (++ticks % 20 == 0 && isEnabled() && !AetherClient.TRIAL) update();
 		});
 	}
 

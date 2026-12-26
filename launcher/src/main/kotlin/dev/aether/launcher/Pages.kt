@@ -265,6 +265,10 @@ fun ModsPage(state: LauncherState) {
 						state.refresh()
 					}
 					Toggle(mod.enabled) {
+						if (state.searching) {
+							state.say(tr("Моды сейчас переключает поиск сломанного", "The search for the broken mod is switching the mods now"), Aether.Muted)
+							return@Toggle
+						}
 						try {
 							Installer.toggle(mod)
 							if (state.playing()) state.say(tr("Игра запущена: мод включится или выключится после её перезапуска", "The game is running: the mod turns on or off after it restarts"), Aether.Muted)

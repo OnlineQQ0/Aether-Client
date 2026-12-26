@@ -26,6 +26,8 @@ public class AetherClient implements ClientModInitializer {
 	public static final String MOD_ID = "aether";
 	public static final String VERSION = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("aether").orElseThrow().getMetadata().getVersion().getFriendlyString();
 	public static final Logger LOG = LoggerFactory.getLogger("Aether");
+	/** The launcher is looking for a broken mod and starts the game over and over: neither Discord nor the journal hears of it. */
+	public static final boolean TRIAL = Boolean.getBoolean("aether.trial");
 
 	public static KeyMapping openMenu;
 
