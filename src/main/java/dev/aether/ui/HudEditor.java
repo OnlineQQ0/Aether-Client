@@ -214,9 +214,9 @@ public final class HudEditor {
 
 	private void button(GuiGraphics g, int[] r, String text, boolean primary, int mx, int my) {
 		float hover = Draw.eased("hud:" + text, inside(r, mx, my));
-		if (primary) Draw.auroraButton(g, r[0], r[1], r[0] + r[2], r[1] + r[3], 4, hover);
+		if (primary) Draw.primaryButton(g, r[0], r[1], r[0] + r[2], r[1] + r[3], 4, hover);
 		else Draw.glassPlate(g, r[0], r[1], r[0] + r[2], r[1] + r[3], hover, Draw.withAlpha(t().bg(), 0xE0));
-		Draw.textCenterScaled(g, text, r[0] + r[2] / 2f, r[1] + 7, 0.9f, t().text());
+		Draw.textCenterScaled(g, text, r[0] + r[2] / 2f, r[1] + 7, 0.9f, primary ? Draw.ON_PRIMARY : t().text());
 	}
 
 	private static boolean inside(int[] r, double x, double y) {

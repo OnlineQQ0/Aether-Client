@@ -45,13 +45,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.asComposeShader
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import org.jetbrains.skia.RuntimeEffect
-import org.jetbrains.skia.RuntimeShaderBuilder
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -80,16 +75,16 @@ enum class Kind { Primary, Glass, Tab, Chip }
 private val Pill = RoundedCornerShape(50)
 private val Rounded = RoundedCornerShape(12.dp)
 private val Squared = RoundedCornerShape(10.dp)
-/** The violets of the edges: a light lilac and a deep violet beside the accent, so nothing turns blue. */
-private val Lilac = Color(0xFFB79BFF)
-private val DeepViolet = Color(0xFF5B34C9)
-/** Darker and denser than the old glass underlay, so the plates read as dark glass rather than grey. */
-private val PlateBase = Color(6, 6, 12, 225)
+/** The knob of a switch that is on. */
+private val Lilac = Color(0xFFB9B1DA)
+/** A little lighter than the ground, so a plate shows without an edge of its own. */
+private val PlateBase = Color(30, 33, 45, 190)
+private val PrimaryFill = Color(0xFF6F62A8)
+private val PrimaryLit = Color(0xFF7F72BA)
 
 /**
- * Primary is the one thing a view is for: a dark button with the aurora's colours flowing around its edge. Glass is
- * every other action: a dark underlay (so it holds its own over the sky) with two corner marks that grow into a full
- * frame on hover. Tab switches a view, Chip picks one of a few things and can carry a "running" dot, a ring when that
+ * Primary is the one thing a view is for: the only plate filled with a colour. Glass is every other action: a plate
+ * slightly lighter than what it lies on, more so on hover. Tab switches a view, Chip picks one of a few things and can carry a "running" dot, a ring when that
  * game is in eco mode.
  */
 @Composable
@@ -108,14 +103,13 @@ fun AetherButton(
 	val pressed by source.collectIsPressedAsState()
 	val hover by animateFloatAsState(if (hovered && enabled) 1f else 0f, tween(200, easing = EaseOut))
 	val chosen by animateFloatAsState(if (selected) 1f else 0f, tween(150, easing = EaseOut))
-	val sky = LocalSky.current
 	val shape = when (kind) {
 		Kind.Primary -> Rounded
 		Kind.Glass -> Squared
 		Kind.Tab, Kind.Chip -> Squared
 	}
 	val background = when (kind) {
-		Kind.Primary -> Modifier.drawBehind { auroraEdge(sky.value, hover) }
+		Kind.Primary -> Modifier.drawBehind { drawRoundRect(lerp(PrimaryFill, PrimaryLit, hover), cornerRadius = CornerRadius(12.dp.toPx())) }
 		Kind.Glass -> Modifier.drawBehind { glassPlate(maxOf(hover, chosen)) }
 		// a tab's chosen plate is drawn by the tab bar, which slides it from tab to tab; here only the hover
 		Kind.Tab -> Modifier.drawBehind { if (hover * (1 - chosen) > 0f) glassPlate(0f, fade = hover * (1 - chosen)) }
@@ -126,7 +120,7 @@ fun AetherButton(
 		}
 	}
 	val label = when (kind) {
-		Kind.Primary -> Aether.bold(15.sp)
+		Kind.Primary -> Aether.bold(15.sp, Aether.OnPrimary)
 		Kind.Glass -> Aether.body(13.sp, lerp(Aether.Log, Aether.Text, hover))
 		Kind.Tab, Kind.Chip -> Aether.bold(13.sp, lerp(lerp(Aether.Muted, Aether.Text, hover), Aether.Text, chosen))
 	}
@@ -150,115 +144,20 @@ fun AetherButton(
 	}
 }
 
-/**
- * The aurora's colours around the edge, by angle from the middle, turning once in six seconds of sky time. The sky
- * clock already redraws the window 30 times a second while it has focus, so the edge costs no frames of its own.
- */
-private val edgeEffect: RuntimeEffect by lazy {
-	RuntimeEffect.makeForShader(
-		"""
-		uniform float2 center;
-		uniform float turn;
-		uniform half4 a;
-		uniform half4 b;
-		uniform half4 c;
-
-		half4 main(float2 p) {
-			float u = fract(atan(p.y - center.y, p.x - center.x) / 6.2831853 + turn) * 3.0;
-			if (u < 1.0) return mix(a, b, half(u));
-			if (u < 2.0) return mix(b, c, half(u - 1.0));
-			return mix(c, a, half(u - 2.0));
-		}
-		""".trimIndent(),
-	)
-}
-
-private fun RuntimeShaderBuilder.color(name: String, color: Color) = uniform(name, color.red, color.green, color.blue, color.alpha)
-
-private fun DrawScope.auroraEdge(seconds: Float, hover: Float) {
-	val radius = 12.dp.toPx()
-	if (hover > 0f) {
-		val spread = 5.dp.toPx() * hover
-		drawRoundRect(
-			Aether.Accent.copy(alpha = 0.16f * hover),
-			Offset(-spread, -spread),
-			Size(size.width + spread * 2, size.height + spread * 2),
-			CornerRadius(radius + spread),
-		)
-	}
-	drawRoundRect(lerp(Color(0xFF0F111B), Color(0xFF1A1433), hover), cornerRadius = CornerRadius(radius))
-	drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.05f), 0.5f to Color.Transparent, endY = size.height), cornerRadius = CornerRadius(radius))
-	val shader = RuntimeShaderBuilder(edgeEffect).apply {
-		uniform("center", size.width / 2, size.height / 2)
-		uniform("turn", -seconds / 6f)
-		color("a", Aether.Accent)
-		color("b", Lilac)
-		color("c", DeepViolet)
-	}.makeShader()
-	val stroke = 1.5.dp.toPx()
-	drawRoundRect(
-		ShaderBrush(shader.asComposeShader()),
-		Offset(stroke / 2, stroke / 2),
-		Size(size.width - stroke, size.height - stroke),
-		CornerRadius(radius - stroke / 2),
-		style = Stroke(stroke),
-	)
-}
-
-/**
- * Glass: a dark underlay, a light wash, a sheen across the top half and a hairline outline, rounded. Two corner marks in
- * the accent follow the rounded outline from the top left and bottom right corners; on hover (or focus, or on) they run
- * along the edges until they meet.
- */
-/**
- * A thin edge that is violet at the top left and fades out toward the bottom right, coming back faintly at the bottom
- * right corner: how the plates show that something is chosen, on, under the pointer or being typed into.
- */
-private fun DrawScope.fadingEdge(r: Float, strength: Float) {
-	if (strength <= 0f) return
-	val line = 1.dp.toPx()
-	val edge = Brush.linearGradient(
-		0f to Aether.Accent.copy(alpha = 0.6f * strength),
-		0.45f to Lilac.copy(alpha = 0.14f * strength),
-		0.7f to Lilac.copy(alpha = 0f),
-		1f to Aether.Accent.copy(alpha = 0.25f * strength),
-		start = Offset.Zero,
-		end = Offset(size.width, size.height),
-	)
-	drawRoundRect(edge, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius(r - line / 2), style = Stroke(line))
-}
-
 private fun DrawScope.plateRadius() = minOf(10.dp.toPx(), size.height / 2.6f)
 
-/** Something chosen or on (a tab, a profile, a switch): a deep violet plate with the fading edge and a soft glow. */
-internal fun DrawScope.selectedPlate(shown: Float = 1f) {
-	val w = size.width
-	val h = size.height
-	val r = plateRadius()
-	for (step in 1..3) {
-		val spread = 2.dp.toPx() * step
-		drawRoundRect(Aether.Accent.copy(alpha = 0.03f * shown), Offset(-spread, -spread), Size(w + spread * 2, h + spread * 2), CornerRadius(r + spread))
-	}
-	drawRoundRect(Color(0xFF110F1F).copy(alpha = shown), cornerRadius = CornerRadius(r))
-	drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.04f * shown), 0.5f to Color.Transparent, endY = h), cornerRadius = CornerRadius(r))
-	fadingEdge(r, shown)
-}
+/** Something chosen or on (a tab, a profile, a switch): a plate a good deal lighter than the rest, without an edge. */
+internal fun DrawScope.selectedPlate(shown: Float = 1f) =
+	drawRoundRect(Color(0xFF3A3C4C).copy(alpha = shown), cornerRadius = CornerRadius(plateRadius()))
 
-/**
- * Dark glass: a dense dark underlay, a faint light wash, a sheen across the top half and a hairline. lit (hover, focus)
- * brightens the wash, tints it violet and brings in the fading edge.
- */
+/** A plate slightly lighter than its ground, with a hairline; lit (hover, focus) brightens both. */
 internal fun DrawScope.glassPlate(lit: Float, fade: Float = 1f) {
 	fun Color.faded() = copy(alpha = alpha * fade)
 	val r = plateRadius()
-	val radius = CornerRadius(r)
-	drawRoundRect(PlateBase.faded(), cornerRadius = radius)
-	drawRoundRect(Color.White.copy(alpha = 0.025f + 0.035f * lit).faded(), cornerRadius = radius)
-	drawRoundRect(Aether.Accent.copy(alpha = 0.07f * lit).faded(), cornerRadius = radius)
-	drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.05f).faded(), 0.5f to Color.Transparent, endY = size.height), cornerRadius = radius)
+	drawRoundRect(PlateBase.faded(), cornerRadius = CornerRadius(r))
+	drawRoundRect(Color.White.copy(alpha = 0.02f + 0.055f * lit).faded(), cornerRadius = CornerRadius(r))
 	val line = 1.dp.toPx()
-	drawRoundRect(Color.White.copy(alpha = 0.07f * (1 - lit)).faded(), Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius(r - line / 2), style = Stroke(line))
-	fadingEdge(r, lit * 0.85f * fade)
+	drawRoundRect(Color.White.copy(alpha = 0.055f + 0.1f * lit).faded(), Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius(r - line / 2), style = Stroke(line))
 }
 
 /** The window's minimise and close buttons, drawn rather than typed: the fonts have no glyphs for them. */
@@ -292,13 +191,13 @@ fun Toggle(on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Un
 	Box(
 		modifier.size(34.dp, 20.dp)
 			.drawBehind {
-				// dark glass when off, the selected plate when on; the knob slides over and lights up
+				// a glass plate when off, the selected one when on; the knob slides over and takes the colour
 				if (position < 1f) glassPlate(0f, fade = 1 - position)
 				if (position > 0f) selectedPlate(position)
 				val knob = 12.dp.toPx()
 				val inset = 4.dp.toPx()
 				drawRoundRect(
-					Brush.horizontalGradient(listOf(lerp(Aether.Dim, Aether.Accent, position), lerp(Aether.Dim, Lilac, position))),
+					lerp(Aether.Dim, Lilac, position),
 					Offset(inset + (size.width - knob - inset * 2) * position, inset),
 					Size(knob, knob),
 					CornerRadius(4.dp.toPx()),
@@ -335,7 +234,7 @@ fun Field(
 			} else false
 		},
 		decorationBox = { inner ->
-			// dark glass; while typing it lights up like a hovered button
+			// while typing it brightens like a hovered button
 			Box(
 				Modifier.drawBehind { glassPlate(focus) }.padding(horizontal = 12.dp),
 				contentAlignment = Alignment.CenterStart,
@@ -452,11 +351,10 @@ fun MenuButton(text: String, items: () -> List<MenuItem>, modifier: Modifier = M
 	}
 }
 
-/** The open menu: the dark glass of the buttons, opaque enough to read over anything, with a hairline. */
+/** The open menu: opaque enough to read over anything, with a hairline. */
 private fun DrawScope.menuPanel() {
 	val radius = CornerRadius(12.dp.toPx())
-	drawRoundRect(Color(0xF20A0A12), cornerRadius = radius)
-	drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.05f), 0.4f to Color.Transparent, endY = size.height), cornerRadius = radius)
+	drawRoundRect(Color(0xF61C1F29), cornerRadius = radius)
 	val line = 1.dp.toPx()
 	drawRoundRect(Color.White.copy(alpha = 0.08f), Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius(radius.x - line / 2), style = Stroke(line))
 }

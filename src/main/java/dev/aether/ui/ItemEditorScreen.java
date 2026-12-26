@@ -264,7 +264,7 @@ public class ItemEditorScreen extends Screen {
 	@Override
 	public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
 		if (t().blur) renderBlurredBackground(g);
-		g.fillGradient(0, 0, width, height, 0xAA050510, 0xDD050510);
+		g.fillGradient(0, 0, width, height, 0xAA10121A, 0xDD10121A);
 	}
 
 	// ------------------------------------------------------------------ small parts

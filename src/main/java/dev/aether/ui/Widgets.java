@@ -76,14 +76,14 @@ public final class Widgets {
 	public void toggle(GuiGraphics g, int x, int y, String id, boolean on, Runnable onClick) {
 		float a = anim("tg:" + id, on);
 		int w = 22, h = 12;
-		// dark glass when off, the selected plate when on; the knob slides over and lights up
+		// a glass plate when off, the selected one when on; the knob slides over and takes the colour
 		float old = Draw.fade;
 		Draw.fade = old * (1 - a);
 		Draw.glassPlate(g, x, y, x + w, y + h, 0, Draw.withAlpha(t().inset(), 0xD0));
 		Draw.fade = old;
 		Draw.selectedPlate(g, x, y, x + w, y + h, a);
 		int knobX = Math.round(x + 2 + a * (w - 12));
-		int knob = Draw.mix(t().textMuted(), Draw.LILAC, a);
+		int knob = Draw.mix(t().textMuted(), t().light() ? t().accent() : Draw.LILAC, a);
 		Draw.hgradient(g, knobX, y + 2, knobX + 8, y + 10, 3, knob, knob);
 		hits.add(x - 2, y - 2, x + w + 2, y + h + 2, (mx, my, b) -> onClick.run());
 	}
@@ -91,13 +91,11 @@ public final class Widgets {
 	/** Slider; {@code set} receives a 0..1 fraction. */
 	public void slider(GuiGraphics g, int x, int y, int w, double fraction, DoubleConsumer set) {
 		fraction = Mth.clamp(fraction, 0, 1);
-		// a dark groove, the filled part in the violets of the controls, and a small rounded knob
-		Draw.round(g, x, y, x + w, y + 3, 1, 0xA0050509);
+		Draw.round(g, x, y, x + w, y + 3, 1, t().light() ? 0xFFD3D6E0 : 0x70000000);
 		int fill = (int) (w * fraction);
 		if (fill > 1) Draw.hgradient(g, x, y, x + fill, y + 3, 1, t().accent(), Draw.mix(t().accent(), Draw.LILAC, (float) fraction));
 		int kx = x + fill;
-		Draw.glow(g, kx, y + 1, 7, 6, t().accent(0x40));
-		Draw.round(g, kx - 3, y - 3, kx + 3, y + 5, 2, 0xFFEDE7FF);
+		Draw.round(g, kx - 3, y - 3, kx + 3, y + 5, 2, t().light() ? t().accent() : 0xFFDAD6EA);
 		DragHandler drag = (mx, my) -> set.accept(Mth.clamp((mx - x) / (double) w, 0, 1));
 		hits.add(x - 4, y - 5, x + w + 5, y + 8, (mx, my, b) -> {
 			drag.drag(mx, my);
@@ -123,9 +121,9 @@ public final class Widgets {
 
 	public void button(GuiGraphics g, int x, int y, int w, int h, String label, boolean primary, Runnable onClick) {
 		float hover = Draw.eased("widgets:" + label, hits.hovered(x, y, x + w, y + h));
-		if (primary) Draw.auroraButton(g, x, y, x + w, y + h, t().radius, hover);
+		if (primary) Draw.primaryButton(g, x, y, x + w, y + h, t().radius, hover);
 		else Draw.glassPlate(g, x, y, x + w, y + h, hover, Draw.mix(t().inset(), t().card(), 0.7f));
-		Draw.textCenterScaled(g, label, x + w / 2f, y + (h - 7) / 2f, 0.9f, t().text());
+		Draw.textCenterScaled(g, label, x + w / 2f, y + (h - 7) / 2f, 0.9f, primary ? Draw.ON_PRIMARY : t().text());
 		hits.add(x, y, x + w, y + h, (mx, my, b) -> onClick.run());
 	}
 

@@ -35,7 +35,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -124,7 +123,7 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 	val dropLit by animateFloatAsState(if (dropping) 1f else 0f, tween(150, easing = EaseOut))
 	val nav = state.nav
 	val reading = nav.project != null || nav.tab != Tab.Play
-	val dim by animateFloatAsState(if (reading) 150 / 255f else 0f, tween(300, easing = EaseOut))
+	val dim by animateFloatAsState(if (reading) 0.8f else 0.42f, tween(300, easing = EaseOut))
 	Box(
 		Modifier.size(W.dp, H.dp).background(Aether.Bg).alpha(part(0, 260))
 			.onPointerEvent(PointerEventType.Press) {
@@ -136,11 +135,10 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 		val settle = part(0, 2000)
 		// the clock is read inside the drawing: only the sky redraws every frame, nothing is composed again
 		val sky = skyClock()
-		CompositionLocalProvider(LocalSky provides sky) {
 		Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = 1.06f - 0.06f * settle; scaleY = scaleX }) { night(sky.value) }
-		Box(Modifier.at(SIDE, 0, PW, H).background(Color(8, 9, 14).copy(alpha = dim)))
+		Box(Modifier.at(SIDE, 0, PW, H).background(Aether.Ground.copy(alpha = dim)))
 		// the sky is brightest along the top, where the profile row and the page headers are: darkened there so the words read
-		Box(Modifier.at(SIDE, 0, PW, 230).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(8, 9, 14, 190), Color(8, 9, 14, 120), Color(8, 9, 14, 0)))))
+		Box(Modifier.at(SIDE, 0, PW, 230).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Aether.Ground.copy(alpha = 0.6f), Aether.Ground.copy(alpha = 0.35f), Aether.Ground.copy(alpha = 0f)))))
 		WindowDraggableArea(Modifier.at(0, 0, W, TOP)) { Box(Modifier.fillMaxSize()) }
 		// the window gathers while the splash fades, not after it: in between only the sky and the rail's line showed,
 		// which read as a stall
@@ -169,12 +167,11 @@ fun WindowScope.Shell(state: LauncherState, minimise: () -> Unit, close: () -> U
 		val status = if (state.busy && state.status.isEmpty()) tr("Работаю…", "Working…") else state.status
 		Label(status, Aether.body(12.5.sp, state.statusColor), Modifier.at(SIDE + 28, H - 36, PW - 56 - if (state.busy) 100 else 0).rise(part(SPLASH_MS - 60, 380), y = 16f))
 		if (state.busy) AetherButton(tr("Отменить", "Cancel"), Kind.Glass, Modifier.at(W - 28 - 92, H - 42, 92, 26)) { state.cancel() }
-		if (dropLit > 0) Box(Modifier.at(SIDE + 14, TOP - 6, PW - 28, PH - 38).alpha(dropLit).background(Color(0xD90A0A12), RoundedCornerShape(12.dp)).drawBehind { selectedPlate() }, contentAlignment = androidx.compose.ui.Alignment.Center) {
+		if (dropLit > 0) Box(Modifier.at(SIDE + 14, TOP - 6, PW - 28, PH - 38).alpha(dropLit).background(Color(0xD91C1F29), RoundedCornerShape(12.dp)).drawBehind { selectedPlate() }, contentAlignment = androidx.compose.ui.Alignment.Center) {
 			Text(tr("Добавить в «${state.profileName(state.profile)}»", "Add to ${state.profileName(state.profile)}"), Aether.bold(18.sp))
 		}
 		val splash = 1 - part(SPLASH_MS - 200, 320)
 		if (splash > 0) Splash(opening.value, splash)
-		}
 	}
 }
 
@@ -201,7 +198,7 @@ private fun Splash(clock: Float, alpha: Float) {
 				shown = { i -> if (i == 0) 1f else at(i * 120, 700) },
 				starsShown = at(0, 600),
 			)
-			drawRect(Color(8, 9, 14).copy(alpha = 0.35f))
+			drawRect(Aether.Ground.copy(alpha = 0.5f))
 		}
 		androidx.compose.foundation.layout.Column(Modifier.align(androidx.compose.ui.Alignment.Center), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
 			Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -227,7 +224,7 @@ private fun Splash(clock: Float, alpha: Float) {
 				drawRect(Color.White.copy(alpha = 0.12f))
 				val filled = EaseSmooth.transform(((clock - 650) / 900).coerceIn(0f, 1f))
 				drawRect(
-					androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Aether.Accent, Color(0xFF4CC9F0)), endX = size.width),
+					androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Aether.Accent, Color(0xFFB9B1DA)), endX = size.width),
 					size = size.copy(width = size.width * filled),
 				)
 			}

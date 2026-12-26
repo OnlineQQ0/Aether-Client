@@ -41,8 +41,8 @@ public final class LoadingArt {
 			.map(name -> Identifier.fromNamespaceAndPath(AetherClient.MOD_ID, "loading/" + name)).toArray(Identifier[]::new);
 	private static final int LAYER_W = 1920, LAYER_H = 1080;
 
-	private static final int SKY_TOP = 0x08090E, GROUND = 0x0E1016;
-	private static final int ACCENT = 0x8A5CFF, ACCENT_2 = 0x4CC9F0;
+	private static final int SKY_TOP = 0x08090E, GROUND = 0x14161E;
+	private static final int ACCENT = 0x8E80C6, ACCENT_2 = 0xB9B1DA;
 	private static final float[][] STARS = stars(140);
 
 	private LoadingArt() {
@@ -85,7 +85,7 @@ public final class LoadingArt {
 			if (i == 0) aurora(g, AURORA, width, height, alpha * at(since, 120, 700), since / 1000.0);
 		}
 		g.fillGradient(0, Math.round(height * 0.35f), width, height, ARGB.color(0, GROUND), ARGB.color(Math.round(alpha * 230), GROUND));
-		g.fill(0, 0, width, height, ARGB.color(Math.round(alpha * 90), SKY_TOP));
+		g.fill(0, 0, width, height, ARGB.color(Math.round(alpha * 115), GROUND));
 		double time = since / 1000.0;
 		float starsIn = at(since, 0, 600);
 		if (winter) {

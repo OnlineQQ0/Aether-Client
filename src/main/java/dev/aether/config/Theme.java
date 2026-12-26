@@ -2,13 +2,13 @@ package dev.aether.config;
 
 import com.google.gson.JsonObject;
 
-/** UI colors: one of three fixed themes, all with the Aether violet; panel settings (opacity, corners, size) stay free. */
+/** UI colors: one of three fixed themes, all with the quiet Aether violet; panel settings (opacity, corners, size) stay free. */
 public class Theme {
 	public enum Base {
 		/** The client's own: the blue-black of the night sky. */
-		AETHER("Aether", 0x11141D, 0x0E1016, 0x13161E, 0x272A34, 0xFFFFFF, 0xA4A8B4, 0x686B76),
-		DARK("Dark", 0x141414, 0x1B1B1D, 0x222225, 0x323236, 0xF5F5F5, 0x9A9AA0, 0x66666C),
-		LIGHT("Light", 0xEEF0F6, 0xF7F8FB, 0xFFFFFF, 0xD8DBE6, 0x161827, 0x4B5068, 0x767B92);
+		AETHER("Aether", 0x181B24, 0x14161E, 0x1D202A, 0x2E313C, 0xE2E4EC, 0xA4A8B4, 0x757986),
+		DARK("Dark", 0x1B1B1D, 0x202022, 0x28282B, 0x38383C, 0xE6E6E9, 0xA0A0A6, 0x74747B),
+		LIGHT("Light", 0xEEF0F6, 0xF7F8FB, 0xFFFFFF, 0xD8DBE6, 0x2A2D3E, 0x565B70, 0x7D8296);
 
 		public final String label;
 		public final int background, sidebar, card, border, text, textDim, textMuted;
@@ -26,10 +26,10 @@ public class Theme {
 	}
 
 	public Base base = Base.AETHER;
-	public final int accent = 0x8A5CFF;
-	public final int success = 0x5FE0B8;
+	public final int accent = 0x8E80C6;
+	public final int success = 0x7CC9AE;
 	/** Second colour of the selection gradients (accent on the left fading into this). */
-	public final int accent2 = 0x4CC9F0;
+	public final int accent2 = 0xB9B1DA;
 	/** 0-255, alpha of the panel background. */
 	public int opacity = 220;
 	public int radius = 5;
@@ -70,17 +70,32 @@ public class Theme {
 
 	/** Right-hand settings panel. */
 	public int panel() {
-		return (panelAlpha() << 24) | shade(0.33f);
+		return (panelAlpha() << 24) | shade(0.15f);
 	}
 
 	/** Status bar along the bottom. */
 	public int statusBar() {
-		return (panelAlpha() << 24) | shade(0.45f);
+		return (panelAlpha() << 24) | shade(0.22f);
+	}
+
+	/** Something chosen or on: simply lighter than what it lies on (on light themes a pale violet). */
+	public int selected() {
+		return light() ? 0xFFD0CCE3 : 0xFF000000 | mix(base.background, base.text, 0.2f);
+	}
+
+	/** The main action of a view, the only filled colour there is. */
+	public int primary(float hover) {
+		return 0xFF000000 | mix(0x6F62A8, 0x7F72BA, hover);
+	}
+
+	private static int mix(int a, int b, float t) {
+		int r = Math.round((a >> 16 & 255) * (1 - t) + (b >> 16 & 255) * t), g = Math.round((a >> 8 & 255) * (1 - t) + (b >> 8 & 255) * t);
+		return r << 16 | g << 8 | Math.round((a & 255) * (1 - t) + (b & 255) * t);
 	}
 
 	/** Sunken fields: segmented controls, key boxes, dropdowns. */
 	public int inset() {
-		return 0xFF000000 | shade(0.48f);
+		return 0xFF000000 | shade(0.26f);
 	}
 
 	/** A quiet neutral wash for hovered rows, whatever the border colour is. */

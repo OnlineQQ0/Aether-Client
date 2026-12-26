@@ -263,7 +263,7 @@ public final class KitPanel extends AbstractWidget {
 		Draw.end(g);
 		for (Chip chip : chips) Draw.scaled(g, chip.label, x1() - scroll + chip.x + 5, y + 3.5f, SMALL, chip.kit == kits.shelf().chosen() || chip == hovered ? t().text() : t().textDim(), false);
 		// chips that go on past the edge fade into the panel
-		int ground = t().light() ? 0xFFFFFFFF : 0xFF0A0A12, left = x1(), right = chipsEnd();
+		int ground = t().light() ? 0xFFFFFFFF : 0xFF1C1F29, left = x1(), right = chipsEnd();
 		Draw.begin(g);
 		if (scroll > 0) Draw.hgradient(g, left, y - 2, left + 10, y + LINE + 2, 0, ground, Draw.withAlpha(ground, 0));
 		if (chipsWidth - scroll > right - left) Draw.hgradient(g, right - 10, y - 2, right, y + LINE + 2, 0, Draw.withAlpha(ground, 0), ground);

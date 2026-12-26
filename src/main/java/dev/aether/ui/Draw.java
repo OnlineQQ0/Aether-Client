@@ -333,8 +333,8 @@ public final class Draw {
 	}
 
 	/**
-	 * Anything that floats over the page (an open list, a menu, a tooltip, a toast): dark glass dense enough to read
-	 * over anything, a sheen across the top and a hairline.
+	 * Anything that floats over the page (an open list, a menu, a tooltip, a toast): dense enough to read over
+	 * anything, with a hairline.
 	 */
 	public static void menuPanel(GuiGraphics g, int x1, int y1, int x2, int y2) {
 		int r = Math.max(2, Math.min(6, (y2 - y1) / 3));
@@ -343,14 +343,13 @@ public final class Draw {
 			return;
 		}
 		begin(g);
-		round(g, x1, y1, x2, y2, r, 0xF20A0A12);
-		sheen(g, x1, y1, x2, y2, r, 0x0D);
-		outline(g, x1, y1, x2, y2, r, 0x16FFFFFF);
+		round(g, x1, y1, x2, y2, r, 0xF61C1F29);
+		outline(g, x1, y1, x2, y2, r, 0x12FFFFFF);
 		end(g);
 	}
 
-	/** The violets beside the accent in edges and knobs: a light lilac and a deep violet, so nothing turns blue. */
-	public static final int LILAC = 0xFFB79BFF, DEEP_VIOLET = 0xFF5B34C9;
+	/** A pale violet beside the accent: knobs, the end of a slider, short notes. */
+	public static final int LILAC = 0xFFB9B1DA;
 	private static final java.util.Map<Object, Ease> EASED = new java.util.WeakHashMap<>();
 	private static final java.util.Map<Object, Ease> EASED_BY_NAME = new java.util.HashMap<>();
 
@@ -378,164 +377,35 @@ public final class Draw {
 		return 1 - (1 - t) * (1 - t);
 	}
 
-	private static int auroraAt(double turn) {
-		dev.aether.config.Theme t = dev.aether.config.ConfigManager.THEME;
-		int[] colors = {t.accent(), LILAC, DEEP_VIOLET};
-		double k = (turn - Math.floor(turn)) * 3;
-		int i = Math.min(2, (int) k);
-		return mix(colors[i], colors[(i + 1) % 3], (float) (k - i));
+	/** The main action of a view: the one plate filled with a colour. Its label is {@link #ON_PRIMARY}. */
+	public static void primaryButton(GuiGraphics g, int x1, int y1, int x2, int y2, int r, float hover) {
+		round(g, x1, y1, x2, y2, r, dev.aether.config.ConfigManager.THEME.primary(hover));
 	}
 
-	/**
-	 * The main action: a dark button with the aurora's colours flowing around its edge, once in six seconds; the colour
-	 * of a point is its angle from the middle. The edge is drawn in real pixels as short gradient pieces, and each
-	 * corner takes the colour of its middle.
-	 */
-	public static void auroraButton(GuiGraphics g, int x1, int y1, int x2, int y2, int r, float hover) {
-		dev.aether.config.Theme theme = dev.aether.config.ConfigManager.THEME;
-		begin(g);
-		if (hover > 0) glow(g, (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2 + 12, (y2 - y1) / 2 + 12, withAlpha(theme.accent(), Math.round(0x48 * hover)));
-		// on a light theme the ground is white and the flowing edge alone marks the main action, so the label stays dark
-		if (theme.light()) round(g, x1, y1, x2, y2, r, over(0xFFFFFFFF, withAlpha(theme.accent(), Math.round(0x0A + 0x12 * hover))));
-		else round(g, x1, y1, x2, y2, r, mix(0xFF0F111B, 0xFF1A1433, hover));
-		sheen(g, x1, y1, x2, y2, r, 0x0A);
-		float s = pixelScale;
-		double cx = (x1 + x2) * s / 2.0, cy = (y1 + y2) * s / 2.0;
-		double turn = net.minecraft.util.Util.getMillis() / 6000.0;
-		gradientEdge(g, x1, y1, x2, y2, r, (x, y) -> auroraAt(Math.atan2(y - cy, x - cx) / (2 * Math.PI) - turn));
-		end(g);
-	}
+	/** The label of the main action, in every theme. */
+	public static final int ON_PRIMARY = 0xFFF3F1FA;
 
-	/** The colour of an edge at a point, in real screen pixels. */
-	private interface EdgeColor {
-		int at(double x, double y);
-	}
-
-	/**
-	 * A 1 to 2 real pixel edge whose colour changes along it: short straight pieces with a gradient each, and each
-	 * corner in the colour of its middle.
-	 */
-	private static void gradientEdge(GuiGraphics g, int x1, int y1, int x2, int y2, int r, EdgeColor edge) {
-		float s = pixelScale;
-		int left = Math.round(x1 * s), top = Math.round(y1 * s), right = Math.round(x2 * s), bottom = Math.round(y2 * s);
-		int radius = Math.min(Math.round(r * s), Math.min((right - left) / 2, (bottom - top) / 2));
-		int line = Math.max(1, Math.round(s * 0.75f));
-		begin(g);
-		g.pose().pushMatrix();
-		g.pose().scale(1 / s, 1 / s);
-		int pieces = Math.max(2, (right - left - 2 * radius) / Math.max(1, Math.round(8 * s)));
-		for (int i = 0; i < pieces; i++) {
-			int a = left + radius + (right - left - 2 * radius) * i / pieces, b = left + radius + (right - left - 2 * radius) * (i + 1) / pieces;
-			hquad(g, a, top, b, top + line, fa(edge.at(a, top)), fa(edge.at(b, top)));
-			hquad(g, a, bottom - line, b, bottom, fa(edge.at(a, bottom)), fa(edge.at(b, bottom)));
-		}
-		int rows = Math.max(1, (bottom - top - 2 * radius) / Math.max(1, Math.round(8 * s)));
-		for (int i = 0; i < rows; i++) {
-			int a = top + radius + (bottom - top - 2 * radius) * i / rows, b = top + radius + (bottom - top - 2 * radius) * (i + 1) / rows;
-			vquad(g, left, a, left + line, b, fa(edge.at(left, a)), fa(edge.at(left, b)));
-			vquad(g, right - line, a, right, b, fa(edge.at(right, a)), fa(edge.at(right, b)));
-		}
-		if (radius > 0) {
-			Atlas.Spot ring = Tex.ringSpot(radius * 2, line);
-			spot(g, ring, left, top, left + radius, top + radius, 0, 0, 0.5f, 0.5f, fa(edge.at(left, top)));
-			spot(g, ring, right - radius, top, right, top + radius, 0.5f, 0, 1, 0.5f, fa(edge.at(right, top)));
-			spot(g, ring, left, bottom - radius, left + radius, bottom, 0, 0.5f, 0.5f, 1, fa(edge.at(left, bottom)));
-			spot(g, ring, right - radius, bottom - radius, right, bottom, 0.5f, 0.5f, 1, 1, fa(edge.at(right, bottom)));
-		}
-		g.pose().popMatrix();
-		end(g);
-	}
-
-	/**
-	 * Something chosen or on (a tab, a filter, a switch): a deep violet plate whose thin edge is violet at the top left
-	 * and fades out toward the bottom right, with a soft violet glow around it. Quieter than a frame, so a row of them
-	 * stays calm.
-	 */
+	/** Something chosen or on (a tab, a filter, a switch): a plate a good deal lighter than the rest, without an edge. */
 	public static void selectedPlate(GuiGraphics g, int x1, int y1, int x2, int y2, float shown) {
 		if (shown <= 0) return;
-		dev.aether.config.Theme theme = dev.aether.config.ConfigManager.THEME;
 		float old = fade;
 		fade = old * shown;
-		int r = Math.max(2, Math.min(6, (y2 - y1) / 3));
-		begin(g);
-		glow(g, (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2 + 8, (y2 - y1) / 2 + 8, withAlpha(theme.accent(), theme.light() ? 0x12 : 0x1A));
-		round(g, x1, y1, x2, y2, r, theme.light() ? over(0xFFFFFFFF, withAlpha(theme.accent(), 0x24)) : 0xFF110F1F);
-		sheen(g, x1, y1, x2, y2, r, 0x09);
-		fadingEdge(g, x1, y1, x2, y2, r, 1);
-		end(g);
+		round(g, x1, y1, x2, y2, Math.max(2, Math.min(6, (y2 - y1) / 3)), dev.aether.config.ConfigManager.THEME.selected());
 		fade = old;
 	}
 
 	/**
-	 * A thin edge, violet at the top left, fading out toward the bottom right and coming back faintly at the bottom
-	 * right corner: how plates show that something is chosen, on, under the pointer or being typed into.
-	 */
-	private static void fadingEdge(GuiGraphics g, int x1, int y1, int x2, int y2, int r, float strength) {
-		if (strength <= 0) return;
-		int accent = dev.aether.config.ConfigManager.THEME.accent();
-		int strong = withAlpha(accent, Math.round(0x99 * strength)), faint = withAlpha(LILAC, Math.round(0x24 * strength)),
-				none = withAlpha(LILAC, 0), back = withAlpha(accent, Math.round(0x40 * strength));
-		float s = pixelScale;
-		double ox = x1 * s, oy = y1 * s, span = (x2 - x1) * s + (y2 - y1) * s;
-		gradientEdge(g, x1, y1, x2, y2, r, (x, y) -> {
-			double t = ((x - ox) + (y - oy)) / span;
-			if (t < 0.45) return mix(strong, faint, (float) (t / 0.45));
-			if (t < 0.7) return mix(faint, none, (float) ((t - 0.45) / 0.25));
-			return mix(none, back, (float) ((t - 0.7) / 0.3));
-		});
-	}
-
-	/**
-	 * Every other action, and fields and switches: dark glass (a dense dark underlay, a faint light wash, a sheen across
-	 * the top half and a hairline), rounded. lit (hover, focus) brightens the wash, tints it violet and brings in the
-	 * fading edge of the selected plate.
+	 * Every other action, and fields and switches: a plate slightly lighter than its ground with a hairline. lit (hover,
+	 * focus) brightens both.
 	 */
 	public static void glassPlate(GuiGraphics g, int x1, int y1, int x2, int y2, float lit, int under) {
-		dev.aether.config.Theme theme = dev.aether.config.ConfigManager.THEME;
 		int r = Math.max(2, Math.min(6, (y2 - y1) / 3));
-		begin(g);
+		boolean light = dev.aether.config.ConfigManager.THEME.light();
 		// one fill: rounded corners are pieced together, and at a fractional scale stacked translucent layers show the seams
-		if (theme.light()) {
-			// white glass over the pale panel, held apart from it by a dark hairline instead of a light one
-			int plate = over(over(under, 0xC8FFFFFF), withAlpha(theme.accent(), Math.round(0x10 * lit)));
-			round(g, x1, y1, x2, y2, r, plate);
-			outline(g, x1, y1, x2, y2, r, withAlpha(0x000000, Math.round(0x1C * (1 - lit))));
-			fadingEdge(g, x1, y1, x2, y2, r, lit * 0.85f);
-			end(g);
-			return;
-		}
-		int wash = over(over(under, 0x66050509), withAlpha(0xFFFFFF, Math.round(0x06 + 0x09 * lit)));
-		round(g, x1, y1, x2, y2, r, over(wash, withAlpha(theme.accent(), Math.round(0x12 * lit))));
-		sheen(g, x1, y1, x2, y2, r, 0x0D);
-		outline(g, x1, y1, x2, y2, r, withAlpha(0xFFFFFF, Math.round(0x12 * (1 - lit))));
-		fadingEdge(g, x1, y1, x2, y2, r, lit * 0.85f);
-		end(g);
-	}
-
-	/**
-	 * Light across the top half, fading out, one row of real pixels at a time: each row is inset to follow the rounded
-	 * corners, so the sheen fits the shape with no corner pieces to overlap.
-	 */
-	private static void sheen(GuiGraphics g, int x1, int y1, int x2, int y2, int r, int alpha) {
-		float s = pixelScale;
-		int left = Math.round(x1 * s), right = Math.round(x2 * s), top = Math.round(y1 * s) + 1, rows = Math.round((y2 - y1) * s / 2);
-		float radius = r * s;
+		int plate = light ? over(over(under, 0xC8FFFFFF), withAlpha(0x000000, Math.round(0x0C * lit))) : over(under, withAlpha(0xFFFFFF, Math.round(0x09 + 0x0E * lit)));
 		begin(g);
-		g.pose().pushMatrix();
-		g.pose().scale(1 / s, 1 / s);
-		// rows that come out alike are one piece: below the corners only the dozen steps of the fading light are left
-		int from = 0, inset = 0, light = 0;
-		for (int row = 0; row <= rows; row++) {
-			float fromCorner = radius - (row + 1.5f);
-			int rowInset = fromCorner > 0 ? Math.round(radius - (float) Math.sqrt(radius * radius - fromCorner * fromCorner)) : 0;
-			int rowLight = row == rows ? 0 : Math.round(alpha * (1 - row / (float) rows));
-			if (row > 0 && rowInset == inset && rowLight == light) continue;
-			if (light > 0) solid(g, left + inset, top + from, right - inset, top + row, fa(light << 24 | 0xFFFFFF));
-			from = row;
-			inset = rowInset;
-			light = rowLight;
-		}
-		g.pose().popMatrix();
+		round(g, x1, y1, x2, y2, r, plate);
+		outline(g, x1, y1, x2, y2, r, withAlpha(light ? 0x000000 : 0xFFFFFF, Math.round((light ? 0x1C : 0x10) + 0x1A * lit)));
 		end(g);
 	}
 

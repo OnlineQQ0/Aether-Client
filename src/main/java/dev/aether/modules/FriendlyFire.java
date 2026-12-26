@@ -70,6 +70,6 @@ public class FriendlyFire extends Module {
 		if (!isEnabled() || !warn.get() || friendInLine == null) return;
 		String text = L.tr("aether.friendly_fire.warning", "Friend in the line: %s", friendInLine.getName().getString());
 		boolean blink = (System.currentTimeMillis() / 300) % 2 == 0;
-		Draw.textShadow(g, text, g.guiWidth() / 2 - Draw.width(text) / 2, g.guiHeight() / 2 - 22, blink ? 0xFFFF4D5E : 0xFFFFB020);
+		Draw.textShadow(g, text, g.guiWidth() / 2 - Draw.width(text) / 2, g.guiHeight() / 2 - 22, blink ? 0xFFDE8088 : 0xFFFFB020);
 	}
 }

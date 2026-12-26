@@ -50,7 +50,7 @@ public final class FriendCommand {
 	}
 
 	private static MutableComponent prefix() {
-		return Component.literal("[Aether] ").withStyle(ChatFormatting.LIGHT_PURPLE);
+		return dev.aether.util.Chat.prefix();
 	}
 
 	private static int say(CommandContext<FabricClientCommandSource> ctx, String text) {

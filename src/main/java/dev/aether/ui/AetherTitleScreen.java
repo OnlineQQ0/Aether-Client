@@ -102,7 +102,7 @@ public class AetherTitleScreen extends Screen {
 			text(g, fit(online, MEDIUM, 5.4f, rx2 - rx1 - 28), MEDIUM, rx1 + 22, ry + 16, 5.4f, status.offline() ? 0xFFFF7A7A : t().textDim());
 			if (!ping.isEmpty()) {
 				long ms = status.ping();
-				text(g, ping, MEDIUM, rx2 - 6 - (pingW - 6), ry + 7, 5.4f, ms < 80 ? 0xFF5FE0B8 : ms < 160 ? 0xFFFFD34D : 0xFFFF4D5E);
+				text(g, ping, MEDIUM, rx2 - 6 - (pingW - 6), ry + 7, 5.4f, ms < 80 ? 0xFF7CC9AE : ms < 160 ? 0xFFE3C77C : 0xFFDE8088);
 			}
 			hits.add(rx1, ry, rx2, ry + rowH - 2, (mx, my, b) -> {
 				module.prepare(s);
@@ -123,12 +123,12 @@ public class AetherTitleScreen extends Screen {
 		ModuleManager.SERVER_SHORTCUTS.stopStatus();
 	}
 
-	/** The main action with the aurora flowing around its edge, the others dark glass (see Draw). */
+	/** The main action filled, the others glass (see Draw). */
 	private void pill(GuiGraphics g, int x, int y, int w, int h, String icon, String label, boolean primary, Runnable onClick) {
 		float hover = Draw.eased("title:" + icon, hits.hovered(x, y, x + w, y + h));
-		if (primary) Draw.auroraButton(g, x, y, x + w, y + h, 7, hover);
+		if (primary) Draw.primaryButton(g, x, y, x + w, y + h, 7, hover);
 		else Draw.glassPlate(g, x, y, x + w, y + h, hover, glass(false));
-		int color = t().text();
+		int color = primary ? Draw.ON_PRIMARY : t().text();
 		String font = primary ? SEMIBOLD : MEDIUM;
 		String text = label;
 		while (text.length() > 4 && Draw.crispWidth(text, font, LABEL_EM) > w - 44) text = text.substring(0, text.length() - 2).stripTrailing() + "…";
@@ -165,7 +165,7 @@ public class AetherTitleScreen extends Screen {
 
 	/** A dark, mostly opaque glass that stands out over a bright backdrop. */
 	private int glass(boolean hover) {
-		int dark = Draw.mix(0xFF000000, t().bg() | 0xFF000000, 0.6f);
+		int dark = Draw.mix(0xFF000000, t().bg() | 0xFF000000, 0.9f);
 		return Draw.withAlpha(hover ? Draw.mix(dark, t().accent(), 0.18f) : dark, hover ? 0xE0 : 0xC8);
 	}
 

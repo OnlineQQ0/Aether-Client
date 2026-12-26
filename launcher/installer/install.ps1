@@ -27,9 +27,9 @@ function T($ru, $en) { if ($script:english) { $en } else { $ru } }
     <SolidColorBrush x:Key="Dim" Color="#A4A8B4"/>
     <SolidColorBrush x:Key="Muted" Color="#686B76"/>
     <LinearGradientBrush x:Key="Edge" StartPoint="0,0" EndPoint="1,1">
-      <GradientStop Color="#8A5CFF" Offset="0"/>
-      <GradientStop Color="#B79BFF" Offset="0.5"/>
-      <GradientStop Color="#5B34C9" Offset="1"/>
+      <GradientStop Color="#8E80C6" Offset="0"/>
+      <GradientStop Color="#B9B1DA" Offset="0.5"/>
+      <GradientStop Color="#6F62A8" Offset="1"/>
     </LinearGradientBrush>
 
     <Style x:Key="Glass" TargetType="Button">
@@ -45,7 +45,7 @@ function T($ru, $en) { if ($script:english) { $en } else { $ru } }
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Plate" Property="Background" Value="#F0161226"/>
-                <Setter TargetName="Plate" Property="BorderBrush" Value="#998A5CFF"/>
+                <Setter TargetName="Plate" Property="BorderBrush" Value="#998E80C6"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="Plate" Property="Background" Value="#F0070710"/>
@@ -67,7 +67,7 @@ function T($ru, $en) { if ($script:english) { $en } else { $ru } }
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Grid>
-              <Border x:Name="Glow" CornerRadius="12" Margin="-6" Background="#8A5CFF" Opacity="0">
+              <Border x:Name="Glow" CornerRadius="12" Margin="-6" Background="#8E80C6" Opacity="0">
                 <Border.Effect><BlurEffect Radius="16"/></Border.Effect>
               </Border>
               <Border x:Name="Plate" CornerRadius="12" Background="#0F111B" BorderBrush="{StaticResource Edge}" BorderThickness="1.2">
@@ -205,8 +205,8 @@ function T($ru, $en) { if ($script:english) { $en } else { $ru } }
             <ColumnDefinition Width="104"/>
           </Grid.ColumnDefinitions>
           <Border CornerRadius="10" Background="#E00A0A12" BorderBrush="#1FFFFFFF" BorderThickness="1" Height="38">
-            <TextBox x:Name="Folder" Background="Transparent" BorderThickness="0" Foreground="#E6E8EE" CaretBrush="#B79BFF"
-                     SelectionBrush="#8A5CFF" FontSize="13" VerticalContentAlignment="Center" Padding="12,0,12,0"/>
+            <TextBox x:Name="Folder" Background="Transparent" BorderThickness="0" Foreground="#E6E8EE" CaretBrush="#B9B1DA"
+                     SelectionBrush="#8E80C6" FontSize="13" VerticalContentAlignment="Center" Padding="12,0,12,0"/>
           </Border>
           <Button x:Name="Browse" Grid.Column="2" Style="{StaticResource Glass}" Height="38"/>
         </Grid>
@@ -224,7 +224,7 @@ function T($ru, $en) { if ($script:english) { $en } else { $ru } }
               <Border x:Name="Fill" CornerRadius="1" HorizontalAlignment="Left" Width="0">
                 <Border.Background>
                   <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                    <GradientStop Color="#8A5CFF" Offset="0"/>
+                    <GradientStop Color="#8E80C6" Offset="0"/>
                     <GradientStop Color="#4CC9F0" Offset="1"/>
                   </LinearGradientBrush>
                 </Border.Background>
@@ -267,7 +267,7 @@ function Texts {
     foreach ($chip in @($langRu, $langEn)) {
         $on = ($chip -eq $langEn) -eq $script:english
         $chip.Background = Brush $(if ($on) { '#F0110F1F' } else { '#00000000' })
-        $chip.BorderBrush = Brush $(if ($on) { '#998A5CFF' } else { '#00000000' })
+        $chip.BorderBrush = Brush $(if ($on) { '#998E80C6' } else { '#00000000' })
         $chip.Foreground = Brush $(if ($on) { '#FFFFFF' } else { '#A4A8B4' })
     }
 }

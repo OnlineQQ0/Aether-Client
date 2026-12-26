@@ -89,7 +89,7 @@ public class DamageNumbers extends Module {
 			int alpha = (int) (255 * Math.min(1, (1.1f - age) / 0.35f));
 			// pop in a little bigger, then settle
 			float scale = size.floatValue() * (1 + Math.max(0, 0.25f - age) * 1.6f);
-			int rgb = p.amount < 0 ? 0x5FE0B8 : Draw.mix(0xFFFFD34D, 0xFFFF4D5E, Math.min(1, Math.abs(p.amount) / 10f)) & 0xFFFFFF;
+			int rgb = p.amount < 0 ? 0x7CC9AE : Draw.mix(0xFFE3C77C, 0xFFDE8088, Math.min(1, Math.abs(p.amount) / 10f)) & 0xFFFFFF;
 			g.pose().pushMatrix();
 			g.pose().translate(s[0], s[1]);
 			g.pose().scale(scale, scale);

@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.State
@@ -138,10 +137,6 @@ private object Night {
 
 /** The splash has faded: its full-size pictures can go. */
 fun splashOver() = Night.splashOver()
-
-/** The window's sky clock, for anything else that moves with the sky, like the edge of the main button. */
-val LocalSky = compositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
-
 /**
  * Seconds of sky time, for the slow movements of the sky; read it inside drawing, so only drawing repeats. The sky
  * moves only while the window has focus, and 30 times a second: behind the game or another window it stands still and
