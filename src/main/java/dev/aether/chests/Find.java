@@ -110,7 +110,9 @@ public final class Find {
 
 	private static void enchantments(ItemStack stack, DataComponentType<ItemEnchantments> type, StringBuilder words) {
 		for (var enchantment : stack.getOrDefault(type, ItemEnchantments.EMPTY).entrySet()) {
+			String id = enchantment.getKey().getRegisteredName();
 			words.append('\n').append(Enchantment.getFullname(enchantment.getKey(), enchantment.getIntValue()).getString());
+			words.append('\n').append(id.substring(id.indexOf(':') + 1).replace('_', ' ')).append(' ').append(enchantment.getIntValue());
 		}
 	}
 

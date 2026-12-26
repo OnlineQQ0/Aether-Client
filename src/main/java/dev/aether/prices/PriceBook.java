@@ -60,6 +60,18 @@ final class PriceBook {
 			moreMarks[length] = mark;
 			return new Seen(moreUnits, moreMinutes, moreMarks);
 		}
+
+		/** Both together in the order of their times. */
+		Seen with(Seen other) {
+			Seen all = NONE;
+			for (int mine = 0, theirs = 0; mine < units.length || theirs < other.units.length; ) {
+				boolean next = theirs == other.units.length || mine < units.length && minutes[mine] <= other.minutes[theirs];
+				Seen from = next ? this : other;
+				int at = next ? mine++ : theirs++;
+				if (!all.has(from.marks[at], from.minutes[at] - DAY)) all = all.with(from.units[at], from.minutes[at], from.marks[at]);
+			}
+			return all;
+		}
 	}
 
 	/** The kind not seen for the longest comes first. */
@@ -88,6 +100,19 @@ final class PriceBook {
 		// three digits after the point are plenty, and a third of a coin doesn't fill the file with threes
 		kinds.put(kind, known ? seen : seen.with(Math.round(lot.unit() * 1000) / 1000.0, minute, lot.mark()));
 		return !known;
+	}
+
+	/** Adds what another book knows; it isn't used any more. */
+	void take(PriceBook other) {
+		other.currencies.forEach((currency, written) -> {
+			if (currencies.size() < CURRENCIES || currencies.containsKey(currency)) currencies.merge(currency, written, (known, more) -> known.length() < more.length() ? more : known);
+		});
+		other.kinds.forEach((kind, seen) -> {
+			if (!currencies.containsKey(kind.substring(kind.lastIndexOf('|') + 1))) return;
+			Seen known = kinds.remove(kind);
+			if (known == null && kinds.size() >= KINDS) kinds.pollFirstEntry();
+			kinds.put(kind, known == null ? seen : known.with(seen));
+		});
 	}
 
 	/** What one of these usually costs, or 0 when too few were seen. */

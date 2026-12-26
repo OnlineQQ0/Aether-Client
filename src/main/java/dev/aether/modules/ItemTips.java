@@ -25,6 +25,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -39,10 +40,12 @@ import org.joml.Matrix3x2f;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** Extras in item tooltips: what's inside a shulker box, and on auctions and in shops the price per item and the usual one. */
 public class ItemTips extends Module {
@@ -56,7 +59,7 @@ public class ItemTips extends Module {
 	private final BoolSetting summary = bool("summary", "Chest summary and cheapest lots", true);
 
 	private final Prices prices = new Prices();
-	private volatile boolean left;
+	private ClientLevel level;
 
 	/** The lines for a stack's tooltip and where they go, for as long as nothing they depend on changes. */
 	private record Note(int count, int lines, int revision, int at, List<Component> added) {
@@ -91,21 +94,24 @@ public class ItemTips extends Module {
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
 			if (client.getCurrentServer() != null && !client.isLocalServer()) prices.enter(client.getCurrentServer().ip, client.level);
 		});
-		// told by the network thread, and what that one gives the game to do is dropped when the player leaves by himself
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> left = true);
+		// no event tells of every way out: a connection can also end while a proxy moves the player to another server
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			if (!left || client.getConnection() != null) return;
-			left = false;
+			if (client.player != null) return;
 			prices.leave();
 			// an open chest holds on to the whole world, and modules don't tick until the next one
+			level = null;
 			shown = null;
-			forget();
+			if (chest != null || !notes.isEmpty()) forget();
 		});
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> prices.leave());
 	}
 
 	@Override
 	public void onTick() {
+		if (mc.level != level) {
+			level = mc.level;
+			prices.visit(level);
+		}
 		if (mc.screen != shown) {
 			shown = mc.screen;
 			forget();
@@ -253,34 +259,42 @@ public class ItemTips extends Module {
 		clearSummary();
 		double sum = 0;
 		int items = 0, found = 0;
+		Set<Item> summed = new HashSet<>();
+		Set<String> currencies = new HashSet<>();
+		// coins and rubies can't be compared
+		record Kind(Item item, String currency) {
+		}
 		record Best(int slot, boolean only) {
 		}
-		Map<Item, Best> byItem = new HashMap<>();
+		Map<Kind, Best> byKind = new HashMap<>();
 		for (int i = 0; i < lots.length; i++) {
 			Lot lot = lots[i];
 			if (lot == null) continue;
 			if (remembered && lot.goods() != null && lot.unit() <= prices.usual(lot.goods(), lot.currency()) * 0.8) cheap.add(slots.get(i));
+			if (lot.asked()) {
+				Kind kind = new Kind(seen[i].getItem(), lot.currency());
+				Best best = byKind.get(kind);
+				if (best == null) byKind.put(kind, new Best(i, true));
+				else byKind.put(kind, new Best(lot.unit() < lots[best.slot].unit() ? i : best.slot, false));
+			}
 			if (lot.total() == 0) continue;
 			found++;
 			sum += lot.total();
 			items += seenCounts[i];
-			Best best = byItem.get(seen[i].getItem());
-			if (best == null) byItem.put(seen[i].getItem(), new Best(i, true));
-			else byItem.put(seen[i].getItem(), new Best(each(i) < each(best.slot) ? i : best.slot, false));
+			summed.add(seen[i].getItem());
+			currencies.add(lot.currency());
 		}
-		for (Best best : byItem.values()) if (!best.only && !cheap.contains(slots.get(best.slot))) cheap.add(slots.get(best.slot));
+		for (Best best : byKind.values()) if (!best.only && !cheap.contains(slots.get(best.slot))) cheap.add(slots.get(best.slot));
 		if (found == 0) return;
 
 		rows.add(L.tr("aether.item_tips.lots", "Lots: %s", found + " / " + items));
-		rows.add(L.tr("aether.item_tips.total", "Total: %s", PriceLine.format(sum)));
-		if (byItem.size() == 1) rows.add(L.tr("aether.item_tips.average", "Average each: %s", PriceLine.format(sum / items)));
-		if (fee.get() > 0) rows.add(L.tr("aether.item_tips.after_fee", "After the fee: %s", PriceLine.format(sum * (1 - fee.get() / 100))));
+		if (currencies.size() == 1) {
+			rows.add(L.tr("aether.item_tips.total", "Total: %s", PriceLine.format(sum)));
+			if (summed.size() == 1) rows.add(L.tr("aether.item_tips.average", "Average each: %s", PriceLine.format(sum / items)));
+			if (fee.get() > 0) rows.add(L.tr("aether.item_tips.after_fee", "After the fee: %s", PriceLine.format(sum * (1 - fee.get() / 100))));
+		}
 		rowsWidth = 0;
 		for (String row : rows) rowsWidth = Math.max(rowsWidth, Draw.width(row));
-	}
-
-	private double each(int slot) {
-		return lots[slot].total() / seenCounts[slot];
 	}
 
 	/**

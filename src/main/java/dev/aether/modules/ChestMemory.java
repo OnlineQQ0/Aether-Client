@@ -22,7 +22,6 @@ import dev.aether.util.WorldFile;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
@@ -57,7 +56,6 @@ public class ChestMemory extends Module {
 	private final BindSetting search = bindSetting("search", "Find things", Bind.NONE);
 
 	private final Visits visits = new Visits();
-	private volatile boolean left;
 	private ClientLevel level;
 	private WorldMemory memory;
 	private Trail trail;
@@ -86,12 +84,9 @@ public class ChestMemory extends Module {
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (isEnabled() && inGame() && screen instanceof AbstractContainerScreen<?> container) onOpen(container);
 		});
-		// told by the network thread, and what that one gives the game to do is dropped when the player leaves by himself
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> left = true);
+		// no event tells of every way out: a connection can also end while a proxy moves the player to another server
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			if (!left || client.getConnection() != null) return;
-			left = false;
-			leave();
+			if (client.player == null && level != null) leave();
 		});
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> leave());
 		WorldRenderEvents.AFTER_ENTITIES.register(this::render);
