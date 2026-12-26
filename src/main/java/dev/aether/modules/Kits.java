@@ -57,8 +57,7 @@ import java.util.concurrent.Executor;
  * wrong slot, an open chest shows what to take, and a button puts things where they belong with ordinary clicks.
  */
 public class Kits extends Module {
-	public static final int MISSING = 0xFFEF6B6B, DIFFERENT = 0xFFF5C16C;
-	private static final int TAKE = 0xFF5FE0B8;
+	public static final int MISSING = 0xFFEF6B6B, DIFFERENT = 0xFFF5C16C, TAKE = 0xFF5FE0B8;
 
 	private final NumberSetting pause = number("pause", "Pause between clicks", 3, 1, 10, 1, " ticks");
 	private final BoolSetting chests = bool("chests", "Highlight in chests", true);
@@ -310,8 +309,7 @@ public class Kits extends Module {
 		Draw.begin(g);
 		for (SlotMark mark : marks) {
 			if (mark.ghost != null) Draw.fill(g, mark.x, mark.y, mark.x + 16, mark.y + 16, 0xB0000000 | slotColor);
-			if (mark.lit) Draw.fill(g, mark.x, mark.y, mark.x + 16, mark.y + 16, Draw.withAlpha(mark.color, 0x38));
-			Draw.outline(g, mark.x - 1, mark.y - 1, mark.x + 17, mark.y + 17, 2, mark.color);
+			Draw.slotMark(g, mark.x, mark.y, mark.color, mark.lit);
 		}
 		Draw.end(g);
 		if (!screen.getMenu().getCarried().isEmpty()) return;

@@ -32,8 +32,8 @@ object ProfileFile {
 	private val folders = listOf("config", "resourcepacks", "shaderpacks")
 	private val files = listOf("options.txt", "servers.dat", "optionsshaders.txt")
 	private val PRIVATE = setOf("logins.json", "session.json")
-	/** What the client writes down about the player's games: messages, places, pictures. */
-	val DIARY = listOf("aether/journal", "aether/answer")
+	/** What the client writes down about the player's games: messages, places, pictures, the servers' prices. */
+	val DIARY = listOf("aether/journal", "aether/answer", "aether/chests", "aether/prices")
 
 	/**
 	 * What came out of a file: the new profile's name and the settings it carried. unknown: jars inside the file that

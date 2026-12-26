@@ -34,7 +34,7 @@ public final class KitPanel extends AbstractWidget {
 	private static final int WIDTH = 104, NARROWEST = 62, HEIGHT = 166, PAD = 5, LINE = 13, ROW = 12, GAP = 4, BUTTON = 15, AWAY = 4;
 	private static final float SMALL = 0.8f;
 	/** Mods that fill the space right of the inventory with a list of all items. */
-	private static final boolean ITEM_LIST = Stream.of("jei", "roughlyenoughitems", "emi").anyMatch(FabricLoader.getInstance()::isModLoaded);
+	static final boolean ITEM_LIST = Stream.of("jei", "roughlyenoughitems", "emi").anyMatch(FabricLoader.getInstance()::isModLoaded);
 
 	private record Row(Lack lack, ItemIcon icon, String name, String amount) {
 	}
@@ -111,7 +111,8 @@ public final class KitPanel extends AbstractWidget {
 
 	private boolean isFree(int x1, int y1, int x2) {
 		for (AbstractWidget other : Screens.getButtons(screen)) {
-			if (other != this && other.visible && other.getX() < x2 && other.getRight() > x1 && other.getY() < y1 + HEIGHT && other.getBottom() > y1) return false;
+			// that button makes room for this panel, not the other way round
+			if (other != this && !(other instanceof ChestSearchButton) && other.visible && other.getX() < x2 && other.getRight() > x1 && other.getY() < y1 + HEIGHT && other.getBottom() > y1) return false;
 		}
 		int left = placedLeft;
 		for (Slot slot : screen.getMenu().slots) if (left + slot.x < x2 && left + slot.x + 16 > x1) return false;

@@ -399,7 +399,7 @@ public class AetherScreen extends Screen {
 			case "compass" -> "compass";
 			case "friends" -> "users";
 			case "bell", "timer", "package", "skull", "message-square", "shield-alert", "sun", "hourglass", "shield", "activity", "tag", "move",
-				"chevrons-right", "cloud", "scan", "monitor", "bot", "log-out", "sparkles", "refresh-cw", "home", "camera", "users", "clock" -> icon;
+				"chevrons-right", "cloud", "scan", "monitor", "bot", "log-out", "sparkles", "refresh-cw", "home", "camera", "users", "clock", "backpack", "package-search" -> icon;
 			default -> "info";
 		};
 	}

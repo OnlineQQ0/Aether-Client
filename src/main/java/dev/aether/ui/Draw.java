@@ -129,6 +129,14 @@ public final class Draw {
 		plate = null;
 	}
 
+	/**
+	 * Whether a plate from {@link #begin} can go out again as it is, with {@link Quads#submit}: things that stand still
+	 * for many frames don't have to be put together on each. The shared texture may have grown since.
+	 */
+	public static boolean usable(Quads plate) {
+		return plate != null && plate.textureSetup() == Atlas.current().setup;
+	}
+
 	/** A plain rectangle as part of a plate. */
 	static void solid(GuiGraphics g, float x1, float y1, float x2, float y2, int color) {
 		solid(g, x1, y1, x2, y2, color, color, color, color);
@@ -189,17 +197,28 @@ public final class Draw {
 
 	/** One real pixel wide rounded outline that doesn't overlap the inside (safe with translucent fills). */
 	public static void outline(GuiGraphics g, int x1, int y1, int x2, int y2, int r, int color) {
+		outline(g, x1, y1, x2, y2, r, 1, color);
+	}
+
+	private static void outline(GuiGraphics g, int x1, int y1, int x2, int y2, int r, int line, int color) {
 		color = fa(color);
 		if (x2 - x1 < 2 || y2 - y1 < 2 || (color >>> 24) == 0) return;
 		r = Math.min(r, Math.min((x2 - x1) / 2, (y2 - y1) / 2));
-		float t = 1 / pixelScale;
+		float t = line / pixelScale;
 		begin(g);
-		if (r > 0) corners(g, Tex.ringSpot(px(r) * 2, 1), x1, y1, x2, y2, r, color);
+		if (r > 0) corners(g, Tex.ringSpot(px(r) * 2, line), x1, y1, x2, y2, r, color);
 		pxFill(g, x1 + r, y1, x2 - r, y1 + t, color);
 		pxFill(g, x1 + r, y2 - t, x2 - r, y2, color);
 		pxFill(g, x1, y1 + r, x1 + t, y2 - r, color);
 		pxFill(g, x2 - t, y1 + r, x2, y2 - r, color);
 		end(g);
+	}
+
+	/** A mark on a slot of one of the game's windows: an edge, and a wash of its colour over what is to be taken. */
+	public static void slotMark(GuiGraphics g, int x, int y, int color, boolean lit) {
+		if (lit) fill(g, x, y, x + 16, y + 16, withAlpha(color, 0x38));
+		// two pixels: one is lost among the pale edges of the game's own slots
+		outline(g, x - 1, y - 1, x + 17, y + 17, 2, 2, color);
 	}
 
 	private static void corners(GuiGraphics g, Atlas.Spot spot, float x1, float y1, float x2, float y2, float r, int color) {
