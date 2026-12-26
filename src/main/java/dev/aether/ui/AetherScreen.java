@@ -816,6 +816,12 @@ public class AetherScreen extends Screen {
 			Draw.scaled(g, L.ui("bot.hint", "/bot spawn <skin>  •  /bot equip  •  /bot health <hp>"), cx1, y, 0.72f, t().textMuted(), false);
 			y += 14;
 		}
+		if (m instanceof dev.aether.modules.SoundVolume volume) {
+			y += 4;
+			String sounds = L.ui("sounds.open", "Sounds");
+			w.button(g, cx1, y, cx2 - cx1, 22, volume.changed() == 0 ? sounds : sounds + "  ·  " + volume.changed(), true, () -> volume.openList(this, dev.aether.input.Bind.NONE));
+			y += 30;
+		}
 		if (m instanceof dev.aether.modules.ItemHud) {
 			y += 4;
 			w.button(g, cx1, y, cx2 - cx1, 22, L.ui("hud.edit", "Arrange on screen..."), true, () -> {

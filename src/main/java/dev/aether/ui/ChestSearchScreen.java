@@ -15,7 +15,6 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
-import net.minecraft.util.Util;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
@@ -27,7 +26,7 @@ import java.util.concurrent.CompletableFuture;
 
 /** Everything that lies in the remembered containers of this world; a click shows the way to it. */
 public final class ChestSearchScreen extends Screen {
-	private static final int CELL = 20, TILE = 18, PAD = 8, FIELD = 18, GAP = 6, BAR = 9, THUMB = 3;
+	private static final int CELL = 20, TILE = 18, PAD = 8, FIELD = 18, GAP = 6, BAR = 6 + Scroller.WIDTH;
 	private static final int DIRECTIONS = 4;
 	private static final float SMALL = 0.75f;
 
@@ -47,11 +46,9 @@ public final class ChestSearchScreen extends Screen {
 	private List<Find> iconsOf;
 
 	private int columns, rows, left, top, right, bottom, gridX, gridY;
-	/** In units from the top of the list: where it stands and where it glides to. */
-	private double scroll, target;
-	private long glidedAt;
-	/** Where the slider was taken hold of, from its top; -1 while it isn't held. */
-	private double grip = -1;
+	/** How far the grid is scrolled in this frame. */
+	private int offset;
+	private final Scroller scroller = new Scroller();
 
 	private Find hovered;
 	private List<Component> directions, tooltip;
@@ -82,7 +79,7 @@ public final class ChestSearchScreen extends Screen {
 		bottom = top + high;
 		gridX = left + PAD;
 		gridY = top + PAD + FIELD + GAP;
-		target = Mth.clamp(target, 0, furthest());
+		place();
 		iconsFrom = -1;
 		if (loading == null) loading = memory.finds();
 	}
@@ -91,7 +88,8 @@ public final class ChestSearchScreen extends Screen {
 		if (finds == null) return;
 		shown = Find.matching(finds, query.value);
 		count = query.value.isBlank() ? "" : Integer.toString(shown.size());
-		scroll = target = 0;
+		scroller.toTop();
+		place();
 	}
 
 	@Override
@@ -108,30 +106,18 @@ public final class ChestSearchScreen extends Screen {
 
 	// ------------------------------------------------------------------ the list
 
-	private int furthest() {
+	private void place() {
 		int all = (shown.size() + columns - 1) / columns;
-		return Math.max(0, (all - rows) * CELL);
+		scroller.place(right - PAD - Scroller.WIDTH, gridY, gridBottom(), (all - rows) * CELL);
 	}
 
 	private int gridBottom() {
 		return gridY + rows * CELL - (CELL - TILE);
 	}
 
-	private void scrollBy(double by) {
-		target = Mth.clamp(target + by, 0, furthest());
-	}
-
-	private void glide() {
-		long now = Util.getMillis();
-		float passed = (now - glidedAt) / 1000f;
-		glidedAt = now;
-		scroll += (target - scroll) * (t().animations && grip < 0 ? 1 - Math.exp(-passed * 20) : 1);
-		if (Math.abs(target - scroll) < 0.3) scroll = target;
-	}
-
 	private Find findAt(double mx, double my) {
 		if (!Draw.inside(mx, my, gridX, gridY, gridX + columns * CELL, gridBottom())) return null;
-		int column = (int) (mx - gridX) / CELL, row = (int) ((my - gridY + scroll) / CELL);
+		int column = (int) (mx - gridX) / CELL, row = (int) ((my - gridY + offset) / CELL);
 		int index = row * columns + column;
 		return index < shown.size() ? shown.get(index) : null;
 	}
@@ -164,7 +150,7 @@ public final class ChestSearchScreen extends Screen {
 			finds = loading.join();
 			filter();
 		}
-		glide();
+		offset = scroller.glide();
 		Draw.pixelScale = (float) minecraft.getWindow().getGuiScale();
 		Draw.fade = 1;
 		Draw.begin(g);
@@ -182,37 +168,37 @@ public final class ChestSearchScreen extends Screen {
 			Draw.textCenter(g, nothing, width / 2, (gridY + bottom) / 2 - 8, t().textMuted());
 			return;
 		}
-		Find under = grip < 0 ? findAt(mouseX, mouseY) : null;
+		Find under = scroller.held() ? null : findAt(mouseX, mouseY);
 		drawGrid(g, under);
-		drawSlider(g, mouseX, mouseY);
+		scroller.draw(g, mouseX, mouseY);
 		if (under != null) drawTooltip(g, under, mouseX, mouseY);
 	}
 
 	private void drawGrid(GuiGraphics g, Find under) {
-		int offset = (int) Math.round(scroll), first = offset / CELL * columns;
+		int first = offset / CELL * columns;
 		int last = Math.min(shown.size(), first + (rows + 1) * columns);
 		prepareIcons(first, last);
 		g.enableScissor(gridX - 1, gridY - 1, gridX + columns * CELL, gridBottom() + 1);
 		int tile = t().light() ? 0x0E000000 : 0x0BFFFFFF;
 		Draw.begin(g, (last - first) * 8);
 		for (int i = first; i < last; i++) {
-			int x = x(i), y = y(i, offset);
+			int x = x(i), y = y(i);
 			if (shown.get(i) == under) Draw.glassPlate(g, x, y, x + TILE, y + TILE, 1, t().inset());
 			else Draw.round(g, x, y, x + TILE, y + TILE, 3, tile);
 		}
 		Draw.end(g);
-		for (int i = first; i < last; i++) icons.get(shown.get(i)).draw(g, x(i) + 1, y(i, offset) + 1);
-		drawAmounts(g, first, last, offset);
+		for (int i = first; i < last; i++) icons.get(shown.get(i)).draw(g, x(i) + 1, y(i) + 1);
+		drawAmounts(g, first, last);
 		g.disableScissor();
 	}
 
 	/** White with a shadow like the game's own; on the pale tiles of the light theme a dark one on a tag of their own colour. */
-	private void drawAmounts(GuiGraphics g, int first, int last, int offset) {
+	private void drawAmounts(GuiGraphics g, int first, int last) {
 		boolean light = t().light();
 		if (light) {
 			Draw.begin(g, (last - first) * 8);
 			for (int i = first; i < last; i++) {
-				int x2 = x(i) + TILE, y2 = y(i, offset) + TILE;
+				int x2 = x(i) + TILE, y2 = y(i) + TILE;
 				Draw.round(g, x2 - (int) Math.ceil(Draw.width(shown.get(i).amount) * SMALL) - 2, y2 - 7, x2, y2, 2, 0xC4ECECF0);
 			}
 			Draw.end(g);
@@ -220,7 +206,7 @@ public final class ChestSearchScreen extends Screen {
 		for (int i = first; i < last; i++) {
 			String amount = shown.get(i).amount;
 			float wide = (light ? Draw.width(amount) : Draw.shadowedWidth(amount)) * SMALL;
-			Draw.scaled(g, amount, x(i) + TILE - 1 - wide, y(i, offset) + TILE - 7, SMALL, light ? t().text() : 0xFFFFFFFF, !light);
+			Draw.scaled(g, amount, x(i) + TILE - 1 - wide, y(i) + TILE - 7, SMALL, light ? t().text() : 0xFFFFFFFF, !light);
 		}
 	}
 
@@ -228,38 +214,8 @@ public final class ChestSearchScreen extends Screen {
 		return gridX + index % columns * CELL;
 	}
 
-	private int y(int index, int offset) {
+	private int y(int index) {
 		return gridY + index / columns * CELL - offset;
-	}
-
-	// ------------------------------------------------------------------ the slider
-
-	private int thumbHeight() {
-		int track = gridBottom() - gridY;
-		return Math.max(16, track * track / (track + furthest()));
-	}
-
-	private double thumbY() {
-		return gridY + (gridBottom() - gridY - thumbHeight()) * scroll / furthest();
-	}
-
-	private void drawSlider(GuiGraphics g, int mouseX, int mouseY) {
-		if (furthest() == 0) return;
-		int x = right - PAD - THUMB, y = (int) Math.round(thumbY());
-		float lit = Draw.eased(this, grip >= 0 || overSlider(mouseX, mouseY));
-		Draw.begin(g);
-		Draw.round(g, x, gridY, x + THUMB, gridBottom(), 1, t().light() ? 0x14000000 : 0x60050509);
-		Draw.round(g, x, y, x + THUMB, y + thumbHeight(), 1, Draw.mix(Draw.alpha(t().textMuted(), 0.7f), t().accent(), lit));
-		Draw.end(g);
-	}
-
-	private boolean overSlider(double mx, double my) {
-		return furthest() > 0 && Draw.inside(mx, my, right - PAD - THUMB - 3, gridY, right - 2, gridBottom());
-	}
-
-	private void slideTo(double my) {
-		int room = gridBottom() - gridY - thumbHeight();
-		target = scroll = Mth.clamp((my - grip - gridY) / room, 0, 1) * furthest();
 	}
 
 	// ------------------------------------------------------------------ the tooltip
@@ -281,12 +237,7 @@ public final class ChestSearchScreen extends Screen {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent click, boolean twice) {
-		if (overSlider(click.x(), click.y())) {
-			double into = click.y() - thumbY();
-			grip = into >= 0 && into < thumbHeight() ? into : thumbHeight() / 2.0;
-			slideTo(click.y());
-			return true;
-		}
+		if (scroller.press(click.x(), click.y())) return true;
 		Find find = findAt(click.x(), click.y());
 		if (find == null) return super.mouseClicked(click, twice);
 		memory.follow(find);
@@ -298,20 +249,20 @@ public final class ChestSearchScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent click, double dx, double dy) {
-		if (grip < 0) return super.mouseDragged(click, dx, dy);
-		slideTo(click.y());
+		if (!scroller.held()) return super.mouseDragged(click, dx, dy);
+		scroller.drag(click.y());
 		return true;
 	}
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent click) {
-		grip = -1;
+		scroller.release();
 		return super.mouseReleased(click);
 	}
 
 	@Override
 	public boolean mouseScrolled(double mx, double my, double sideways, double amount) {
-		scrollBy(-amount * CELL * 2);
+		scroller.by(-amount * CELL * 2);
 		return true;
 	}
 
@@ -329,10 +280,10 @@ public final class ChestSearchScreen extends Screen {
 			}
 			case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
 			}
-			case GLFW.GLFW_KEY_UP -> scrollBy(-CELL);
-			case GLFW.GLFW_KEY_DOWN -> scrollBy(CELL);
-			case GLFW.GLFW_KEY_PAGE_UP -> scrollBy(-rows * CELL);
-			case GLFW.GLFW_KEY_PAGE_DOWN -> scrollBy(rows * CELL);
+			case GLFW.GLFW_KEY_UP -> scroller.by(-CELL);
+			case GLFW.GLFW_KEY_DOWN -> scroller.by(CELL);
+			case GLFW.GLFW_KEY_PAGE_UP -> scroller.by(-rows * CELL);
+			case GLFW.GLFW_KEY_PAGE_DOWN -> scroller.by(rows * CELL);
 			default -> query.keyPressed(key);
 		}
 		return true;

@@ -53,6 +53,7 @@ public final class ModuleManager {
 	public static Cosmetics COSMETICS;
 	public static DiscordStatus DISCORD_STATUS;
 	public static ItemTips ITEM_TIPS;
+	public static SoundVolume SOUND_VOLUME;
 	public static TabList TAB_LIST;
 	public static ServerShortcuts SERVER_SHORTCUTS;
 	public static EventTimers EVENT_TIMERS;
@@ -121,6 +122,7 @@ public final class ModuleManager {
 		TITLE_MENU = add(new TitleMenu());
 		SCREENSHOTS = add(new Screenshots());
 		ITEM_TIPS = add(new ItemTips());
+		SOUND_VOLUME = add(new SoundVolume());
 		TAB_LIST = add(new TabList());
 		SERVER_SHORTCUTS = add(new ServerShortcuts());
 		EVENT_TIMERS = add(new EventTimers());
