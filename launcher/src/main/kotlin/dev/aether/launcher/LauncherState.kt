@@ -39,7 +39,7 @@ data class Ver(val mc: String, val loader: String)
 
 enum class Tab(private val ru: String, private val en: String) {
 	Play("Играть", "Play"), Mods("Моды", "Mods"), Catalog("Каталог", "Catalog"), Packs("Ресурспаки", "Resource Packs"),
-	Console("Консоль", "Console"), Load("Нагрузка", "Load"), Settings("Параметры", "Settings"), Shaders("Шейдеры", "Shaders"),
+	Console("Консоль", "Console"), Report("Отчёт", "Report"), Load("Нагрузка", "Load"), Settings("Параметры", "Settings"), Shaders("Шейдеры", "Shaders"),
 	Worlds("Миры", "Worlds"), Shots("Галерея", "Gallery");
 
 	val title get() = tr(ru, en)
@@ -114,6 +114,7 @@ class LauncherState {
 		private set
 	/** Whether the gallery shows replays rather than screenshots. */
 	var replaysShown by mutableStateOf(false)
+	var reportView by mutableStateOf(ReportView.Day)
 	/** What the last update brought, until the card with it is closed. */
 	var changes by mutableStateOf<List<Changes.Entry>>(emptyList())
 		private set
@@ -216,6 +217,9 @@ class LauncherState {
 	fun playing(name: String = profile) = runs[name]?.isAlive == true
 
 	val playingCount: Int get() = runs.values.count { it.isAlive }
+
+	/** Whether anyone can see the window: not in the notification area and not minimized. */
+	val onScreen: Boolean get() = window?.let { it.isShowing && it.extendedState and Frame.ICONIFIED == 0 } ?: true
 
 	fun guarded(name: String = profile) = pref("guard", name, "false") == "true"
 
@@ -371,6 +375,7 @@ class LauncherState {
 		stopping.remove(name)
 		closedOnPurpose.remove(name)
 		running.add(name, run)
+		journal(name, "launch")
 		follow(name, run, keepOutput)
 		refresh()
 		return process
@@ -391,6 +396,11 @@ class LauncherState {
 	}
 
 	private fun installerOf(name: String) = Installer(ver.mc).apply { profile = name }
+
+	fun gameOf(name: String): Path = installerOf(name).game()
+
+	/** What only the launcher knows about a game goes into the journal next to the client's own lines. */
+	private fun journal(name: String, type: String, vararg fields: Pair<String, Any?>) = Journal.add(gameOf(name), type, *fields)
 
 	/** The end of a game's log file, for a game whose output nobody read. */
 	private fun logOf(name: String, startedAt: Long): String = runCatching {
@@ -430,6 +440,7 @@ class LauncherState {
 				val ready = game.prepare {}
 				val shown = name == profile
 				val process = launch(name, ready, null, shown, keepEco = true)
+				journal(name, "restart", "attempt" to times.size)
 				if (shown) ui { console.attach(process, name) }
 				sayStarted(tr("Сторож перезапустил «${profileName(name)}»", "Watchdog restarted ${profileName(name)}"), ready)
 			} catch (e: Exception) {
@@ -565,8 +576,7 @@ class LauncherState {
 	 * Asks the game to close the way its own window button does, so the world and the settings are saved. A game that
 	 * doesn't answer (still loading, or hung) is ended by force: at once on a second press, otherwise after a while.
 	 */
-	fun stopGame() {
-		val name = profile
+	fun stopGame(name: String = profile) {
 		val run = runs[name]
 		if (run == null || !run.isAlive) {
 			say(tr("Игра этого профиля не запущена", "This profile's game isn't running"), Aether.Muted)
@@ -577,6 +587,7 @@ class LauncherState {
 			run.handle.destroyForcibly()
 			return
 		}
+		journal(name, "closed")
 		say(tr("Закрываю игру: ${profileName(name)}", "Closing the game: ${profileName(name)}"), Aether.Muted)
 		// a game ended by force would take itself back to the server on the next start
 		run.exit.thenRun { runCatching { Files.deleteIfExists(installerOf(name).game().resolve("config/aether/session.json")) } }
@@ -843,6 +854,7 @@ class LauncherState {
 
 	fun ended(name: String, code: Int, startedAt: Long, output: String) {
 		if (closedOnPurpose.remove(name)) {
+			journal(name, "exit", "code" to code, "crashed" to false)
 			say(tr("Игра закрыта", "Game closed"), Aether.Muted)
 			return
 		}
@@ -863,6 +875,7 @@ class LauncherState {
 		} catch (e: Exception) {
 			record(e)
 		}
+		if (code == 0 && crash == null) journal(name, "exit", "code" to 0, "crashed" to false)
 		recording?.takeIf { it.first == name }?.second?.let { recorded ->
 			if (!Files.isRegularFile(recorded)) return@let
 			console.note(tr("Профиль записан: $recorded", "Profile recorded: $recorded"))
@@ -876,7 +889,9 @@ class LauncherState {
 			say(tr("Игра закрыта", "Game closed"), Aether.Muted)
 			return
 		}
-		console.problem = analyze(own, output, crash, own.game().resolve("logs").resolve("latest.log"), code).copy(profile = name)
+		val problem = analyze(own, output, crash, own.game().resolve("logs").resolve("latest.log"), code).copy(profile = name)
+		journal(name, "exit", "code" to code, "crashed" to true, "why" to problem.title)
+		console.problem = problem
 		// another profile's crash waits on the Console page instead of taking the player there
 		if (name == profile) go(Nav(Tab.Console))
 		else say(tr("«${profileName(name)}» вылетел: причина на вкладке «Консоль»", "${profileName(name)} crashed: the cause is on the Console page"), Aether.Bad)
