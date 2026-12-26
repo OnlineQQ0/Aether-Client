@@ -45,8 +45,11 @@ enum class Tab(private val ru: String, private val en: String) {
 	val title get() = tr(ru, en)
 }
 
-/** A place in the launcher, for back and forward: a tab, optionally a project page, one mod's version list, a replay being cut or a screenshot being edited on it. */
-data class Nav(val tab: Tab, val project: String? = null, val versionsOf: Installer.Mod? = null, val replay: Path? = null, val picture: Path? = null)
+/** A place in the launcher, for back and forward: a tab, optionally a project page, one mod's version list, a replay being cut, a screenshot being edited or the disk space on it. */
+data class Nav(
+	val tab: Tab, val project: String? = null, val versionsOf: Installer.Mod? = null, val replay: Path? = null, val picture: Path? = null,
+	val space: Boolean = false,
+)
 
 /** What went wrong with the game, in plain words, and what can be done about it. */
 data class Problem(val title: String, val detail: String, val suspect: Installer.Mod?, val file: Path?, val profile: String = "")
@@ -316,7 +319,7 @@ class LauncherState {
 
 	private fun direction(from: Nav, to: Nav) = when {
 		to.tab != from.tab -> if (to.tab.ordinal > from.tab.ordinal) 1 else -1
-		to.project != null || to.versionsOf != null || to.replay != null || to.picture != null -> 1
+		to.project != null || to.versionsOf != null || to.replay != null || to.picture != null || to.space -> 1
 		else -> -1
 	}
 
@@ -660,6 +663,12 @@ class LauncherState {
 			prefs.setProperty(k.removeSuffix(from) + to, prefs.getProperty(k))
 			prefs.remove(k)
 		}
+	}
+
+	/** The launcher settings of a removed profile go with it when it is deleted. */
+	internal fun forgetSettings(folder: String) {
+		prefs.stringPropertyNames().filter { it.endsWith("@$folder") }.forEach(prefs::remove)
+		storePrefs()
 	}
 
 	/** The profile's own launcher settings that travel with it in a profile file. */

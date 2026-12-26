@@ -251,6 +251,7 @@ private fun Page(state: LauncherState, nav: Nav) {
 		nav.project != null -> DetailPage(state, nav.project)
 		nav.replay != null -> TrimPage(state, nav.replay)
 		nav.picture != null -> EditPage(state, nav.picture)
+		nav.space -> SpacePage(state)
 		nav.tab == Tab.Mods && nav.versionsOf != null -> VersionsPage(state, nav.versionsOf)
 		else -> when (nav.tab) {
 			Tab.Play -> PlayPage(state)

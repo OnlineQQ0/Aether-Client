@@ -20,7 +20,8 @@ object Replays {
 
 	val folder: Path = Path.of(System.getProperty("user.home"), "Videos", "Aether")
 	private val ffmpeg: Path get() = Installer.home().resolve("tools").resolve("ffmpeg").resolve("ffmpeg.exe")
-	private val cache = Path.of(System.getProperty("java.io.tmpdir"), "aether-launcher-replays")
+	/** Covers and keyframes; they are made again when they are gone. */
+	val cache: Path = Path.of(System.getProperty("java.io.tmpdir"), "aether-launcher-replays")
 	/** Each ffmpeg decodes on several threads already, so a page of clips doesn't start them all at once. */
 	private val slots = Semaphore(2)
 
