@@ -390,7 +390,7 @@ class LauncherState {
 		}
 	}
 
-	private fun installerOf(name: String) = Installer(ver.mc).apply { profile = name }
+	internal fun installerOf(name: String) = Installer(ver.mc).apply { profile = name }
 
 	/** The end of a game's log file, for a game whose output nobody read. */
 	private fun logOf(name: String, startedAt: Long): String = runCatching {

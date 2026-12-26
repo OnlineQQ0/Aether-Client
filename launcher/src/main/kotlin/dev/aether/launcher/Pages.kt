@@ -78,6 +78,7 @@ fun PlayPage(state: LauncherState) {
 	var copyFrom by remember { mutableStateOf<String?>(null) }
 	var newName by remember { mutableStateOf("") }
 	var restoring by remember { mutableStateOf(false) }
+	var carrying by remember { mutableStateOf(false) }
 	Box(Modifier.fillMaxSize()) {
 		if (installed) {
 			Row(Modifier.at(24, 31), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -89,6 +90,7 @@ fun PlayPage(state: LauncherState) {
 						renaming = false
 						copyFrom = null
 						restoring = false
+						carrying = false
 						state.switchProfile(name)
 					}
 				}
@@ -106,13 +108,22 @@ fun PlayPage(state: LauncherState) {
 					add(MenuItem(tr("Новый — копия…", "New, a copy…"), !state.busy) {
 						renaming = false
 						restoring = false
+						carrying = false
 						copyFrom = state.profile
 					})
 					add(MenuItem(tr("Новый — лёгкий", "New, light"), !state.busy) { state.newProfile(true) })
+					if (state.profiles().size > 1) add(MenuItem(tr("Настройки в другие…", "Settings to others…"), !state.busy) {
+						renaming = false
+						restoring = false
+						copyFrom = null
+						carrying = true
+					})
+					if (state.canUndoSettings()) add(MenuItem(tr("Вернуть настройки", "Undo carrying over"), !state.busy) { state.undoSettings() })
 					if (state.profile.isNotEmpty()) add(MenuItem(tr("Переименовать", "Rename"), !state.busy) {
 						newName = state.profile
 						copyFrom = null
 						restoring = false
+						carrying = false
 						renaming = true
 					})
 					add(MenuItem(tr("Сохранить в файл", "Save to file"), !state.busy) { state.exportProfile() })
@@ -121,6 +132,7 @@ fun PlayPage(state: LauncherState) {
 					if (Installer.removed().isNotEmpty()) add(MenuItem(tr("Вернуть убранный…", "Bring one back…"), !state.busy) {
 						renaming = false
 						copyFrom = null
+						carrying = false
 						restoring = true
 					})
 				}
@@ -157,6 +169,8 @@ fun PlayPage(state: LauncherState) {
 					}
 					AetherButton(tr("Отмена", "Cancel"), Kind.Glass, Modifier.padding(start = 8.dp).size(100.dp, 32.dp)) { restoring = false }
 				}
+			} else if (carrying) {
+				CarryRow(state, Modifier.at(28, 114, PW - 56)) { carrying = false }
 			} else if (renaming) {
 				Field(newName, { newName = it }, tr("Новое имя профиля", "New profile name"), Modifier.at(28, 112, 300, 36)) {
 					renaming = false
@@ -489,4 +503,4 @@ fun WorldsPage(state: LauncherState) {
 
 /** A row that scrolls sideways follows the plain wheel too; on its own it answers only to Shift and the wheel. */
 @OptIn(ExperimentalComposeUiApi::class)
-private fun Modifier.wheelAcross(row: LazyListState) = onPointerEvent(PointerEventType.Scroll) { row.dispatchRawDelta(it.changes.first().scrollDelta.y * 60.dp.toPx()) }
+internal fun Modifier.wheelAcross(row: LazyListState) = onPointerEvent(PointerEventType.Scroll) { row.dispatchRawDelta(it.changes.first().scrollDelta.y * 60.dp.toPx()) }
