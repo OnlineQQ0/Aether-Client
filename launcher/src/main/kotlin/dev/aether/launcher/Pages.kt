@@ -79,6 +79,15 @@ fun PlayPage(state: LauncherState) {
 	var newName by remember { mutableStateOf("") }
 	var restoring by remember { mutableStateOf(false) }
 	var carrying by remember { mutableStateOf(false) }
+	var saving by remember { mutableStateOf(false) }
+	/** Only one row of choices is open under the buttons at a time. */
+	fun closeRows() {
+		renaming = false
+		copyFrom = null
+		restoring = false
+		carrying = false
+		saving = false
+	}
 	Box(Modifier.fillMaxSize()) {
 		if (installed) {
 			Row(Modifier.at(24, 31), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -87,10 +96,7 @@ fun PlayPage(state: LauncherState) {
 					val live = remember(state.revision, name) { state.playing(name) }
 					val eco = remember(state.revision, name) { live && state.eco(name) }
 					AetherButton(state.profileName(name), Kind.Chip, Modifier.height(30.dp).padding(horizontal = 0.dp), selected = name == state.profile, live = live, eco = eco) {
-						renaming = false
-						copyFrom = null
-						restoring = false
-						carrying = false
+						closeRows()
 						state.switchProfile(name)
 					}
 				}
@@ -106,33 +112,29 @@ fun PlayPage(state: LauncherState) {
 						add(MenuItem(if (all) tr("Выключить эко всем", "Eco off for all") else tr("Эко для всех", "Eco for all")) { state.setEcoAll(!all) })
 					}
 					add(MenuItem(tr("Новый — копия…", "New, a copy…"), !state.busy) {
-						renaming = false
-						restoring = false
-						carrying = false
+						closeRows()
 						copyFrom = state.profile
 					})
 					add(MenuItem(tr("Новый — лёгкий", "New, light"), !state.busy) { state.newProfile(true) })
 					if (state.profiles().size > 1) add(MenuItem(tr("Настройки в другие…", "Settings to others…"), !state.busy) {
-						renaming = false
-						restoring = false
-						copyFrom = null
+						closeRows()
 						carrying = true
 					})
 					if (state.canUndoSettings()) add(MenuItem(tr("Вернуть настройки", "Undo carrying over"), !state.busy) { state.undoSettings() })
 					if (state.profile.isNotEmpty()) add(MenuItem(tr("Переименовать", "Rename"), !state.busy) {
+						closeRows()
 						newName = state.profile
-						copyFrom = null
-						restoring = false
-						carrying = false
 						renaming = true
 					})
 					add(MenuItem(tr("Сохранить в файл", "Save to file"), !state.busy) { state.exportProfile() })
+					add(MenuItem(tr("Сохранить всё…", "Save everything…"), !state.busy) {
+						closeRows()
+						saving = true
+					})
 					add(MenuItem(tr("Добавить из файла", "Add from file"), !state.busy) { state.importProfile() })
 					if (state.profile.isNotEmpty()) add(MenuItem(tr("Убрать", "Remove"), !state.busy) { state.removeProfile() })
 					if (Installer.removed().isNotEmpty()) add(MenuItem(tr("Вернуть убранный…", "Bring one back…"), !state.busy) {
-						renaming = false
-						copyFrom = null
-						carrying = false
+						closeRows()
 						restoring = true
 					})
 				}
@@ -171,6 +173,8 @@ fun PlayPage(state: LauncherState) {
 				}
 			} else if (carrying) {
 				CarryRow(state, Modifier.at(28, 114, PW - 56)) { carrying = false }
+			} else if (saving) {
+				MovingRow(state, Modifier.at(28, 114, PW - 56)) { saving = false }
 			} else if (renaming) {
 				Field(newName, { newName = it }, tr("Новое имя профиля", "New profile name"), Modifier.at(28, 112, 300, 36)) {
 					renaming = false
@@ -208,6 +212,7 @@ fun PlayPage(state: LauncherState) {
 			playing -> AetherButton(tr("Остановить", "Stop"), Kind.Primary, Modifier.at(28, PH - 104, 196, 48)) { state.stopGame() }
 			else -> AetherButton(tr("Играть", "Play"), Kind.Primary, Modifier.at(28, PH - 104, 196, 48), !state.busy) { state.play() }
 		}
+		if (!installed) AetherButton(tr("Из файла", "From a file"), Kind.Glass, Modifier.at(236, PH - 98, 124, 36), !state.busy) { state.importProfile() }
 		if (installed) {
 			Field(state.nick, { state.nick = it }, tr("Ник", "Nick"), Modifier.at(236, PH - 98, 176, 36))
 			AetherButton(tr("Ускорение", "Boost"), Kind.Glass, Modifier.at(420, PH - 98, 124, 36), !state.busy) { state.boost() }

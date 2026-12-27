@@ -259,6 +259,7 @@ private fun Page(state: LauncherState, nav: Nav) {
 			Tab.Catalog -> CatalogPage(state)
 			Tab.Packs -> PacksPage(state)
 			Tab.Console -> ConsolePage(state)
+			Tab.Report -> ReportPage(state)
 			Tab.Load -> LoadPage(state)
 			Tab.Settings -> SettingsPage(state)
 			Tab.Shaders -> ShadersPage(state)
@@ -270,7 +271,7 @@ private fun Page(state: LauncherState, nav: Nav) {
 
 /** The sections down the side panel in groups, a thin line between groups; null is a line. */
 private val SECTIONS = listOf(
-	Tab.Play, null, Tab.Mods, Tab.Catalog, Tab.Packs, Tab.Shaders, null, Tab.Worlds, Tab.Shots, null, Tab.Console, Tab.Load, Tab.Settings,
+	Tab.Play, null, Tab.Mods, Tab.Catalog, Tab.Packs, Tab.Shaders, null, Tab.Worlds, Tab.Shots, null, Tab.Console, Tab.Report, Tab.Load, Tab.Settings,
 )
 private const val SECTIONS_Y = 190
 private const val ROW = 32

@@ -32,7 +32,7 @@ object ProfileFile {
 	private val folders = listOf("config", "resourcepacks", "shaderpacks")
 	private val files = listOf("options.txt", "servers.dat", "optionsshaders.txt")
 	/** Passwords, sign-ins and where the game last was, by the names of the files, because other mods keep theirs in config too (ViaFabricPlus: accounts.json). */
-	private val PRIVATE = Regex("login|account|session|token|credential|password", RegexOption.IGNORE_CASE)
+	internal val PRIVATE = Regex("login|account|session|token|credential|password", RegexOption.IGNORE_CASE)
 	/** What the client writes down about the player's games: messages, places, pictures, the servers' prices. */
 	val DIARY = listOf("aether/journal", "aether/answer", "aether/chests", "aether/prices")
 
@@ -42,47 +42,56 @@ object ProfileFile {
 	 */
 	data class Imported(val name: String, val settings: Map<String, String>, val unknown: Int, val refused: Int)
 
-	fun export(installer: Installer, name: String, settings: Map<String, String>, target: Path, progress: (String) -> Unit) {
+	fun export(installer: Installer, name: String, settings: Map<String, String>, target: Path, progress: (String) -> Unit) =
+		ZipOutputStream(Files.newOutputStream(target)).use { zip ->
+			writeProfile(zip, "", installer, name, settings, progress) { put ->
+				for (folder in folders) {
+					val from = installer.game().resolve(folder)
+					if (!from.isDirectory()) continue
+					progress(tr("Кладу в файл $folder", "Adding $folder"))
+					for (file in from.walk().filter { it.isRegularFile() }) {
+						val inside = from.relativize(file).toString().replace('\\', '/')
+						// they and what happened in the game belong to this computer, not to a shared profile
+						if (folder == "config" && (PRIVATE.containsMatchIn(file.name) || DIARY.any { inside.startsWith("$it/") })) continue
+						put("$folder/$inside", file)
+					}
+				}
+				files.map { installer.game().resolve(it) }.filter { it.isRegularFile() }.forEach { put(it.name, it) }
+			}
+		}
+
+	/** One profile at a place inside the archive: its mods as links or files, whatever [others] puts in, and the manifest that lists it all. */
+	internal fun writeProfile(
+		zip: ZipOutputStream, at: String, installer: Installer, name: String, settings: Map<String, String>, progress: (String) -> Unit,
+		others: ((String, Path) -> Unit) -> Unit,
+	) {
 		val jars = installer.list().filter { !it.isAether }.map { it.file }
 		progress(tr("Ищу моды на Modrinth", "Looking up mods on Modrinth"))
 		val links = Modrinth.links(jars)
 		val mods = JsonArray()
+		for (jar in jars) {
+			val file = jar.name
+			val mod = JsonObject().apply { addProperty("file", file) }
+			val link = links[jar]
+			if (link != null) {
+				mod.addProperty("url", link.url)
+				mod.addProperty("sha1", link.sha1)
+			} else {
+				progress(tr("Кладу в файл $file", "Adding $file"))
+				zip.put("${at}files/mods/$file", jar)
+			}
+			mods.add(mod)
+		}
+		others { inside, file -> zip.put("${at}files/$inside", file) }
 		val manifest = JsonObject().apply {
 			addProperty("name", name)
 			addProperty("minecraft", "1.21.11")
 			add("settings", JsonObject().apply { settings.forEach(::addProperty) })
+			add("mods", mods)
 		}
-		ZipOutputStream(Files.newOutputStream(target)).use { zip ->
-			for (jar in jars) {
-				val file = jar.name
-				val mod = JsonObject().apply { addProperty("file", file) }
-				val link = links[jar]
-				if (link != null) {
-					mod.addProperty("url", link.url)
-					mod.addProperty("sha1", link.sha1)
-				} else {
-					progress(tr("Кладу в файл $file", "Adding $file"))
-					zip.put("files/mods/$file", jar)
-				}
-				mods.add(mod)
-			}
-			manifest.add("mods", mods)
-			for (folder in folders) {
-				val from = installer.game().resolve(folder)
-				if (!from.isDirectory()) continue
-				progress(tr("Кладу в файл $folder", "Adding $folder"))
-				for (file in from.walk().filter { it.isRegularFile() }) {
-					val inside = from.relativize(file).toString().replace('\\', '/')
-					// they and what happened in the game belong to this computer, not to a shared profile
-					if (folder == "config" && (PRIVATE.containsMatchIn(file.name) || DIARY.any { inside.startsWith("$it/") })) continue
-					zip.put("files/$folder/$inside", file)
-				}
-			}
-			files.map { installer.game().resolve(it) }.filter { it.isRegularFile() }.forEach { zip.put("files/${it.name}", it) }
-			zip.putNextEntry(ZipEntry("manifest.json"))
-			zip.write(gson.toJson(manifest).toByteArray(Charsets.UTF_8))
-			zip.closeEntry()
-		}
+		zip.putNextEntry(ZipEntry("${at}manifest.json"))
+		zip.write(gson.toJson(manifest).toByteArray(Charsets.UTF_8))
+		zip.closeEntry()
 	}
 
 	private fun ZipOutputStream.put(entry: String, file: Path) {
@@ -93,27 +102,39 @@ object ProfileFile {
 
 	/** Unpacks a profile file into a new profile next to the others; mods given as links are downloaded and checked. */
 	fun importFrom(source: Path, taken: List<String>, progress: (String) -> Unit): Imported {
+		val stage = unpack(source) { it == "manifest.json" || it.startsWith("files/") }
+		return settle(stage, taken, progress).also { Installer.deleteTree(stage) }
+	}
+
+	/** Unpacks the wanted entries into a folder on the launcher's own drive, emptied first. */
+	internal fun unpack(source: Path, wanted: (String) -> Boolean): Path {
 		val stage = Installer.home().resolve("instances-import")
 		Installer.deleteTree(stage)
 		stage.createDirectories()
-		var manifest: JsonObject? = null
-		ZipInputStream(Files.newInputStream(source)).use { zip ->
+		ZipInputStream(Files.newInputStream(source).buffered()).use { zip ->
 			while (true) {
 				val entry = zip.nextEntry ?: break
-				if (entry.isDirectory) continue
-				if (entry.name == "manifest.json") {
-					manifest = JsonParser.parseString(String(zip.readAllBytes(), Charsets.UTF_8)).asJsonObject
-					continue
-				}
-				if (!entry.name.startsWith("files/")) continue
-				val out = stage.resolve(entry.name.removePrefix("files/")).normalize()
+				if (entry.isDirectory || !wanted(entry.name)) continue
+				val out = stage.resolve(entry.name).normalize()
 				// a name like ../../x would write outside the profile
 				if (!out.startsWith(stage)) throw IOException(tr("В файле профиля неправильный путь: ${entry.name}", "The profile file has a bad path: ${entry.name}"))
 				out.parent.createDirectories()
 				out.outputStream().use { zip.transferTo(it) }
+				if (Thread.interrupted()) throw InterruptedException()
 			}
 		}
-		val found = manifest ?: throw IOException(tr("Это не файл профиля Aether: в нём нет manifest.json", "This isn't an Aether profile file: it has no manifest.json"))
+		return stage
+	}
+
+	/**
+	 * Makes a profile of an unpacked one: downloads the mods given as links and moves the folder to its place, next to
+	 * the others unless [target] says where.
+	 */
+	internal fun settle(from: Path, taken: List<String>, progress: (String) -> Unit, target: Path? = null): Imported {
+		val manifest = from.resolve("manifest.json")
+		if (!manifest.isRegularFile()) throw IOException(tr("Это не файл профиля Aether: в нём нет manifest.json", "This isn't an Aether profile file: it has no manifest.json"))
+		val found = JsonParser.parseString(Files.readString(manifest)).asJsonObject
+		val stage = from.resolve("files")
 		val modsDir = stage.resolve("mods").createDirectories()
 		// jars that came inside the file: only those Modrinth knows by hash stay on, the rest wait for the player
 		val packed = modsDir.listDirectoryEntries("*.jar")
@@ -128,7 +149,7 @@ object ProfileFile {
 			if (!mod.has("url")) return@forEachIndexed
 			val file = Path.of(mod.get("file").asString).name
 			// the link and its hash both come from the file, so only Modrinth's own storage is trusted
-			if (!mod.get("url").asString.startsWith("https://cdn.modrinth.com/") || !file.endsWith(".jar")) {
+			if (!mod.get("url").asString.startsWith("https://cdn.modrinth.com/") || !file.removeSuffix(".disabled").endsWith(".jar")) {
 				refused++
 				return@forEachIndexed
 			}
@@ -142,9 +163,9 @@ object ProfileFile {
 		var name = base
 		var n = 2
 		while (name in taken || name == "Основной" || name == "Main") name = "$base ${n++}"
-		val target = Installer.home().resolve("instances").resolve(name)
-		target.parent.createDirectories()
-		stage.moveTo(target)
+		val place = target ?: Installer.home().resolve("instances").resolve(name)
+		place.parent.createDirectories()
+		stage.moveTo(place)
 		val settings = found.getAsJsonObject("settings")?.entrySet()?.associate { it.key to it.value.asString } ?: emptyMap()
 		return Imported(name, settings, unknown.size, refused)
 	}

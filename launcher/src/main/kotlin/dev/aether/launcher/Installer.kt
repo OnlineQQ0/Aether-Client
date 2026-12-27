@@ -439,9 +439,12 @@ class Installer(private val mc: String) {
 
 		/** Takes a profile away: its folder is moved to "instances-removed", nothing is deleted. Returns the folder's new name. */
 		fun removeProfile(name: String): String {
-			val dir = home().resolve("instances-removed").createDirectories()
-			return home().resolve("instances").resolve(name).moveTo(dir.resolve(name + "-" + LocalDateTime.now().format(REMOVED_AT))).name
+			return putAside(home().resolve("instances").resolve(name), name).name
 		}
+
+		/** Moves a game folder to the removed ones, from where it can be brought back as a profile of that name. */
+		fun putAside(folder: Path, name: String): Path =
+			folder.moveTo(home().resolve("instances-removed").createDirectories().resolve(name + "-" + LocalDateTime.now().format(REMOVED_AT)))
 
 		/** A profile that was taken away: its folder in "instances-removed", its name and when that was. */
 		data class Removed(val folder: Path, val name: String, val at: LocalDateTime)
@@ -466,12 +469,13 @@ class Installer(private val mc: String) {
 		}
 
 		/** What a file dropped on the launcher is, by what is inside it. */
-		enum class Kind { Mod, Pack, Shader, Profile }
+		enum class Kind { Mod, Pack, Shader, Profile, Everything }
 
 		fun kindOf(file: Path): Kind? = runCatching {
 			ZipFile(file.toFile()).use { zip ->
 				when {
 					file.name.endsWith(".jar", ignoreCase = true) -> Kind.Mod
+					zip.getEntry("launcher.json") != null && zip.getEntry("profiles/0/manifest.json") != null -> Kind.Everything
 					zip.getEntry("manifest.json") != null && zip.stream().anyMatch { it.name.startsWith("files/") } -> Kind.Profile
 					zip.stream().anyMatch { it.name.startsWith("shaders/") } -> Kind.Shader
 					zip.getEntry("pack.mcmeta") != null -> Kind.Pack

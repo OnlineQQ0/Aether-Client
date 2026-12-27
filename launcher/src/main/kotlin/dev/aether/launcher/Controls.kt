@@ -62,6 +62,8 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -208,13 +210,14 @@ fun Toggle(on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Un
 	)
 }
 
-/** A pill text field on a sunken ground; the outline brightens while typing. */
+/** A pill text field on a sunken ground; the outline brightens while typing. secret: dots instead of the text. */
 @Composable
 fun Field(
 	value: String,
 	onValueChange: (String) -> Unit,
 	placeholder: String,
 	modifier: Modifier = Modifier,
+	secret: Boolean = false,
 	onSubmit: (() -> Unit)? = null,
 ) {
 	val source = remember { MutableInteractionSource() }
@@ -226,6 +229,7 @@ fun Field(
 		singleLine = true,
 		textStyle = Aether.body(),
 		cursorBrush = SolidColor(Aether.Text),
+		visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
 		interactionSource = source,
 		modifier = modifier.onPreviewKeyEvent {
 			if (onSubmit != null && it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.NumPadEnter)) {

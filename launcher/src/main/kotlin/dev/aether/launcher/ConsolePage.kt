@@ -3,8 +3,7 @@ package dev.aether.launcher
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.LocalScrollbarStyle
 import androidx.compose.foundation.VerticalScrollbar
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
@@ -26,8 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -72,11 +68,13 @@ fun ConsolePage(state: LauncherState) {
 
 @Composable
 private fun ProblemCard(state: LauncherState, problem: Problem) {
-	val shape = RoundedCornerShape(8.dp)
-	Box(Modifier.at(28, 48, PW - 56, 122).clip(shape).background(Color(0xFF3A1620)).border(1.dp, Aether.Bad.copy(alpha = 150 / 255f), shape)) {
+	Box(Modifier.at(28, 48, PW - 56, 122).drawBehind { glassPlate(0f) }) {
 		Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp)) {
-			Label(if (problem.profile == state.profile) problem.title else state.profileName(problem.profile) + "  ·  " + problem.title, Aether.bold(14.5.sp))
-			BasicText(problem.detail, style = Aether.body(12.5.sp, Color(0xFFE3C6CC)), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+			Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+				Dot(Aether.Bad)
+				Label(if (problem.profile == state.profile) problem.title else state.profileName(problem.profile) + "  ·  " + problem.title, Aether.bold(14.5.sp))
+			}
+			BasicText(problem.detail, style = Aether.body(12.5.sp, Aether.Muted), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 		}
 		Row(Modifier.at(16, 76)) {
 			problem.suspect?.let { mod ->

@@ -20,12 +20,14 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.time.Instant
 import java.time.LocalDateTime
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Properties
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlinx.coroutines.CancellationException
@@ -43,7 +45,7 @@ data class Ver(val mc: String, val loader: String)
 
 enum class Tab(private val ru: String, private val en: String) {
 	Play("Играть", "Play"), Mods("Моды", "Mods"), Catalog("Каталог", "Catalog"), Packs("Ресурспаки", "Resource Packs"),
-	Console("Консоль", "Console"), Load("Нагрузка", "Load"), Settings("Параметры", "Settings"), Shaders("Шейдеры", "Shaders"),
+	Console("Консоль", "Console"), Report("Отчёт", "Report"), Load("Нагрузка", "Load"), Settings("Параметры", "Settings"), Shaders("Шейдеры", "Shaders"),
 	Worlds("Миры", "Worlds"), Shots("Галерея", "Gallery");
 
 	val title get() = tr(ru, en)
@@ -123,10 +125,12 @@ class LauncherState {
 
 	val console = ConsoleState(this)
 	val catalog = CatalogState(this)
+	val telegram = Telegram(this)
 	var signInHint by mutableStateOf("")
 		private set
 	/** Whether the gallery shows replays rather than screenshots. */
 	var replaysShown by mutableStateOf(false)
+	var reportView by mutableStateOf(ReportView.Day)
 	/** What the last update brought, until the card with it is closed. */
 	var changes by mutableStateOf<List<Changes.Entry>>(emptyList())
 		private set
@@ -234,6 +238,12 @@ class LauncherState {
 
 	val playingCount: Int get() = runs.values.count { it.isAlive }
 
+	/** When a running game was started; null when it isn't running or Windows won't say. */
+	fun runningSince(name: String): Long? = runs[name]?.takeIf { it.isAlive }?.startedAt?.takeIf { it > 0 }
+
+	/** Whether anyone can see the window: not in the notification area and not minimized. */
+	val onScreen: Boolean get() = window?.let { it.isShowing && it.extendedState and Frame.ICONIFIED == 0 } ?: true
+
 	fun guarded(name: String = profile) = pref("guard", name, "false") == "true"
 
 	fun autostarts(name: String = profile) = pref("autostart", name, "false") == "true"
@@ -259,7 +269,7 @@ class LauncherState {
 
 	fun refresh() = ui { revision++ }
 
-	private fun ui(block: () -> Unit) {
+	fun ui(block: () -> Unit) {
 		if (SwingUtilities.isEventDispatchThread()) block() else SwingUtilities.invokeLater(block)
 	}
 
@@ -388,6 +398,7 @@ class LauncherState {
 		stopping.remove(name)
 		closedOnPurpose.remove(name)
 		running.add(name, run)
+		journal(name, "launch")
 		follow(name, run, keepOutput)
 		refresh()
 		return process
@@ -441,6 +452,11 @@ class LauncherState {
 
 	internal fun installerOf(name: String) = Installer(ver.mc).apply { profile = name }
 
+	fun gameOf(name: String): Path = installerOf(name).game()
+
+	/** What only the launcher knows about a game goes into the journal next to the client's own lines; the bot hears of it at once. */
+	private fun journal(name: String, type: String, vararg fields: Pair<String, Any?>) = Journal.add(gameOf(name), type, *fields) { telegram.look(name) }
+
 	/** The end of a game's log file, for a game whose output nobody read. */
 	private fun logOf(name: String, startedAt: Long): String = runCatching {
 		val file = installerOf(name).game().resolve("logs").resolve("latest.log")
@@ -479,6 +495,7 @@ class LauncherState {
 				val ready = game.prepare {}
 				val shown = name == profile
 				val process = launch(name, ready, null, shown, keepEco = true)
+				journal(name, "restart", "attempt" to times.size)
 				if (shown) ui { console.attach(process, name) }
 				sayStarted(tr("Сторож перезапустил «${profileName(name)}»", "Watchdog restarted ${profileName(name)}"), ready)
 			} catch (e: Exception) {
@@ -613,28 +630,30 @@ class LauncherState {
 	/**
 	 * Asks the game to close the way its own window button does, so the world and the settings are saved. A game that
 	 * doesn't answer (still loading, or hung) is ended by force: at once on a second press, otherwise after a while.
+	 * Returns the game's end to wait for, or null when it isn't running.
 	 */
-	fun stopGame() {
-		val name = profile
+	fun stopGame(name: String = profile): Future<Int>? {
 		val run = runs[name]
 		if (run == null || !run.isAlive) {
 			say(tr("Игра этого профиля не запущена", "This profile's game isn't running"), Aether.Muted)
-			return
+			return null
 		}
 		// a round of the search that plays itself is over together with the search
 		if (searching && hunt?.profile == name && hunt?.played == false) {
 			cancel()
-			return
+			return run.exit
 		}
 		closedOnPurpose.add(name)
 		if (!stopping.add(name)) {
 			run.handle.destroyForcibly()
-			return
+			return run.exit
 		}
+		journal(name, "closed")
 		say(tr("Закрываю игру: ${profileName(name)}", "Closing the game: ${profileName(name)}"), Aether.Muted)
 		// a game ended by force would take itself back to the server on the next start
 		run.exit.thenRun { runCatching { Files.deleteIfExists(installerOf(name).game().resolve("config/aether/session.json")) } }
 		load { closeGame(run) }
+		return run.exit
 	}
 
 	/** Asks a game to close and waits for it, then ends it by force; an interruption ends it at once. */
@@ -689,7 +708,8 @@ class LauncherState {
 
 	fun renameProfile(newName: String) {
 		val from = profile
-		val to = newName.trim()
+		// Windows leaves out dots at the end of a folder's name: the profile would be called what no folder is
+		val to = newName.trim().trimEnd('.', ' ')
 		if (from.isEmpty()) {
 			say(tr("Основной профиль переименовать нельзя", "The main profile can't be renamed"), Aether.Muted)
 			return
@@ -748,12 +768,50 @@ class LauncherState {
 		}
 	}
 
+	/** Every profile in one file for another computer, with what [extras] names (see [Moving]). */
+	fun saveEverything(extras: Set<String>) {
+		if (playingCount > 0) {
+			say(tr("Сначала закрой игры: они ещё пишут свои файлы", "Close the games first: they are still writing their files"), Aether.Bad)
+			return
+		}
+		val dialog = FileDialog(window, tr("Сохранить всё в файл", "Save everything to a file"), FileDialog.SAVE)
+		dialog.file = "Aether ${LocalDate.now()}${Moving.SUFFIX}"
+		dialog.isVisible = true
+		val file = dialog.file ?: return
+		val target = Path.of(dialog.directory, if (file.endsWith(".zip")) file else file + Moving.SUFFIX)
+		run {
+			val all = profiles().map { profileName(it) to installerOf(it) }
+			Moving.save(target, all, extras, { key, name -> prefs.getProperty(if (name == null) key else key(key, name)) }) { say(it, Aether.Muted) }
+			say(tr("Всё сохранено в $target (${weight(Files.size(target))}). Паролей и аккаунтов в файле нет", "Everything saved to $target (${weight(Files.size(target))}). No passwords or accounts in it"), Aether.Ok)
+		}
+	}
+
+	/** Unpacks a file with everything from another computer. Runs on a worker thread. */
+	private fun takeEverything(from: Path) {
+		if (playingCount > 0) throw IOException(tr("сначала закрой игры", "close the games first"))
+		val got = Moving.take(from, installerOf("")) { say(it, Aether.Muted) }
+		got.settings?.forEach(prefs::setProperty)
+		for (one in got.profiles) one.settings.forEach { (key, value) -> if (value.isNotEmpty()) prefs.setProperty(key(key, one.name), value) }
+		storePrefs()
+		ui {
+			Lang.load(prefs.getProperty("language"))
+			select("")
+		}
+		val foreign = got.profiles.sumOf { it.unknown + it.refused }
+		say(
+			tr("Перенесено профилей: ${got.profiles.size}. ", "Profiles moved: ${got.profiles.size}. ") +
+				(if (foreign == 0) "" else tr("Модов не с Modrinth: $foreign, они выключены. ", "Mods not from Modrinth: $foreign, they are turned off. ")) +
+				tr("Войди в аккаунты заново", "Sign in to your accounts again"),
+			if (foreign == 0) Aether.Ok else Aether.Bad,
+		)
+	}
+
 	fun importProfile() {
 		val dialog = FileDialog(window, tr("Файл профиля Aether", "Aether profile file"), FileDialog.LOAD)
 		dialog.file = "*.zip"
 		dialog.isVisible = true
-		val file = dialog.file ?: return
-		run { takeProfile(Path.of(dialog.directory, file)) }
+		val file = Path.of(dialog.directory, dialog.file ?: return)
+		run { if (Installer.kindOf(file) == Installer.Companion.Kind.Everything) takeEverything(file) else takeProfile(file) }
 	}
 
 	/** Unpacks a profile file next to the other profiles. Runs on a worker thread. */
@@ -800,7 +858,7 @@ class LauncherState {
 	// ---- files from outside
 
 	/** Adds files dropped on the window or picked in a dialog: each goes where its contents belong. */
-	fun addFiles(files: List<Path>) = if (files.isEmpty() || !installed) Unit else run {
+	fun addFiles(files: List<Path>) = if (files.isEmpty() || !installed && files.none { Installer.kindOf(it) == Installer.Companion.Kind.Everything }) Unit else run {
 		val refused = mutableListOf<String>()
 		var added = ""
 		var count = 0
@@ -820,6 +878,11 @@ class LauncherState {
 					installer.addShader(file)
 					added = file.fileName.toString()
 					tab = Tab.Shaders
+				}
+				Installer.Companion.Kind.Everything -> {
+					takeEverything(file)
+					added = file.fileName.toString()
+					tab = Tab.Play
 				}
 				Installer.Companion.Kind.Profile -> {
 					takeProfile(file)
@@ -912,11 +975,13 @@ class LauncherState {
 
 	fun ended(name: String, code: Int, startedAt: Long, output: String) {
 		if (closedOnPurpose.remove(name)) {
+			journal(name, "exit", "code" to code, "crashed" to false)
 			say(tr("Игра закрыта", "Game closed"), Aether.Muted)
 			return
 		}
 		val own = installerOf(name)
 		val crash = crashReport(own, startedAt)
+		if (code == 0 && crash == null) journal(name, "exit", "code" to 0, "crashed" to false)
 		recording?.takeIf { it.first == name }?.second?.let { recorded ->
 			if (!Files.isRegularFile(recorded)) return@let
 			console.note(tr("Профиль записан: $recorded", "Profile recorded: $recorded"))
@@ -931,8 +996,10 @@ class LauncherState {
 			return
 		}
 		val crashedAt = crash?.toFile()?.lastModified() ?: System.currentTimeMillis()
-		console.problem = analyze(own, output, crash, own.game().resolve("logs").resolve("latest.log"), code)
+		val problem = analyze(own, output, crash, own.game().resolve("logs").resolve("latest.log"), code)
 			.copy(profile = name, late = playedFor(output, startedAt, crashedAt) > STEADY_MS, trace = traceOf(output, crash))
+		journal(name, "exit", "code" to code, "crashed" to true, "why" to problem.title)
+		console.problem = problem
 		// another profile's crash waits on the Console page instead of taking the player there
 		if (name == profile) go(Nav(Tab.Console))
 		else say(tr("«${profileName(name)}» вылетел: причина на вкладке «Консоль»", "${profileName(name)} crashed: the cause is on the Console page"), Aether.Bad)
@@ -976,6 +1043,8 @@ class LauncherState {
 			.takeLast(1_500).joinToString("\n")
 	}
 
+	private fun sentence(text: String) = if (text.isEmpty() || text.last() in ".!?") text else "$text."
+
 	/** Turns a log and a crash report into a readable cause. Known causes first, then the general case. */
 	private fun analyze(own: Installer, log: String, crash: Path?, logFile: Path, code: Int): Problem {
 		val report = crash?.let { runCatching { Files.readString(it) }.getOrNull() } ?: ""
@@ -1006,12 +1075,12 @@ class LauncherState {
 		if (crash != null) {
 			val what = Regex("(?m)^Description: (.+)$").find(report)?.groupValues?.get(1)?.trim() ?: tr("ошибка в Java", "a Java error")
 			val why = Regex("(?m)^([\\w.$]+(?:Exception|Error)[^\\r\\n]*)$").find(report)?.groupValues?.get(1)?.trim() ?: ""
-			return Problem(tr("Игра вылетела: $what", "The game crashed: $what"), why + blame, suspect ?: newest, file, unsure = suspect == null)
+			return Problem(tr("Игра вылетела: $what", "The game crashed: $what"), sentence(why) + blame, suspect ?: newest, file, unsure = suspect == null)
 		}
 		val error = log.lastIndexOf("/ERROR]")
 		if (error >= 0) {
 			val end = log.indexOf('\n', error).let { if (it < 0) log.length else it }
-			return Problem(tr("Игра завершилась с ошибкой", "The game ended with an error"), log.substring(error + 8, end).trim() + blame, suspect ?: newest, file, unsure = suspect == null)
+			return Problem(tr("Игра завершилась с ошибкой", "The game ended with an error"), sentence(log.substring(error + 8, end).trim()) + blame, suspect ?: newest, file, unsure = suspect == null)
 		}
 		return Problem(tr("Игра закрылась с кодом $code", "The game closed with code $code"), tr("Ошибки в выводе нет: игру закрыли принудительно или её остановила сама Java.$recent", "No error in the output: the game was force-closed or Java itself stopped it.$recent"), newest, file, unsure = true)
 	}

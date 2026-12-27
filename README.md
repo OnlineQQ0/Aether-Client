@@ -28,20 +28,29 @@ It fixes the small desyncs that cost fights, keeps you on the server when you're
 **For fights**
 - Hit, arrow, totem and hotbar slot fixes that remove client-side timing problems (they change what you see and when, never what the server accepts).
 - Trajectories for arrows, pearls, potions and wind charges, effect timers, item counters and a ping graph in a HUD you arrange by dragging.
+- Kits: save what you wear and carry, see at a glance what's missing, and have things put back in their slots.
+- A clip of every death, saved by itself.
 
 **For long sessions**
 - Server shortcuts: walk through a lobby menu once, and the client can do it again for you.
 - Auto reconnect that keeps trying after kicks, restarts and crashes, gets you back into your game mode, and stops for a ban.
 - Auto login for servers with `/login`, with the password encrypted for your computer and kept out of the chat history.
 - Eco mode from the launcher: a game left running draws almost nothing and barely touches the GPU.
+- A report of the night: time on the server, kicks, deaths and who dealt them, private messages, crashes. The same in Telegram through a bot of your own, with status, a picture, eco mode and Stop from the phone.
+
+**For chests and trade**
+- Chest memory: find any item in the chests you've opened, and have the nearest ones lit through walls.
+- Prices on auctions and in shops: the price per item, the cheapest lot, and what the thing usually goes for.
+- What's inside a shulker box as a grid in its tooltip.
 
 **For everything else**
 - Instant replay: the last minutes of play saved to mp4 with one key, encoded on the GPU, with the game's own sound and nothing else from the computer. The launcher's gallery shows the clips and trims them without re-encoding.
 - Notifications at the edge of the screen instead of chat spam, with a choice per kind.
+- A chat that remembers thousands of messages and searches them, and a volume slider for every single sound.
 - Motion blur, a custom sky with a living aurora, item physics, a flexible cape, an item editor, a packet log.
 - Three themes: Aether, Dark and Light.
 
-**The launcher** installs the game, Fabric, the client and your mods, keeps several profiles side by side, browses Modrinth, measures what each running game costs, restarts a crashed game, and ships a patched Java and FreeType so known exploits don't reach you.
+**The launcher** installs the game, Fabric, the client and your mods, keeps several profiles side by side, browses Modrinth, measures what each running game costs, and restarts a crashed one. It finds the mod that breaks the game by switching them off half by half, carries settings from one profile to the others, moves everything to another computer as one file, frees disk space, and crops, blurs and marks your screenshots. It ships a patched Java and FreeType so known exploits don't reach you.
 
 ## Getting it
 

@@ -98,6 +98,8 @@ object Launcher {
 					shown = this.window
 					if (state.installed) state.autostart()
 					state.discordLoop()
+					// a launcher started for a picture of itself must not take the bot away from the one in use
+					if (args.isEmpty()) state.telegram.start()
 				}
 				LaunchedEffect(inTray.value) { if (!inTray.value) this@Window.window.toFront() }
 				Shell(state, minimise = { if (state.flag("tray", true)) inTray.value = true else window.isMinimized = true }, close = { exitProcess(0) })
