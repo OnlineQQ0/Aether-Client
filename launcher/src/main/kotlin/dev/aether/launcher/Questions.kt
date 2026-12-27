@@ -27,11 +27,11 @@ object Questions {
 
 	/** Where each game is and how its player does; a game that doesn't answer in time is left out. */
 	fun status(games: Map<String, Path>): Map<String, JsonObject> {
-		val answers = games.mapValues { (_, game) -> answer(game, "status.json") }
-		ask(games.values, answers.values, "status")
-		wait(games.values, answers.values, 5)
+		val asked = ask(games.values, "status.json", "status")
+		wait(asked, 5)
 		return buildMap {
-			for ((name, file) in answers) {
+			for ((name, game) in games) {
+				val file = asked[game] ?: continue
 				val said = try {
 					JsonParser.parseString(Files.readString(file)) as? JsonObject
 				} catch (e: IOException) {
@@ -46,37 +46,41 @@ object Questions {
 
 	/** A picture of the game as JPEG, or null when it doesn't answer. One that saves power needs a few seconds to draw it. */
 	fun shot(game: Path): ByteArray? {
-		val file = answer(game, "shot.png")
-		ask(listOf(game), listOf(file), "shot")
-		wait(listOf(game), listOf(file), 10)
-		if (!Files.isRegularFile(file)) return null
-		val picture = ImageIO.read(file.toFile()) ?: return null
-		Files.deleteIfExists(file)
-		return jpeg(picture)
+		val asked = ask(listOf(game), "shot.png", "shot")
+		wait(asked, 10)
+		val file = asked[game]?.takeIf { Files.isRegularFile(it) } ?: return null
+		val picture = try {
+			ImageIO.read(file.toFile())
+		} catch (e: IOException) {
+			LauncherState.record(e)
+			null
+		}
+		runCatching { Files.deleteIfExists(file) }
+		return picture?.let(::jpeg)
 	}
 
-	private fun answer(game: Path, name: String): Path = game.resolve("config").resolve("aether").resolve("answer").resolve(name)
-
-	private fun ask(games: Collection<Path>, answers: Collection<Path>, word: String) {
-		// what an earlier question left behind isn't the answer to this one
-		answers.forEach { Files.deleteIfExists(it) }
-		for (game in games) {
-			val aside = game.resolve("$QUESTION.tmp")
-			try {
-				Files.writeString(aside, word)
-				Files.move(aside, game.resolve(QUESTION), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-			} catch (e: IOException) {
-				// not asked, so it won't answer
-				LauncherState.record(e)
-			}
+	/** Leaves the question with each game. Returns where the answers will be, without the games that couldn't be asked. */
+	private fun ask(games: Collection<Path>, name: String, word: String): Map<Path, Path> = games.associateWith { game ->
+		game.resolve("config").resolve("aether").resolve("answer").resolve(name)
+	}.filter { (game, answer) ->
+		val aside = game.resolve("$QUESTION.tmp")
+		try {
+			// what an earlier question left behind isn't the answer to this one
+			Files.deleteIfExists(answer)
+			Files.writeString(aside, word)
+			Files.move(aside, game.resolve(QUESTION), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+			true
+		} catch (e: IOException) {
+			LauncherState.record(e)
+			false
 		}
 	}
 
-	private fun wait(games: Collection<Path>, answers: Collection<Path>, seconds: Int) {
+	private fun wait(asked: Map<Path, Path>, seconds: Int) {
 		val until = System.nanoTime() + seconds * 1_000_000_000L
-		while (System.nanoTime() < until && !answers.all { Files.isRegularFile(it) }) Thread.sleep(100)
+		while (System.nanoTime() < until && !asked.values.all { Files.isRegularFile(it) }) Thread.sleep(100)
 		// a game that never read it must not find it on its next start
-		games.forEach { Files.deleteIfExists(it.resolve(QUESTION)) }
+		asked.keys.forEach { runCatching { Files.deleteIfExists(it.resolve(QUESTION)) } }
 	}
 
 	private fun jpeg(picture: BufferedImage): ByteArray {

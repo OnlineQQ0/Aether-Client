@@ -15,6 +15,12 @@ import java.time.Duration
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+
+/** Milliseconds on a clock that nobody sets, for waiting: the computer's own may jump by hours when it is put right. */
+fun uptime() = System.nanoTime() / 1_000_000
 
 /** Telegram's answer "no": its code (401 for a revoked key, 409 for a bot in use elsewhere, 429 for too much) and the wait it asks for. */
 class BotRefused(val code: Int, val waitSeconds: Long, message: String) : IOException(message)
@@ -28,9 +34,9 @@ class BotApi(private val key: String) {
 	@Volatile
 	private var ahead = 0L
 	private var lastSent = 0L
-	/** Telegram asked to be left alone until then. */
+	/** Telegram asked to be left alone until then, by [uptime]. */
 	@Volatile
-	var quietUntil = 0L
+	var quietUntil = uptime()
 		private set
 
 	fun now() = System.currentTimeMillis() + ahead
@@ -102,15 +108,23 @@ class BotApi(private val key: String) {
 		request(method, "application/json", what.toString().toByteArray(Charsets.UTF_8), seconds)
 
 	private fun request(method: String, type: String, body: ByteArray, seconds: Long): JsonElement {
-		val answer = try {
+		val asked = try {
 			val request = HttpRequest.newBuilder(URI.create("$SERVER/bot$key/$method"))
 				.timeout(Duration.ofSeconds(seconds)).header("Content-Type", type).POST(HttpRequest.BodyPublishers.ofByteArray(body)).build()
-			http.send(request, HttpResponse.BodyHandlers.ofString(Charsets.UTF_8))
-		} catch (e: IOException) {
-			throw IOException(clean(e))
+			http.sendAsync(request, HttpResponse.BodyHandlers.ofString(Charsets.UTF_8))
 		} catch (e: IllegalArgumentException) {
 			// an address that can't be one is quoted in full
 			throw IOException(clean(e))
+		}
+		val answer = try {
+			// the request's own limit ends with the headers: an answer that stops after them would be waited for for ever
+			asked.get(seconds + 5, TimeUnit.SECONDS)
+		} catch (e: ExecutionException) {
+			throw IOException(clean(e.cause ?: e))
+		} catch (e: TimeoutException) {
+			throw IOException("the answer to $method broke off")
+		} finally {
+			asked.cancel(true)
 		}
 		answer.headers().firstValue("Date").ifPresent { date ->
 			runCatching { ZonedDateTime.parse(date, DateTimeFormatter.RFC_1123_DATE_TIME) }
@@ -126,7 +140,7 @@ class BotApi(private val key: String) {
 		// a page of the provider or a proxy in between has no code of Telegram's own
 		val code = said?.get("error_code")?.asInt ?: throw IOException("Telegram: HTTP ${answer.statusCode()}")
 		val wait = said.getAsJsonObject("parameters")?.get("retry_after")?.asLong ?: 0
-		if (code == 429) quietUntil = System.currentTimeMillis() + maxOf(1, wait) * 1000
+		if (code == 429) quietUntil = uptime() + maxOf(1, wait) * 1000
 		throw BotRefused(code, wait, "Telegram: $code " + (said.get("description")?.asString ?: "").replace(key, "…"))
 	}
 

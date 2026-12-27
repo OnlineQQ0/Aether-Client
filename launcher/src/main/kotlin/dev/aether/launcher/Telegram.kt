@@ -59,6 +59,9 @@ class Telegram(private val state: LauncherState) {
 	private var news: BotNews? = null
 	@Volatile
 	private var commands: BotCommands? = null
+	/** When the bot began to listen to its owner, by [uptime]. */
+	@Volatile
+	private var listening = 0L
 	/** The first message from Telegram that hasn't been dealt with yet. */
 	@Volatile
 	private var offset = 0L
@@ -70,7 +73,7 @@ class Telegram(private val state: LauncherState) {
 	fun start() {
 		val sealed = prefs.getProperty(KEY) ?: return
 		fun number(name: String) = prefs.getProperty(name, "").toLongOrNull()
-		val saved = Owner(number(PERSON) ?: return say(Trouble.Locked), number(CHAT) ?: return say(Trouble.Locked), number(SINCE) ?: 0)
+		val saved = Owner(number(PERSON) ?: return say(Trouble.Locked), number(CHAT) ?: return say(Trouble.Locked), minOf(number(SINCE) ?: 0, System.currentTimeMillis()))
 		thread("aether-telegram-start") {
 			val opened = Secrets.open(sealed, PURPOSE)
 			synchronized(this) {
@@ -107,6 +110,10 @@ class Telegram(private val state: LauncherState) {
 				if (e.code == 401 || e.code == 404) Trouble.UnknownKey else Trouble.NoConnection
 			} catch (e: IOException) {
 				LauncherState.note(e.message ?: "Telegram")
+				Trouble.NoConnection
+			} catch (e: RuntimeException) {
+				// something in between answered instead of Telegram
+				LauncherState.record(e)
 				Trouble.NoConnection
 			}
 			state.ui {
@@ -187,6 +194,7 @@ class Telegram(private val state: LauncherState) {
 	private fun serve(api: BotApi, owner: Owner) {
 		this.api = api
 		this.owner = owner
+		listening = uptime()
 		commands = BotCommands(state, api, owner.chat)
 		val news = BotNews(state, api, owner.chat, owner.since, ::sent)
 		this.news = news
@@ -294,8 +302,9 @@ class Telegram(private val state: LauncherState) {
 		val commands = commands ?: return
 		try {
 			if (button != null) commands.button(button.get("data")?.asString ?: return, message.get("message_id").asLong, button.get("id").asString)
-			// asked while the launcher was off: it isn't what the person wants now
-			else if (api.now() - message.get("date").asLong * 1000 < COMMAND_AGE) commands.message(text)
+			// asked while the launcher was off, it isn't what the person wants now; or it was carried out right before the
+			// launcher was ended. Telegram's time comes in whole seconds
+			else if (api.now() - message.get("date").asLong * 1000 < minOf(COMMAND_AGE, uptime() - listening + 1000)) commands.message(text)
 		} catch (e: IOException) {
 			sent(e)
 		}

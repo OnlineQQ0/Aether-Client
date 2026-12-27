@@ -49,7 +49,7 @@ class BotCommands(private val state: LauncherState, private val api: BotApi, pri
 		}
 		val question = asked.entries.firstOrNull { pressed in it.value }
 		if (question != null) asked.remove(question.key)
-		val button = question?.value?.get(pressed)?.takeIf { it.until > System.currentTimeMillis() }
+		val button = question?.value?.get(pressed)?.takeIf { it.until > uptime() }
 		if (button == null) return api.edit(chat, message, tr("Кнопка устарела", "This button has expired"))
 		if (!state.playing(button.profile)) return api.edit(chat, message, tr("Игра уже не запущена", "The game isn't running any more"))
 		carryOut(button.command, button.profile, button.sure, message)
@@ -124,7 +124,7 @@ class BotCommands(private val state: LauncherState, private val api: BotApi, pri
 
 	private fun nameOf(profile: String) = state.profileName(profile)
 
-	private fun expiry() = System.currentTimeMillis() + GOOD_FOR
+	private fun expiry() = uptime() + GOOD_FOR
 
 	private fun say(text: String, keyboard: JsonObject? = null) = patiently { api.send(chat, text, keyboard) }
 
@@ -140,7 +140,7 @@ class BotCommands(private val state: LauncherState, private val api: BotApi, pri
 	}
 
 	private fun buttons(choices: List<Pair<Button, String>>): JsonObject {
-		asked.values.removeIf { question -> question.values.all { it.until < System.currentTimeMillis() } }
+		asked.values.removeIf { question -> question.values.all { it.until < uptime() } }
 		val marked = choices.associate { (button, label) -> token() to (button to label) }
 		asked[token()] = marked.mapValues { it.value.first }
 		return JsonObject().apply {

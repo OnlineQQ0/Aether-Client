@@ -43,7 +43,7 @@ enum class News(val pref: String, private val ru: String, private val en: String
 class BotNews(private val state: LauncherState, private val api: BotApi, private val chat: Long, private val since: Long, private val sent: (IOException?) -> Unit) {
 	private val nudges = LinkedBlockingQueue<String>()
 	private val feeds = HashMap<String, Feed>()
-	private var retryAt = 0L
+	private var retryAt = uptime()
 	private var pause = 1L
 	/** Something couldn't be sent for a while, so what waits may be old by now. */
 	private var cutOff = false
@@ -105,7 +105,8 @@ class BotNews(private val state: LauncherState, private val api: BotApi, private
 				else if (length < from) read[name] = length
 			}
 			waiting.sortBy { it.at }
-			if (waiting.size > MOST_WAITING) waiting.subList(0, waiting.size - MOST_WAITING).clear()
+			// a flood of messages makes room first, so that a ban in the middle of it isn't lost
+			while (waiting.size > MOST_WAITING) waiting.remove(waiting.firstOrNull { News.of(it) == News.Messages } ?: waiting.first())
 			save()
 		}
 
@@ -181,8 +182,8 @@ class BotNews(private val state: LauncherState, private val api: BotApi, private
 
 		/** How many of the ones ready to tell go out now: none, one by itself, or all in one message. */
 		fun now(ready: Int): Int {
-			val now = System.currentTimeMillis()
-			val last = told.lastOrNull() ?: 0
+			val now = uptime()
+			val last = told.lastOrNull() ?: now
 			if (storm > 0) return if (now - last < minOf(window shl (storm - 1), longest)) 0 else ready
 			val lately = told.count { now - it < window }
 			if (lately + ready <= most) return 1
@@ -192,7 +193,7 @@ class BotNews(private val state: LauncherState, private val api: BotApi, private
 		}
 
 		fun told(count: Int) {
-			told.addLast(System.currentTimeMillis())
+			told.addLast(uptime())
 			while (told.size > most) told.removeFirst()
 			if (storm > 0) storm = if (count > 1) minOf(storm + 1, 10) else 0
 		}
@@ -201,7 +202,7 @@ class BotNews(private val state: LauncherState, private val api: BotApi, private
 	private class Message(val text: String, val about: List<Moment>, val flow: Flow?)
 
 	private fun tell() {
-		if (System.currentTimeMillis() < maxOf(retryAt, api.quietUntil)) return
+		if (uptime() < maxOf(retryAt, api.quietUntil)) return
 		for (feed in feeds.values) {
 			feed.forgetOldDays()
 			feed.waiting.removeIf { !wanted(it) }
@@ -229,7 +230,7 @@ class BotNews(private val state: LauncherState, private val api: BotApi, private
 			if (refused in 400..499 && refused != 429 && refused != 401) return true
 		}
 		cutOff = true
-		retryAt = System.currentTimeMillis() + pause * 1000
+		retryAt = uptime() + pause * 1000
 		pause = minOf(pause * 2, 60)
 		return false
 	}
@@ -255,7 +256,8 @@ class BotNews(private val state: LauncherState, private val api: BotApi, private
 
 	/** Whether the good end of it may still come: a kick and the way back are one message, so are a crash and the restart. */
 	private fun hopeful(feed: Feed, moment: Moment, over: Boolean): Boolean {
-		if (moment.after != null || System.currentTimeMillis() - moment.entry.at > HOPE) return false
+		// later than now: the clock was put back since
+		if (moment.after != null || System.currentTimeMillis() - moment.entry.at !in 0..HOPE) return false
 		return moment.entry.type == "kick" && moment.entry.flag("again") && !over || moment.entry.type == "exit" && state.guarded(feed.profile)
 	}
 
