@@ -79,12 +79,14 @@ private fun LauncherState.places(): List<Place> {
 
 	return buildList {
 		add(Place("replays", tr("Повторы", "Replays"), listOf(Replays.folder.real()), counts = { it.name.endsWith(".mp4") }, open = gallery(true)))
-		add(Place("shots", tr("Скриншоты", "Screenshots"), games.values.map { it.resolve("screenshots").real() }, open = gallery(false)))
+		// profiles may share one folder of them
+		add(Place("shots", tr("Скриншоты", "Screenshots"), games.values.map { it.resolve("screenshots").real() }.distinct(), open = gallery(false)))
 		add(
 			Place(
 				"backups", tr("Старые моды и паки", "Old mods and packs"), backups, skip = worlds.toSet(), stays = true,
 				goes = { file, _ -> idle(file) && needed.none(file::startsWith) },
-				note = { found -> if (found.spare == found.bytes) "" else weight(found.bytes - found.spare).let { tr("нужно для отката: $it", "kept for undo: $it") } },
+				// what the undo needs, and everything of a running game
+				note = { found -> if (found.spare == found.bytes) "" else weight(found.bytes - found.spare).let { tr("останется: $it", "stays: $it") } },
 			),
 		)
 		val day = DateTimeFormatter.ofPattern("d MMM, HH:mm", Lang.locale)
@@ -121,7 +123,7 @@ private fun LauncherState.places(): List<Place> {
 private const val GOING = ".deleting"
 
 /** Where a game records its replay, by the game's process. */
-private val RING = Regex("aether-replay-(\\d+).*")
+private val RING = Regex("aether-replay-(\\d{1,10})(?:-save\\d+)?")
 private val LEFT = Regex("aether-download.*\\.part|aether-ffmpeg.*\\.log")
 
 private fun recording(pid: Long) = ProcessHandle.of(pid).filter { it.isAlive }.map { game -> game.info().command().map { "java" in it.lowercase() }.orElse(true) }.orElse(false)
@@ -223,7 +225,8 @@ private fun LauncherState.clean(key: String) = run {
 		place.clear(freed)
 	} finally {
 		val gone = place.roots.first()
-		if (place.whole && !Files.exists(gone)) forgetSettings(gone.name)
+		// a world may be called like a profile
+		if (key.startsWith("profile ") && !Files.exists(gone)) forgetSettings(gone.name)
 	}
 	if (freed.held == 0) say(tr("Освобождено: ${weight(freed.bytes)}", "Freed: ${weight(freed.bytes)}"), Aether.Ok)
 	else say(tr("Освобождено: ${weight(freed.bytes)}. Заняты другой программой: ${freed.held}", "Freed: ${weight(freed.bytes)}. In use by another program: ${freed.held}"), Aether.Bad)
