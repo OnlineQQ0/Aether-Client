@@ -89,11 +89,11 @@ class Moment(val topic: Topic, val entry: Entry) {
 
 	val text: String
 		get() = when (entry.type) {
-			"kick" -> sentences(kicked(), after?.let { tr("Возврат через ", "Back in ") + span(backAfter(it)) } ?: if (entry.flag("again")) tr("Без возврата", "Not back") else null)
+			"kick" -> sentences(kicked(), after?.let { tr("Возврат через ", "Back after ") + span(backAfter(it)) } ?: if (entry.flag("again")) tr("Возврата пока нет", "Not back yet") else null)
 			"back" -> tr("Снова на сервере через ", "Back on the server after ") + span(backAfter(entry))
 			"death" -> listOfNotNull(killed(), place()).joinToString("  ·  ")
-			"whisper" -> entry.text("from")?.let { tr("$it пишет: ", "$it writes: ") + entry.text("text") } ?: (tr("Личное сообщение: ", "Private message: ") + entry.text("text"))
-			"mention" -> (entry.text("from")?.let { tr("$it в чате: ", "$it in chat: ") } ?: tr("В чате: ", "In chat: ")) + entry.text("text")
+			"whisper" -> (entry.text("from")?.let { tr("$it пишет: ", "$it writes: ") } ?: tr("Личное сообщение: ", "Private message: ")) + entry.text("text").orEmpty()
+			"mention" -> (entry.text("from")?.let { tr("$it в чате: ", "$it in chat: ") } ?: tr("В чате: ", "In chat: ")) + entry.text("text").orEmpty()
 			"exit" -> if (topic == Topic.Closed) closed() else sentences(entry.text("why") ?: tr("Игра вылетела", "The game crashed"), after?.let { tr("Перезапущена", "Started again") })
 			"restart" -> tr("Игра перезапущена", "The game was started again")
 			"closed", "stop" -> closed()
@@ -121,7 +121,7 @@ class Moment(val topic: Topic, val entry: Entry) {
 
 	private fun killed(): String {
 		val name = entry.text("killer")
-		val weapon = entry.text("weapon")?.let { tr(", «$it»", " with «$it»") } ?: ""
+		val weapon = entry.text("weapon")?.let { tr(", «$it»", " with $it") } ?: ""
 		return when {
 			entry.text("killerKind") == "self" -> tr("Смерть от своей руки", "Killed by yourself")
 			entry.text("killerKind") == "player" && name != null -> tr("Убил ", "Killed by ") + name + weapon

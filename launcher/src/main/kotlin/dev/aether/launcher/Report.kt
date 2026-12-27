@@ -99,7 +99,8 @@ class Diaries {
 
 		/**
 		 * The time between getting onto a server and leaving it, whichever way. A stay without an end, when the computer
-		 * went off, lasted until the last line written in it; one that still goes on lasts until [now].
+		 * went off, lasted until the last line written in it; one that still goes on lasts until [now], which may be earlier
+		 * than its beginning when the clock was put back.
 		 */
 		fun timeOnServer(lines: List<Entry>, already: Boolean, from: Long, now: Long?): Long {
 			var since = if (already) from else null
@@ -120,7 +121,7 @@ class Diaries {
 				}
 				last = line.at
 			}
-			return total + (since?.let { (now ?: last) - it } ?: 0)
+			return total + (since?.let { maxOf(0, (now ?: last) - it) } ?: 0)
 		}
 	}
 }
