@@ -50,7 +50,7 @@ It fixes the small desyncs that cost fights, keeps you on the server when you're
 - Motion blur, a custom sky with a living aurora, item physics, a flexible cape, an item editor, a packet log.
 - Three themes: Aether, Dark and Light.
 
-**The launcher** installs the game, Fabric, the client and your mods, keeps several profiles side by side, browses Modrinth, measures what each running game costs, and restarts a crashed one. It finds the mod that breaks the game by switching them off half by half, carries settings from one profile to the others, moves everything to another computer as one file, frees disk space, and crops, blurs and marks your screenshots. It ships a patched Java and FreeType so known exploits don't reach you.
+**The launcher** installs the game, Fabric, the client and your mods, keeps several profiles side by side, browses Modrinth, measures what each running game costs and which mods eat the frame rate, and restarts a crashed one. It finds the mod that breaks the game by switching them off half by half, carries settings from one profile to the others, moves everything to another computer as one file, frees disk space, and crops, blurs and marks your screenshots. It ships a patched Java and FreeType so known exploits don't reach you.
 
 ## Getting it
 

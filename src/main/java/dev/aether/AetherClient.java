@@ -74,6 +74,7 @@ public class AetherClient implements ClientModInitializer {
 			ConfigManager.tick();
 			if (client.player != null) dev.aether.util.ServerLag.tick();
 			if (dev.aether.util.QuickWorld.wanted()) dev.aether.util.QuickWorld.tick(client);
+			if (dev.aether.util.FrameTest.active()) dev.aether.util.FrameTest.tick(client);
 			if (dev.aether.util.Bench.active()) {
 				try {
 					dev.aether.util.Bench.tick(client);

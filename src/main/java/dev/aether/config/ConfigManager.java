@@ -4,6 +4,7 @@ import com.google.gson.*;
 import dev.aether.AetherClient;
 import dev.aether.module.Module;
 import dev.aether.module.ModuleManager;
+import dev.aether.util.FrameTest;
 import dev.aether.util.SafeFile;
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -295,6 +296,8 @@ public final class ConfigManager {
 	}
 
 	private static void write(Path path, JsonObject json) {
+		// it switches modules off for a while, and nobody chose that
+		if (FrameTest.active()) return;
 		SafeFile.later(path, () -> GSON.toJson(json));
 	}
 }

@@ -127,6 +127,7 @@ fun LoadPage(state: LauncherState) {
 		}
 	}
 	Box(Modifier.fillMaxSize()) {
+		AetherButton(tr("Что съедает FPS", "What eats FPS"), Kind.Glass, Modifier.at(28, 4, 168, 36)) { state.go(Nav(Tab.Load, frames = true)) }
 		PageTitle(if (games.isEmpty()) tr("Игры не запущены", "No games running") else tr("Нагрузка  ·  ${games.size}", "Load  ·  ${games.size}"))
 		RowList {
 			if (games.size > 1) item {

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import java.awt.Desktop
+import java.awt.Dimension
 import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.image.BufferedImage
@@ -51,10 +52,10 @@ enum class Tab(private val ru: String, private val en: String) {
 	val title get() = tr(ru, en)
 }
 
-/** A place in the launcher, for back and forward: a tab, optionally a project page, one mod's version list, a replay being cut, a screenshot being edited or the disk space on it. */
+/** A place in the launcher, for back and forward: a tab, optionally a project page, one mod's version list, a replay being cut, a screenshot being edited, the disk space or what the frames go to. */
 data class Nav(
 	val tab: Tab, val project: String? = null, val versionsOf: Installer.Mod? = null, val replay: Path? = null, val picture: Path? = null,
-	val space: Boolean = false,
+	val space: Boolean = false, val frames: Boolean = false,
 )
 
 /**
@@ -137,6 +138,8 @@ class LauncherState {
 	/** The search for a mod that crashes the game, until its answer is put away. */
 	var hunt by mutableStateOf<Hunt?>(null)
 	val searching: Boolean get() = hunt.let { it != null && it.verdict == null }
+	/** The measuring of what the mods cost, while it goes on. */
+	var frameRun by mutableStateOf<FrameRun?>(null)
 	/** The performance recording being made: whose game writes it, and where. */
 	private var recording: Pair<String, Path>? = null
 	/** The last list of mods read, shown while the page reads it again. */
@@ -343,7 +346,7 @@ class LauncherState {
 
 	private fun direction(from: Nav, to: Nav) = when {
 		to.tab != from.tab -> if (to.tab.ordinal > from.tab.ordinal) 1 else -1
-		to.project != null || to.versionsOf != null || to.replay != null || to.picture != null || to.space -> 1
+		to.project != null || to.versionsOf != null || to.replay != null || to.picture != null || to.space || to.frames -> 1
 		else -> -1
 	}
 
@@ -405,18 +408,18 @@ class LauncherState {
 	}
 
 	/**
-	 * Starts a game for a round of the search for a broken mod. The guard, the crash card and Discord hear nothing of it,
+	 * Starts a game for a round of a search through the mods. The guard, the crash card and Discord hear nothing of it,
 	 * and the loader doesn't open its window of errors, which would keep a game that failed from ending.
 	 */
-	internal fun launchTrial(name: String, ready: Game.Ready, windowed: Boolean): Pair<Process, Run> {
+	internal fun launchTrial(name: String, ready: Game.Ready, windowed: Boolean, extra: String = "", recordTo: Path? = null, size: Dimension? = null): Pair<Process, Run> {
 		writeEco(name, false)
 		stopping.remove(name)
 		closedOnPurpose.remove(name)
 		val folder = installerOf(name).game()
 		// or the client would take the person back to the server it crashed on
 		Files.deleteIfExists(folder.resolve("config/aether/session.json"))
-		val usual = options(name, null, null)
-		val options = usual.copy(fullscreen = usual.fullscreen && !windowed, jvmArgs = usual.jvmArgs + " -Dfabric.noGui=true -Daether.trial=true")
+		val usual = options(name, null, recordTo).let { if (size == null) it else it.copy(width = "${size.width}", height = "${size.height}") }
+		val options = usual.copy(fullscreen = usual.fullscreen && !windowed, jvmArgs = usual.jvmArgs + " -Dfabric.noGui=true -Daether.trial=true $extra")
 		val process = Game(ver.mc, ver.loader, Installer.home(), folder).start(ready, options, true)
 		val run = Run(process)
 		runs[name] = run
@@ -491,7 +494,7 @@ class LauncherState {
 		Thread({
 			try {
 				Thread.sleep(10_000)
-				if (playing(name) || searching && hunt?.profile == name) return@Thread
+				if (playing(name) || searching && hunt?.profile == name || frameRun?.profile == name) return@Thread
 				val ready = game.prepare {}
 				val shown = name == profile
 				val process = launch(name, ready, null, shown, keepEco = true)
@@ -546,7 +549,7 @@ class LauncherState {
 			delay(2_000)
 			while (isActive) {
 				runCatching {
-					if (!flag("discord", true) || playingCount > 0 || searching) discord.show(null)
+					if (!flag("discord", true) || playingCount > 0 || searching || frameRun != null) discord.show(null)
 					else discord.show(DiscordIpc.Activity("Aether Launcher", tr("Профиль: ${profileName(profile)}", "Profile: ${profileName(profile)}"), openedAt, "Aether Client"))
 				}
 				delay(5_000)
@@ -638,8 +641,8 @@ class LauncherState {
 			say(tr("Игра этого профиля не запущена", "This profile's game isn't running"), Aether.Muted)
 			return null
 		}
-		// a round of the search that plays itself is over together with the search
-		if (searching && hunt?.profile == name && hunt?.played == false) {
+		// a round that plays itself is over together with the search
+		if (searching && hunt?.profile == name && hunt?.played == false || frameRun?.profile == name) {
 			cancel()
 			return run.exit
 		}

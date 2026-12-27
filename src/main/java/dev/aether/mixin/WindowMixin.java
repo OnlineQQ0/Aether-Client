@@ -1,8 +1,11 @@
 package dev.aether.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.platform.IconSet;
 import com.mojang.blaze3d.platform.Window;
 import dev.aether.AetherClient;
+import dev.aether.util.FrameTest;
 import dev.aether.util.GameWindow;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.util.Util;
@@ -25,6 +28,12 @@ public abstract class WindowMixin {
 	@Shadow
 	@Final
 	private long handle;
+
+	@WrapOperation(method = "<init>", at = @At(value = "INVOKE", target = "Lorg/lwjgl/glfw/GLFW;glfwCreateWindow(IILjava/lang/CharSequence;JJ)J", remap = false))
+	private long aether$create(int width, int height, CharSequence title, long monitor, long share, Operation<Long> original) {
+		if (FrameTest.active()) FrameTest.hideWindow();
+		return original.call(width, height, title, monitor, share);
+	}
 
 	@Inject(method = "<init>", at = @At("TAIL"))
 	private void aether$created(CallbackInfo ci) {

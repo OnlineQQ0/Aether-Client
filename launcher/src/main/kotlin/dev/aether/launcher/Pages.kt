@@ -270,8 +270,8 @@ fun ModsPage(state: LauncherState) {
 						state.refresh()
 					}
 					Toggle(mod.enabled) {
-						if (state.searching) {
-							state.say(tr("Моды сейчас переключает поиск сломанного", "The search for the broken mod is switching the mods now"), Aether.Muted)
+						if (state.searching || state.frameRun != null) {
+							state.say(tr("Моды сейчас проверяются", "The mods are being checked right now"), Aether.Muted)
 							return@Toggle
 						}
 						try {

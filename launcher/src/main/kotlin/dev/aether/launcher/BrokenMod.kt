@@ -45,16 +45,18 @@ class Hunt(val profile: String, val played: Boolean) {
 	/** Newer builds of the ones to blame. */
 	var newer by mutableStateOf<Map<Installer.Mod, Modrinth.Version>>(emptyMap())
 
-	/** These mods and every one that can't run without them. */
-	fun withDependents(ids: Collection<String>): Set<String> {
-		val gone = ids.toMutableSet()
-		while (needs.any { (id, needed) -> id !in gone && needed.any(gone::contains) && gone.add(id) }) Unit
-		return gone
-	}
+	fun withDependents(ids: Collection<String>) = withDependents(ids, needs)
+}
+
+/** These mods and every one that can't run without them. */
+internal fun withDependents(ids: Collection<String>, needs: Map<String, Set<String>>): Set<String> {
+	val gone = ids.toMutableSet()
+	while (needs.any { (id, needed) -> id !in gone && needed.any(gone::contains) && gone.add(id) }) Unit
+	return gone
 }
 
 /** The client and what it stands on. They are switched off only when nothing else is left to blame. */
-private val LAST = setOf("aether", "fabric-api", "fabric")
+internal val LAST = setOf("aether", "fabric-api", "fabric")
 
 /** A game that reached the menu and stays there this long isn't going to crash at start. */
 internal const val STEADY_MS = 20_000L
@@ -66,7 +68,7 @@ internal val UP = listOf("Sound engine started", "Error starting SoundSystem")
 // ---- what the jars say about themselves
 
 /** A mod as its jar describes it, counting the mods packed inside: the ids it brings with their versions and the ids it needs. */
-private class Manifest(val id: String, val brings: Map<String, String>, val needs: Set<String>, val packages: Set<String>, val blocks: Boolean)
+internal class Manifest(val id: String, val brings: Map<String, String>, val needs: Set<String>, val packages: Set<String>, val blocks: Boolean)
 
 private fun manifestOf(file: Path): Manifest? = runCatching {
 	ZipFile(file.toFile()).use { zip ->
@@ -121,6 +123,27 @@ private fun suspects(manifests: Map<Installer.Mod, Manifest>, trace: String): Li
 	}
 }
 
+/** The mods of a profile that are on and can be switched off: by id, with their files and what each can't run without. */
+internal class ModSet private constructor(manifests: Map<Installer.Mod, Manifest>, trace: String, val stuck: List<Installer.Mod>) {
+	val suspects = suspects(manifests, trace)
+	val mods = manifests.entries.associate { it.value.id to it.key }
+	val files = manifests.entries.groupBy({ it.value.id }, { it.key.file.name })
+	val needs = suspects.associate { it.id to it.needs }
+	/** Mods with blocks of their own. */
+	val blocks = manifests.values.filter { it.blocks }.map { it.id }.toSet()
+
+	/** Leaves on exactly these. */
+	fun leaveOn(folder: Path, on: Set<String>) = files.forEach { (id, names) -> names.forEach { switch(folder, it, id in on) } }
+
+	companion object {
+		fun of(own: Installer, trace: String = ""): ModSet {
+			// a mod with a switched-off file of the same name can't be switched off, so it stays on
+			val (stuck, mods) = own.list().filter { it.enabled }.partition { own.mods().resolve(it.file.name + ".disabled").exists() }
+			return ModSet(mods.mapNotNull { mod -> manifestOf(mod.file)?.let { mod to it } }.toMap(), trace, stuck)
+		}
+	}
+}
+
 // ---- switching
 
 /**
@@ -128,7 +151,7 @@ private fun suspects(manifests: Map<Installer.Mod, Manifest>, trace: String): Li
  * because a game that runs without some of its mods forgets their keys. The launcher may be closed in the middle, and the
  * next one puts everything back by this.
  */
-private data class Started(val profile: String, val on: List<String>, val options: String?, val played: Boolean, val game: String? = null) {
+internal data class Started(val profile: String, val on: List<String>, val options: String?, val played: Boolean, val game: String? = null) {
 	fun write() {
 		val aside = FILE.resolveSibling("${FILE.name}.tmp")
 		Files.writeString(aside, Gson().toJson(this))
@@ -190,7 +213,7 @@ private fun switch(mods: Path, name: String, on: Boolean) {
 }
 
 /** Puts everything back as it was. While something holds a file it goes on trying, and so does the next start of the launcher. */
-private fun LauncherState.restore(own: Installer, started: Started, text: String) {
+internal fun LauncherState.restore(own: Installer, started: Started, text: String) {
 	var left = started.putBack(own)
 	if (left == null) {
 		say(text, Aether.Muted)
@@ -216,7 +239,8 @@ private fun LauncherState.notBack() = say(tr("Моды ещё не на мест
 internal fun LauncherState.finishSearch() {
 	val started = Started.read() ?: return
 	val own = installerOf(started.profile)
-	val text = tr("Поиск сломанного мода прервался, моды снова как были", "The search for the broken mod was cut short, the mods are back as they were")
+	val text = tr("Проверка модов прервалась, они снова как были", "The check of the mods was cut short, they are back as they were")
+	clearFrames(own)
 	val game = started.game?.let { adoptTrial(started.profile, it) }
 	if (game != null && started.played) {
 		game.exit.thenRun { restore(own, started, text) }
@@ -238,13 +262,17 @@ private fun LauncherState.inUse(profile: String): Boolean {
 	return true
 }
 
+/** Whether the profile's mods can be switched now; says why when they can't. */
+internal fun LauncherState.canSwitch(profile: String): Boolean {
+	if (busy || inUse(profile)) return false
+	if (Started.read() == null) return true
+	notBack()
+	return false
+}
+
 /** Finds which mod crashes the profile's game, starting it again and again with a part of the mods. */
 fun LauncherState.findBroken(problem: Problem) {
-	if (busy || inUse(problem.profile)) return
-	if (Started.read() != null) {
-		notBack()
-		return
-	}
+	if (!canSwitch(problem.profile)) return
 	val hunt = Hunt(problem.profile, problem.late)
 	this.hunt = hunt
 	run {
@@ -268,19 +296,15 @@ private fun LauncherState.search(hunt: Hunt, problem: Problem): Verdict {
 	val own = installerOf(hunt.profile)
 	own.syncClient()
 	val ready = prepareGame { say(it, Aether.Muted) }
-	// a mod with a switched-off file of the same name can't be switched off, so it stays on
-	val (stuck, mods) = own.list().filter { it.enabled }.partition { own.mods().resolve(it.file.name + ".disabled").exists() }
-	val manifests = mods.mapNotNull { mod -> manifestOf(mod.file)?.let { mod to it } }.toMap()
-	val known = suspects(manifests, problem.trace)
+	val set = ModSet.of(own, problem.trace)
 	// a world opened without the mod its blocks come from loses them, so a person who plays the rounds keeps those mods
-	val kept = if (hunt.played) manifests.values.filter { it.blocks }.map { it.id }.toSet() - LAST else emptySet()
-	val (last, usual) = known.partition { it.id in LAST || it.id in kept }
-	val files = manifests.entries.groupBy({ it.value.id }, { it.key.file.name })
-	hunt.mods = manifests.entries.associate { it.value.id to it.key }
-	hunt.needs = known.associate { it.id to it.needs }
+	val kept = if (hunt.played) set.blocks - LAST else emptySet()
+	val (last, usual) = set.suspects.partition { it.id in LAST || it.id in kept }
+	hunt.mods = set.mods
+	hunt.needs = set.needs
 
 	val options = own.game().resolve("options.txt")
-	val started = Started(hunt.profile, files.values.flatten(), options.takeIf { it.isRegularFile() }?.let(Files::readString), hunt.played)
+	val started = Started(hunt.profile, set.files.values.flatten(), options.takeIf { it.isRegularFile() }?.let(Files::readString), hunt.played)
 	started.write()
 	try {
 		if (!hunt.played && started.options != null && Files.isWritable(options)) Installer.setOptions(options, mapOf("fullscreen" to "false"))
@@ -297,9 +321,9 @@ private fun LauncherState.search(hunt: Hunt, problem: Problem): Verdict {
 			)
 			SwingUtilities.invokeLater {
 				hunt.on = on.size
-				hunt.of = files.size
+				hunt.of = set.files.size
 			}
-			files.forEach { (id, names) -> names.forEach { switch(own.mods(), it, id in on) } }
+			set.leaveOn(own.mods(), on)
 			val end = playRound(hunt, own, ready, started)
 			when {
 				end.unfit -> null
@@ -310,7 +334,7 @@ private fun LauncherState.search(hunt: Hunt, problem: Problem): Verdict {
 			}
 		}
 		val verdict = halving.find()
-		return if (verdict == Verdict.Elsewhere && stuck.isNotEmpty()) Verdict.Unsure(stuck.map { it.name }) else verdict
+		return if (verdict == Verdict.Elsewhere && set.stuck.isNotEmpty()) Verdict.Unsure(set.stuck.map { it.name }) else verdict
 	} finally {
 		// cancelled: this thread has to wait and write a little more before it ends
 		val interrupted = Thread.interrupted()
