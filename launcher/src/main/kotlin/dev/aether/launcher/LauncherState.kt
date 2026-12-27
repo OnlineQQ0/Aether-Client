@@ -694,7 +694,8 @@ class LauncherState {
 			say(tr("Основной профиль переименовать нельзя", "The main profile can't be renamed"), Aether.Muted)
 			return
 		}
-		if (to.isEmpty() || to.contains(Regex("[\\\\/:*?\"<>|]")) || to == "Основной" || to == "Main" || to in Installer.profiles()) {
+		// Windows drops a dot at the end of a folder's name
+		if (to.isEmpty() || to.endsWith('.') || to.contains(Regex("[\\\\/:*?\"<>|]")) || to == "Основной" || to == "Main" || to in Installer.profiles()) {
 			say(tr("Имя пустое, занято или с символами, которых не бывает в именах папок", "The name is empty, taken, or has characters folder names can't have"), Aether.Bad)
 			return
 		}
