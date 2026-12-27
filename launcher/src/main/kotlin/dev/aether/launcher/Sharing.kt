@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.google.gson.JsonPrimitive
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -27,6 +28,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Properties
 import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.moveTo
@@ -68,15 +70,21 @@ object Sharing {
 
 	private fun backups(game: Path) = game.resolve("aether-backup")
 
-	private fun recordFile(game: Path) = backups(game).resolve("last-settings.json")
+	/** In the backup folder for the last carrying over; the one before it waits in the folder of the one that came after. */
+	private const val RECORD = "last-settings.json"
 
-	private fun last(game: Path): Carried? = runCatching { gson.fromJson(Files.readString(recordFile(game)), Carried::class.java) }.getOrNull()
+	private fun recordFile(game: Path) = backups(game).resolve(RECORD)
+
+	private fun read(record: Path): Carried? = runCatching { gson.fromJson(Files.readString(record), Carried::class.java) }.getOrNull()
+
+	private fun last(game: Path): Carried? = read(recordFile(game))
 
 	/** When settings were last carried over to this game folder, if that can still be undone. */
 	fun carriedAt(game: Path): Long? = last(game)?.at
 
 	/** The files the undo needs: they are not old files to clean out. */
-	fun needed(game: Path): Set<Path> = last(game)?.let { setOf(recordFile(game), backups(game).resolve(it.kept)) } ?: emptySet()
+	fun needed(game: Path): Set<Path> = generateSequence(last(game)) { read(backups(game).resolve(it.kept).resolve(RECORD)) }
+		.mapTo(hashSetOf(recordFile(game))) { backups(game).resolve(it.kept) }
 
 	/** Returns whether anything was different. at tells one carrying over from another, for undoing it in every profile at once. */
 	fun carry(from: Path, to: Path, at: Long): Boolean {
@@ -93,12 +101,14 @@ object Sharing {
 		if (fresh.isEmpty()) return false
 
 		val (replaced, added) = fresh.keys.partition { to.resolve(it).isRegularFile() }
-		val folder = "settings-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))
-		val kept = backups(to).resolve(folder)
+		val now = "settings-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))
+		val folder = generateSequence(1) { it + 1 }.map { if (it == 1) now else "$now.$it" }.first { !backups(to).resolve(it).exists() }
+		val kept = backups(to).resolve(folder).createDirectories()
 		for (path in replaced) {
 			kept.resolve(path).parent.createDirectories()
 			Files.copy(to.resolve(path), kept.resolve(path), StandardCopyOption.REPLACE_EXISTING)
 		}
+		if (recordFile(to).isRegularFile()) Files.copy(recordFile(to), kept.resolve(RECORD))
 		write(recordFile(to), gson.toJson(Carried(at, folder, replaced, added)).toByteArray())
 		fresh.forEach { (path, content) -> write(to.resolve(path), content) }
 		return true
@@ -127,7 +137,8 @@ object Sharing {
 			}
 			write(game.resolve(path), content)
 		}
-		Files.deleteIfExists(recordFile(game))
+		val before = kept.resolve(RECORD)
+		if (before.isRegularFile()) before.moveTo(recordFile(game), overwrite = true) else Files.deleteIfExists(recordFile(game))
 	}
 
 	private fun Path.linesOrNone() = if (isRegularFile()) readLines() else emptyList()
@@ -184,10 +195,10 @@ object Sharing {
 		val modules = source.getAsJsonObject("modules") ?: return Files.readAllBytes(from)
 		val chosen = json(to.resolve(CLIENT)).get("activeConfig")?.asString ?: "Default"
 		val own = to.resolve(CONFIGS).let { folder -> folder.resolve(from.name).takeIf { it.isRegularFile() } ?: folder.resolve("$chosen.json") }
-		val had = json(own).getAsJsonObject("modules") ?: return Files.readAllBytes(from)
+		val had = json(own).getAsJsonObject("modules")
 		for (id in OWN_SWITCH) {
-			val on = had.getAsJsonObject(id)?.get("enabled") ?: continue
-			modules.getAsJsonObject(id)?.add("enabled", on)
+			// a profile that has never heard of the module has it off
+			modules.getAsJsonObject(id)?.add("enabled", had?.getAsJsonObject(id)?.get("enabled") ?: JsonPrimitive(false))
 		}
 		return gson.toJson(source).toByteArray()
 	}
