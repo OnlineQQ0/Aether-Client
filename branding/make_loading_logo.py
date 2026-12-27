@@ -13,8 +13,9 @@ OUT = ROOT / "src/main/resources/assets/aether/textures/gui/loading_logo.png"
 SS = 4                      # drawn larger, then scaled down for smooth edges
 MARK = 104                  # mark size in the final picture; the menu uses 26 at its own scale
 GAP = 36
+# white like the menu's wordmark it turns into, with the accent of config/Theme.java
 TEXT = (255, 255, 255, 255)
-ACCENT = (138, 92, 255, 255)
+ACCENT = (142, 128, 198, 255)
 OUTER = [(12, 0.4), (23.8, 22.4), (18.6, 22.4), (12, 10), (5.4, 22.4), (0.2, 22.4)]
 INNER = [(9.9, 18.7), (14.1, 18.7), (16.6, 24), (7.4, 24)]
 

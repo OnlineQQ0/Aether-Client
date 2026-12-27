@@ -23,32 +23,30 @@ function T($ru, $en) { if ($script:english) { $en } else { $ru } }
         Title="Aether Launcher" Width="560" Height="360" WindowStyle="None" AllowsTransparency="True"
         Background="Transparent" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" UseLayoutRounding="True">
   <Window.Resources>
-    <SolidColorBrush x:Key="Text" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="Dim" Color="#A4A8B4"/>
-    <SolidColorBrush x:Key="Muted" Color="#686B76"/>
-    <LinearGradientBrush x:Key="Edge" StartPoint="0,0" EndPoint="1,1">
-      <GradientStop Color="#8E80C6" Offset="0"/>
-      <GradientStop Color="#B9B1DA" Offset="0.5"/>
-      <GradientStop Color="#6F62A8" Offset="1"/>
-    </LinearGradientBrush>
+    <SolidColorBrush x:Key="Text" Color="#E2E4EC"/>
+    <SolidColorBrush x:Key="Muted" Color="#A4A8B4"/>
+    <SolidColorBrush x:Key="Plate" Color="#C822252F"/>
+    <SolidColorBrush x:Key="Hairline" Color="#0EFFFFFF"/>
+    <SolidColorBrush x:Key="Selected" Color="#3A3C4C"/>
 
     <Style x:Key="Glass" TargetType="Button">
-      <Setter Property="Foreground" Value="#E6E8EE"/>
+      <Setter Property="Foreground" Value="#C6C9D4"/>
       <Setter Property="FontSize" Value="13"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Plate" CornerRadius="10" Background="#E00A0A12" BorderBrush="#1FFFFFFF" BorderThickness="1">
+            <Border x:Name="Plate" CornerRadius="10" Background="{StaticResource Plate}" BorderBrush="{StaticResource Hairline}" BorderThickness="1">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Plate" Property="Background" Value="#F0161226"/>
-                <Setter TargetName="Plate" Property="BorderBrush" Value="#998E80C6"/>
+                <Setter TargetName="Plate" Property="Background" Value="#D42E313C"/>
+                <Setter TargetName="Plate" Property="BorderBrush" Value="#28FFFFFF"/>
+                <Setter Property="Foreground" Value="{StaticResource Text}"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Plate" Property="Background" Value="#F0070710"/>
+                <Setter TargetName="Plate" Property="Background" Value="#D41B1D26"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter TargetName="Plate" Property="Opacity" Value="0.45"/>
@@ -60,27 +58,21 @@ function T($ru, $en) { if ($script:english) { $en } else { $ru } }
     </Style>
 
     <Style x:Key="Primary" TargetType="Button">
-      <Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="Foreground" Value="#F3F1FA"/>
       <Setter Property="FontSize" Value="15"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid>
-              <Border x:Name="Glow" CornerRadius="12" Margin="-6" Background="#8E80C6" Opacity="0">
-                <Border.Effect><BlurEffect Radius="16"/></Border.Effect>
-              </Border>
-              <Border x:Name="Plate" CornerRadius="12" Background="#0F111B" BorderBrush="{StaticResource Edge}" BorderThickness="1.2">
-                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-              </Border>
-            </Grid>
+            <Border x:Name="Plate" CornerRadius="12" Background="#6F62A8">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Plate" Property="Background" Value="#1A1433"/>
-                <Setter TargetName="Glow" Property="Opacity" Value="0.28"/>
+                <Setter TargetName="Plate" Property="Background" Value="#7F72BA"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Plate" Property="Background" Value="#0B0913"/>
+                <Setter TargetName="Plate" Property="Background" Value="#574D83"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter TargetName="Plate" Property="Opacity" Value="0.45"/>
@@ -100,9 +92,9 @@ function T($ru, $en) { if ($script:english) { $en } else { $ru } }
           <ControlTemplate TargetType="CheckBox">
             <StackPanel Orientation="Horizontal" Background="Transparent">
               <Grid Width="32" Height="18">
-                <Border x:Name="Track" CornerRadius="7" Background="#E00A0A12" BorderBrush="#1FFFFFFF" BorderThickness="1"/>
-                <Border x:Name="Lit" CornerRadius="7" Background="#2A1E4F" BorderBrush="{StaticResource Edge}" BorderThickness="1" Opacity="0"/>
-                <Border x:Name="Knob" Width="10" Height="10" CornerRadius="3" Background="#686B76" HorizontalAlignment="Left" Margin="4,0,0,0">
+                <Border x:Name="Track" CornerRadius="7" Background="{StaticResource Plate}" BorderBrush="{StaticResource Hairline}" BorderThickness="1"/>
+                <Border x:Name="Lit" CornerRadius="7" Background="{StaticResource Selected}" Opacity="0"/>
+                <Border x:Name="Knob" Width="10" Height="10" CornerRadius="3" Background="#757986" HorizontalAlignment="Left" Margin="4,0,0,0">
                   <Border.RenderTransform><TranslateTransform x:Name="Slide" X="0"/></Border.RenderTransform>
                 </Border>
               </Grid>
@@ -126,10 +118,10 @@ function T($ru, $en) { if ($script:english) { $en } else { $ru } }
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.ExitActions>
-                <Setter TargetName="Knob" Property="Background" Value="#F2EFFF"/>
+                <Setter TargetName="Knob" Property="Background" Value="#B9B1DA"/>
               </Trigger>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Foreground" Value="#FFFFFF"/>
+                <Setter Property="Foreground" Value="{StaticResource Text}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Opacity" Value="0.45"/>
@@ -147,12 +139,12 @@ function T($ru, $en) { if ($script:english) { $en } else { $ru } }
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border CornerRadius="10" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="12,0,12,0">
+            <Border CornerRadius="10" Background="{TemplateBinding Background}" Padding="12,0,12,0">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Foreground" Value="#FFFFFF"/>
+                <Setter Property="Foreground" Value="{StaticResource Text}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -171,8 +163,8 @@ function T($ru, $en) { if ($script:english) { $en } else { $ru } }
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Plate" Property="Background" Value="#24FFFFFF"/>
-                <Setter Property="Foreground" Value="#FFFFFF"/>
+                <Setter TargetName="Plate" Property="Background" Value="#1AFFFFFF"/>
+                <Setter Property="Foreground" Value="{StaticResource Text}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -185,16 +177,18 @@ function T($ru, $en) { if ($script:english) { $en } else { $ru } }
     <Border.Background>
       <ImageBrush x:Name="Sky" Stretch="UniformToFill"/>
     </Border.Background>
+    <!-- the launcher's veil of the ground colour over its sky -->
+    <Border CornerRadius="15" Background="#8014161F">
     <Grid x:Name="Root" Background="Transparent">
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,13,50,0">
-        <Button x:Name="LangRu" Style="{StaticResource Chip}" Height="28" Background="Transparent" BorderBrush="Transparent">Русский</Button>
-        <Button x:Name="LangEn" Style="{StaticResource Chip}" Height="28" Margin="4,0,0,0" Background="Transparent" BorderBrush="Transparent">English</Button>
+        <Button x:Name="LangRu" Style="{StaticResource Chip}" Height="28" Background="Transparent">Русский</Button>
+        <Button x:Name="LangEn" Style="{StaticResource Chip}" Height="28" Margin="4,0,0,0" Background="Transparent">English</Button>
       </StackPanel>
       <Button x:Name="Close" Style="{StaticResource Bare}" Width="30" Height="30" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,12,0" FontSize="12">&#x2715;</Button>
 
       <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="32,34,0,0">
         <Image x:Name="Logo" Height="38" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality"/>
-        <TextBlock x:Name="Caption" Margin="2,10,0,0" FontSize="12" Foreground="{StaticResource Dim}"/>
+        <TextBlock x:Name="Caption" Margin="2,10,0,0" FontSize="12" Foreground="{StaticResource Muted}"/>
       </StackPanel>
 
       <StackPanel VerticalAlignment="Bottom" Margin="32,0,32,28">
@@ -204,8 +198,8 @@ function T($ru, $en) { if ($script:english) { $en } else { $ru } }
             <ColumnDefinition Width="10"/>
             <ColumnDefinition Width="104"/>
           </Grid.ColumnDefinitions>
-          <Border CornerRadius="10" Background="#E00A0A12" BorderBrush="#1FFFFFFF" BorderThickness="1" Height="38">
-            <TextBox x:Name="Folder" Background="Transparent" BorderThickness="0" Foreground="#E6E8EE" CaretBrush="#B9B1DA"
+          <Border CornerRadius="10" Background="{StaticResource Plate}" BorderBrush="{StaticResource Hairline}" BorderThickness="1" Height="38">
+            <TextBox x:Name="Folder" Background="Transparent" BorderThickness="0" Foreground="{StaticResource Text}" CaretBrush="{StaticResource Text}"
                      SelectionBrush="#8E80C6" FontSize="13" VerticalContentAlignment="Center" Padding="12,0,12,0"/>
           </Border>
           <Button x:Name="Browse" Grid.Column="2" Style="{StaticResource Glass}" Height="38"/>
@@ -218,23 +212,17 @@ function T($ru, $en) { if ($script:english) { $en } else { $ru } }
 
         <Grid Margin="0,20,0,0">
           <StackPanel VerticalAlignment="Center" Margin="2,0,180,0">
-            <TextBlock x:Name="Status" FontSize="12" Foreground="{StaticResource Dim}" TextWrapping="Wrap"/>
+            <TextBlock x:Name="Status" FontSize="12" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
             <Grid x:Name="Line" Height="2" Margin="0,8,0,0" Visibility="Hidden">
               <Border CornerRadius="1" Background="#1FFFFFFF"/>
-              <Border x:Name="Fill" CornerRadius="1" HorizontalAlignment="Left" Width="0">
-                <Border.Background>
-                  <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                    <GradientStop Color="#8E80C6" Offset="0"/>
-                    <GradientStop Color="#4CC9F0" Offset="1"/>
-                  </LinearGradientBrush>
-                </Border.Background>
-              </Border>
+              <Border x:Name="Fill" CornerRadius="1" HorizontalAlignment="Left" Width="0" Background="#8E80C6"/>
             </Grid>
           </StackPanel>
           <Button x:Name="Install" Style="{StaticResource Primary}" Width="164" Height="44" HorizontalAlignment="Right"/>
         </Grid>
       </StackPanel>
     </Grid>
+    </Border>
   </Border>
 </Window>
 '@
@@ -266,9 +254,9 @@ function Texts {
     else { $install.Content = T 'Установить' 'Install' }
     foreach ($chip in @($langRu, $langEn)) {
         $on = ($chip -eq $langEn) -eq $script:english
-        $chip.Background = Brush $(if ($on) { '#F0110F1F' } else { '#00000000' })
-        $chip.BorderBrush = Brush $(if ($on) { '#998E80C6' } else { '#00000000' })
-        $chip.Foreground = Brush $(if ($on) { '#FFFFFF' } else { '#A4A8B4' })
+        $chip.Background = if ($on) { $window.FindResource('Selected') } else { [Windows.Media.Brushes]::Transparent }
+        # cleared rather than set: a colour of its own would hide the one the style gives it under the pointer
+        if ($on) { $chip.Foreground = $window.FindResource('Text') } else { $chip.ClearValue([Windows.Controls.Control]::ForegroundProperty) }
     }
 }
 Texts
@@ -292,7 +280,7 @@ $browse.Add_Click({
 
 function Say($text, $color) {
     $status.Text = $text
-    $status.Foreground = New-Object Windows.Media.SolidColorBrush ([Windows.Media.ColorConverter]::ConvertFromString($color))
+    $status.Foreground = Brush $color
 }
 
 function Shortcut($file, $exe) {
@@ -319,7 +307,7 @@ $timer.Add_Tick({
 
 function Finish($ok) {
     if (-not $ok) {
-        Say ((T 'Не получилось: ' 'Failed: ') + $job.Error) '#EF6B6B'
+        Say ((T 'Не получилось: ' 'Failed: ') + $job.Error) '#D98A8A'
         $install.IsEnabled = $true; $browse.IsEnabled = $true; $folder.IsEnabled = $true
         return
     }
@@ -341,7 +329,7 @@ function Finish($ok) {
     Set-ItemProperty $key 'EstimatedSize' $size -Type DWord
     Set-ItemProperty $key 'NoModify' 1 -Type DWord
     Set-ItemProperty $key 'NoRepair' 1 -Type DWord
-    Say (T 'Готово' 'Done') '#5FE0B8'
+    Say (T 'Готово' 'Done') '#7CC9AE'
     if ($run.IsChecked) {
         Start-Process $exe -WorkingDirectory $dir
         $done = New-Object Windows.Threading.DispatcherTimer
@@ -358,10 +346,10 @@ function Finish($ok) {
 $install.Add_Click({
     if ($install.Tag -eq 'close') { $window.Close(); return }
     $dir = $folder.Text.Trim()
-    if ($dir -eq '') { Say (T 'Укажи папку' 'Choose a folder') '#EF6B6B'; return }
+    if ($dir -eq '') { Say (T 'Укажи папку' 'Choose a folder') '#D98A8A'; return }
     # a launcher or a game started from this folder keeps its files open
     $busy = Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($dir, [System.StringComparison]::OrdinalIgnoreCase) }
-    if ($busy) { Say (T 'Закрой лаунчер и игру из этой папки' 'Close the launcher and the game started from this folder') '#EF6B6B'; return }
+    if ($busy) { Say (T 'Закрой лаунчер и игру из этой папки' 'Close the launcher and the game started from this folder') '#D98A8A'; return }
     $install.IsEnabled = $false; $browse.IsEnabled = $false; $folder.IsEnabled = $false; $langRu.IsEnabled = $false; $langEn.IsEnabled = $false
     Say (T 'Распаковка' 'Unpacking') '#A4A8B4'
     $line.Visibility = 'Visible'
