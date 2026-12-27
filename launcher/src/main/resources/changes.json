@@ -1,5 +1,22 @@
 [
   {
+    "version": "2.18.0",
+    "ru": [
+      "Спокойный вид клиента и лаунчера, свой хотбар",
+      "Память сундуков и обычные цены на аукционе",
+      "Отчёт за ночь и свой бот в Telegram",
+      "«Что съедает FPS» и поиск сломанного мода",
+      "Перенос на другой ПК одним файлом, правка скриншотов"
+    ],
+    "en": [
+      "A calmer look, and a hotbar and bars of our own",
+      "Chest memory, and usual prices on auctions",
+      "A report of the night, and a Telegram bot of your own",
+      "What eats FPS, and the search for a broken mod",
+      "Everything in one file for another PC, screenshot editing"
+    ]
+  },
+  {
     "version": "2.17.0",
     "ru": [
       "Меню клиента работают в 1,5–2,5 раза быстрее",
