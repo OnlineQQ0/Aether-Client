@@ -645,7 +645,8 @@ class LauncherState {
 
 	fun renameProfile(newName: String) {
 		val from = profile
-		val to = newName.trim()
+		// Windows leaves out dots at the end of a folder's name: the profile would be called what no folder is
+		val to = newName.trim().trimEnd('.', ' ')
 		if (from.isEmpty()) {
 			say(tr("Основной профиль переименовать нельзя", "The main profile can't be renamed"), Aether.Muted)
 			return
