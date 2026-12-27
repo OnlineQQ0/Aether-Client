@@ -31,7 +31,8 @@ object ProfileFile {
 	private val gson = GsonBuilder().setPrettyPrinting().create()
 	private val folders = listOf("config", "resourcepacks", "shaderpacks")
 	private val files = listOf("options.txt", "servers.dat", "optionsshaders.txt")
-	private val PRIVATE = setOf("logins.json", "session.json")
+	/** Passwords, sign-ins and where the game last was, by the names of the files, because other mods keep theirs in config too (ViaFabricPlus: accounts.json). */
+	private val PRIVATE = Regex("login|account|session|token|credential|password", RegexOption.IGNORE_CASE)
 	/** What the client writes down about the player's games: messages, places, pictures, the servers' prices. */
 	val DIARY = listOf("aether/journal", "aether/answer", "aether/chests", "aether/prices")
 
@@ -72,8 +73,8 @@ object ProfileFile {
 				progress(tr("Кладу в файл $folder", "Adding $folder"))
 				for (file in from.walk().filter { it.isRegularFile() }) {
 					val inside = from.relativize(file).toString().replace('\\', '/')
-					// passwords, where the game last was and what happened in it belong to this computer, not to a shared profile
-					if (file.fileName.toString().removeSuffix(".tmp") in PRIVATE || folder == "config" && DIARY.any { inside.startsWith("$it/") }) continue
+					// they and what happened in the game belong to this computer, not to a shared profile
+					if (folder == "config" && (PRIVATE.containsMatchIn(file.name) || DIARY.any { inside.startsWith("$it/") })) continue
 					zip.put("files/$folder/$inside", file)
 				}
 			}
