@@ -98,6 +98,7 @@ public class AetherClient implements ClientModInitializer {
 			ModuleManager.LOOT_HIGHLIGHT.render(context);
 		});
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "hud"), Hud::render);
+		ModuleManager.BARS.install();
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registries) -> {
 			FriendCommand.register(dispatcher);
 			dev.aether.friends.BotCommand.register(dispatcher);

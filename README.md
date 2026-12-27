@@ -38,6 +38,7 @@ It fixes the small desyncs that cost fights, keeps you on the server when you're
 **For everything else**
 - Instant replay: the last minutes of play saved to mp4 with one key, encoded on the GPU, with the game's own sound and nothing else from the computer. The launcher's gallery shows the clips and trims them without re-encoding.
 - Notifications at the edge of the screen instead of chat spam, with a choice per kind.
+- A hotbar, health and food that glide instead of jumping, in the client's own look.
 - Motion blur, a custom sky with a living aurora, item physics, a flexible cape, an item editor, a packet log.
 - Three themes: Aether, Dark and Light.
 

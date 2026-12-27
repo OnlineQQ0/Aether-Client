@@ -16,6 +16,7 @@
 		"AnvilScreenAccessor",
 		"PostChainAccessor",
 		"PostPassAccessor",
+		"ExperienceBarRendererMixin",
 		"GuiAccessor",
 		"BossHealthOverlayAccessor",
 		"ItemStackMixin",

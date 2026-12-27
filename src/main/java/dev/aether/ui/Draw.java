@@ -249,6 +249,31 @@ public final class Draw {
 		end(g);
 	}
 
+	/** The part of a rounded plate between two places along it: what is full of a bar. */
+	public static void roundPart(GuiGraphics g, int x1, int y1, int x2, int y2, int r, float from, float to, int color) {
+		color = fa(color);
+		from = Math.max(from, x1);
+		to = Math.min(to, x2);
+		if (to <= from || (color >>> 24) == 0) return;
+		begin(g);
+		cap(g, x1, y1, y2, r, 0, from, to, color);
+		float a = Math.max(from, x1 + r), b = Math.min(to, x2 - r);
+		if (b > a) solid(g, a, y1, b, y2, color);
+		cap(g, x2 - r, y1, y2, r, 0.5f, from, to, color);
+		end(g);
+	}
+
+	/** One rounded end of it, cut where the part begins or ends. */
+	private static void cap(GuiGraphics g, int x, int y1, int y2, int r, float u, float from, float to, int color) {
+		float a = Math.max(from, x), b = Math.min(to, x + r);
+		if (b <= a) return;
+		Atlas.Spot circle = Tex.circleSpot(px(r) * 2);
+		float u1 = u + (a - x) / r / 2, u2 = u + (b - x) / r / 2;
+		spot(g, circle, a, y1, b, y1 + r, u1, 0, u2, 0.5f, color);
+		if (y2 - r > y1 + r) solid(g, a, y1 + r, b, y2 - r, color);
+		spot(g, circle, a, y2 - r, b, y2, u1, 0.5f, u2, 1, color);
+	}
+
 	private static void corner(GuiGraphics g, Atlas.Spot circle, boolean round, int x, int y, float u, float v, int r, int color) {
 		if (round) spot(g, circle, x, y, x + r, y + r, u, v, u + 0.5f, v + 0.5f, color);
 		else solid(g, x, y, x + r, y + r, color);

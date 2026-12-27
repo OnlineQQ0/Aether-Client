@@ -25,6 +25,7 @@ public final class ModuleManager {
 	public static PearlTimer PEARL_TIMER;
 	public static FriendHighlight FRIEND_HIGHLIGHT;
 	public static ItemHud ITEM_HUD;
+	public static Bars BARS;
 	public static FriendAlerts FRIEND_ALERTS;
 	public static AutoGG AUTO_GG;
 	public static Fullbright FULLBRIGHT;
@@ -86,6 +87,7 @@ public final class ModuleManager {
 		PEARL_TIMER = add(new PearlTimer());
 		FRIEND_HIGHLIGHT = add(new FriendHighlight());
 		ITEM_HUD = add(new ItemHud());
+		BARS = add(new Bars());
 		FRIEND_ALERTS = add(new FriendAlerts());
 		AUTO_GG = add(new AutoGG());
 		FULLBRIGHT = add(new Fullbright());
