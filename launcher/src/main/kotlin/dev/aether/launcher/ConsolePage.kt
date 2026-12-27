@@ -39,6 +39,7 @@ import java.awt.datatransfer.StringSelection
 fun ConsolePage(state: LauncherState) {
 	val console = state.console
 	val problem = console.problem
+	val hunt = state.hunt
 	Box(Modifier.fillMaxSize()) {
 		AetherButton(tr("Копировать всё", "Copy all"), Kind.Glass, Modifier.at(28, 4, 150, 36)) {
 			Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(console.text()), null)
@@ -46,9 +47,9 @@ fun ConsolePage(state: LauncherState) {
 		}
 		AetherButton(tr("Очистить", "Clear"), Kind.Glass, Modifier.at(186, 4, 110, 36)) { console.clear() }
 		AetherButton(tr("Папка логов", "Logs folder"), Kind.Glass, Modifier.at(304, 4, 130, 36)) { state.open(state.installer.game().resolve("logs")) }
-		if (problem != null) ProblemCard(state, problem)
+		if (hunt != null) HuntCard(state, hunt) else if (problem != null) ProblemCard(state, problem)
 
-		val top = if (problem != null) 180 else 48
+		val top = if (hunt != null || problem != null) 180 else 48
 		val list = rememberLazyListState()
 		val atBottom by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= list.layoutInfo.totalItemsCount - 3 } ?: true } }
 		LaunchedEffect(console.lines.size) { if (atBottom && console.lines.isNotEmpty()) list.scrollToItem(console.lines.size - 1) }
@@ -88,6 +89,9 @@ private fun ProblemCard(state: LauncherState, problem: Problem) {
 					}
 					state.console.problem = null
 				}
+			}
+			if (problem.unsure) {
+				AetherButton(tr("Найти сломанный мод", "Find the broken mod"), if (problem.suspect == null) Kind.Primary else Kind.Glass, Modifier.size(214.dp, 34.dp).padding(end = 10.dp), !state.busy) { state.findBroken(problem) }
 			}
 			problem.file?.let { file ->
 				AetherButton(tr("Открыть отчёт", "Open report"), Kind.Glass, Modifier.size(160.dp, 34.dp).padding(end = 10.dp)) { state.open(file) }

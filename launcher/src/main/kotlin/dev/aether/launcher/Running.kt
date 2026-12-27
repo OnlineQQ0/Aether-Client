@@ -80,7 +80,8 @@ class Running(private val file: Path) {
 		}
 	}
 
-	private fun adopt(entry: String): Run? {
+	/** The game an entry of the list stands for, if it still runs. */
+	fun adopt(entry: String): Run? {
 		val (pid, startedAt) = entry.split(' ').mapNotNull { it.toLongOrNull() }.takeIf { it.size == 2 } ?: return null
 		val handle = ProcessHandle.of(pid).orElse(null) ?: return null
 		// opened before the check: from here on the number can't pass to another process

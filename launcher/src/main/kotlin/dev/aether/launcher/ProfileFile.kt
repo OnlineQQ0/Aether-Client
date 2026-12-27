@@ -138,7 +138,7 @@ object ProfileFile {
 			Files.write(modsDir.resolve(file), data)
 		}
 
-		val base = (if (found.has("name")) found.get("name").asString.replace(Regex("[\\\\/:*?\"<>|]"), "").trim() else "").ifEmpty { tr("Импорт", "Import") }
+		val base = (if (found.has("name")) found.get("name").asString.replace(Regex("[\\\\/:*?\"<>|]"), "").trim().trimEnd('.', ' ') else "").ifEmpty { tr("Импорт", "Import") }
 		var name = base
 		var n = 2
 		while (name in taken || name == "Основной" || name == "Main") name = "$base ${n++}"

@@ -8,9 +8,12 @@ import com.google.gson.JsonParser
 import com.sun.management.OperatingSystemMXBean
 import java.io.IOException
 import java.lang.management.ManagementFactory
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -210,6 +213,9 @@ class Installer(private val mc: String) {
 
 	/** Whether the last update can be undone: its old files are still in the backup. */
 	fun canRollBack() = lastUpdate()?.swaps?.any { backups().resolve(it.kept).exists() } == true
+
+	/** What undoing the last update takes from the backup: not old files to clean out. */
+	fun neededForUndo(): Set<Path> = lastUpdate()?.let { update -> (update.swaps + update.displaced).mapTo(hashSetOf(updateFile())) { backups().resolve(it.kept) } } ?: emptySet()
 
 	/** Updates every mod that has a newer stable build for this game version, then fetches newly required dependencies. */
 	fun updateAll(progress: (String) -> Unit): Int {
@@ -479,9 +485,28 @@ class Installer(private val mc: String) {
 			home().resolve("instances").resolve(from).moveTo(home().resolve("instances").resolve(to))
 		}
 
+		/** Deletes a folder with everything in it. A link or a junction goes itself, and what it points to stays. */
 		fun deleteTree(dir: Path) {
 			if (!dir.exists()) return
-			dir.walk(kotlin.io.path.PathWalkOption.INCLUDE_DIRECTORIES).sortedDescending().forEach(Files::delete)
+			Files.walkFileTree(dir, object : SimpleFileVisitor<Path>() {
+				override fun preVisitDirectory(folder: Path, attrs: BasicFileAttributes): FileVisitResult {
+					// Java calls a junction a folder, and only this gives it away
+					if (!attrs.isOther) return FileVisitResult.CONTINUE
+					Files.delete(folder)
+					return FileVisitResult.SKIP_SUBTREE
+				}
+
+				override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+					Files.delete(file)
+					return FileVisitResult.CONTINUE
+				}
+
+				override fun postVisitDirectory(folder: Path, e: IOException?): FileVisitResult {
+					if (e != null) throw e
+					Files.delete(folder)
+					return FileVisitResult.CONTINUE
+				}
+			})
 		}
 
 		/** Every screenshot of every profile, newest first. */

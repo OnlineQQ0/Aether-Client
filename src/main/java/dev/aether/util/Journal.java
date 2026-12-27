@@ -54,6 +54,7 @@ public final class Journal {
 	}
 
 	public static void addAt(long at, String type, Object... fields) {
+		if (AetherClient.TRIAL) return;
 		JsonObject line = new JsonObject();
 		line.addProperty("at", at);
 		line.addProperty("type", type);

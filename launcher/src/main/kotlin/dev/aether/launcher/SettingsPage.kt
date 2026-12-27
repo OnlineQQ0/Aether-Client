@@ -126,6 +126,7 @@ fun SettingsPage(state: LauncherState) {
 			jvm = Installer.DEFAULT_JVM
 			keep("jvmArgs", jvm)
 		}
+		AetherButton(tr("Место на диске", "Disk space"), Kind.Glass, Modifier.at(PW - 28 - 428 - 158, 458, 150, 36)) { state.go(Nav(Tab.Settings, space = true)) }
 		AetherButton(tr("Открыть папку лаунчера", "Open launcher folder"), Kind.Glass, Modifier.at(PW - 28 - 428, 458, 210, 36)) { state.open(Installer.home()) }
 		AetherButton(tr("Ярлык на рабочем столе", "Desktop shortcut"), Kind.Glass, Modifier.at(PW - 28 - 210, 458, 210, 36)) { state.shortcut() }
 	}
