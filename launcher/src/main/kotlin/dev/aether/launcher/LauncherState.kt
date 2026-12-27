@@ -18,12 +18,16 @@ import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Properties
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +57,7 @@ data class Nav(
 
 /**
  * What went wrong with the game, in plain words, and what can be done about it. unsure: some mod did it, and the suspect
- * is no more than a guess. late: it came after the first two minutes. trace: the lines of the crash that name code.
+ * is no more than a guess. late: it came when the game had been up for a while. trace: the lines of the crash that name code.
  */
 data class Problem(
 	val title: String, val detail: String, val suspect: Installer.Mod?, val file: Path?, val profile: String = "",
@@ -618,7 +622,7 @@ class LauncherState {
 			return
 		}
 		// a round of the search that plays itself is over together with the search
-		if (searching && hunt?.played == false) {
+		if (searching && hunt?.profile == name && hunt?.played == false) {
 			cancel()
 			return
 		}
@@ -633,13 +637,18 @@ class LauncherState {
 		load { closeGame(run) }
 	}
 
-	/** Asks a game to close and waits for it, then ends it by force. */
+	/** Asks a game to close and waits for it, then ends it by force; an interruption ends it at once. */
 	internal fun closeGame(run: Run) {
-		val asked = ProcessBuilder("taskkill", "/PID", run.handle.pid().toString())
-			.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor() == 0
-		// no window to ask yet: the game is only starting, there is nothing to save
-		if (asked) runCatching { run.exit.get(CLOSE_SECONDS, TimeUnit.SECONDS) }
-		if (run.isAlive) run.handle.destroyForcibly()
+		try {
+			val asked = ProcessBuilder("taskkill", "/PID", run.handle.pid().toString())
+				.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor() == 0
+			// no window to ask yet: the game is only starting, there is nothing to save
+			if (asked) run.exit.get(CLOSE_SECONDS, TimeUnit.SECONDS)
+		} catch (e: TimeoutException) {
+			// it hangs, or a world is taking too long
+		} finally {
+			if (run.isAlive) run.handle.destroyForcibly()
+		}
 	}
 
 	// ---- profiles
@@ -922,10 +931,19 @@ class LauncherState {
 		}
 		val crashedAt = crash?.toFile()?.lastModified() ?: System.currentTimeMillis()
 		console.problem = analyze(own, output, crash, own.game().resolve("logs").resolve("latest.log"), code)
-			.copy(profile = name, late = crashedAt - startedAt > 120_000, trace = traceOf(output, crash))
+			.copy(profile = name, late = playedFor(output, startedAt, crashedAt) > STEADY_MS, trace = traceOf(output, crash))
 		// another profile's crash waits on the Console page instead of taking the player there
 		if (name == profile) go(Nav(Tab.Console))
 		else say(tr("«${profileName(name)}» вылетел: причина на вкладке «Консоль»", "${profileName(name)} crashed: the cause is on the Console page"), Aether.Bad)
+	}
+
+	/** How long the game had been up, in its menu or in a world; nothing or less for one that was still loading. */
+	private fun playedFor(output: String, startedAt: Long, crashedAt: Long): Long {
+		// the end of a long session no longer has the line
+		val longSession = crashedAt - startedAt - START_MINUTES * 60_000
+		val (h, m, s) = UP_AT.find(output)?.destructured ?: return longSession
+		val crash = Instant.ofEpochMilli(crashedAt).atZone(ZoneId.systemDefault()).toLocalTime().toSecondOfDay()
+		return maxOf(longSession, Math.floorMod(crash - LocalTime.of(h.toInt(), m.toInt(), s.toInt()).toSecondOfDay(), 86_400) * 1000L)
 	}
 
 	/** The newest crash report the game or Java itself wrote since then. */
@@ -1057,6 +1075,9 @@ class LauncherState {
 
 		/** How long a game gets to save and close by itself; a big world takes a few seconds. */
 		private const val CLOSE_SECONDS = 20L
+
+		/** The line of the game's log that comes when everything is loaded, with its time. */
+		private val UP_AT = Regex("(?m)^\\[(\\d\\d):(\\d\\d):(\\d\\d)].*(?:${UP.joinToString("|")})")
 
 		/** One line in launcher.log. */
 		fun note(text: String) = write("${LocalDateTime.now().withNano(0)} $text")

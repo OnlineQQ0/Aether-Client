@@ -57,8 +57,11 @@ class Hunt(val profile: String, val played: Boolean) {
 private val LAST = setOf("aether", "fabric-api", "fabric")
 
 /** A game that reached the menu and stays there this long isn't going to crash at start. */
-private const val STEADY_MS = 20_000L
-private const val START_MINUTES = 10L
+internal const val STEADY_MS = 20_000L
+internal const val START_MINUTES = 10L
+
+/** What the game prints when everything is loaded; a computer without a sound card gets the second one. */
+internal val UP = listOf("Sound engine started", "Error starting SoundSystem")
 
 // ---- what the jars say about themselves
 
@@ -132,8 +135,8 @@ private data class Started(val profile: String, val on: List<String>, val option
 		Files.move(aside, FILE, StandardCopyOption.ATOMIC_MOVE)
 	}
 
-	/** False when something still holds a file; the other mods are back all the same. */
-	fun putBack(own: Installer): Boolean {
+	/** Returns what is left to do when something still holds a file, or null; the other mods are back all the same. */
+	fun putBack(own: Installer): Started? {
 		val held = on.filter { name ->
 			try {
 				switch(own.mods(), name, true)
@@ -142,21 +145,31 @@ private data class Started(val profile: String, val on: List<String>, val option
 				true
 			}
 		}
-		if (held.isNotEmpty()) return false
-		return try {
-			if (options != null) Files.writeString(own.game().resolve("options.txt"), options)
+		try {
+			if (held.isNotEmpty()) {
+				// the ones that are back are the player's again: the one to blame may be off before the last file is free
+				if (held.size < on.size) copy(on = held).write()
+				return copy(on = held)
+			}
+			val file = own.game().resolve("options.txt")
+			// the folder may be gone with its profile, and a file the game couldn't change needn't be written
+			if (options != null && own.game().exists() && !(file.isRegularFile() && Files.readString(file) == options)) Files.writeString(file, options)
 			Files.deleteIfExists(FILE)
-			true
+			return null
 		} catch (e: IOException) {
-			LauncherState.record(e)
-			false
+			// written down once and not at every try
+			if (on.isNotEmpty()) LauncherState.record(e)
+			return copy(on = held)
 		}
 	}
 
 	companion object {
 		private val FILE: Path get() = Installer.home().resolve("mod-search.json")
 
-		fun read(): Started? = runCatching { Gson().fromJson(Files.readString(FILE), Started::class.java) }.getOrNull()
+		/** Null for a damaged file as well: Gson leaves out what isn't there, and the launcher has to start all the same. */
+		fun read(): Started? = runCatching {
+			Gson().fromJson(Files.readString(FILE), Started::class.java).takeIf { (it.profile as String?) != null && (it.on as List<String>?) != null }
+		}.getOrNull()
 	}
 }
 
@@ -178,7 +191,8 @@ private fun switch(mods: Path, name: String, on: Boolean) {
 
 /** Puts everything back as it was. While something holds a file it goes on trying, and so does the next start of the launcher. */
 private fun LauncherState.restore(own: Installer, started: Started, text: String) {
-	if (started.putBack(own)) {
+	var left = started.putBack(own)
+	if (left == null) {
 		say(text, Aether.Muted)
 		refresh()
 		return
@@ -187,7 +201,10 @@ private fun LauncherState.restore(own: Installer, started: Started, text: String
 		// after the search has said its last word
 		while (busy) Thread.sleep(100)
 		notBack()
-		do Thread.sleep(2_000) while (!started.putBack(own))
+		while (left != null) {
+			Thread.sleep(2_000)
+			left = left?.putBack(own)
+		}
 		say(tr("Моды снова как были", "The mods are back as they were"), Aether.Ok)
 		refresh()
 	}
@@ -214,15 +231,18 @@ internal fun LauncherState.finishSearch() {
 
 // ---- the rounds
 
+/** A running game holds the files of its mods; says so and returns true. */
+private fun LauncherState.inUse(profile: String): Boolean {
+	if (!playing(profile)) return false
+	say(tr("Сначала закрой игру этого профиля", "Close this profile's game first"), Aether.Bad)
+	return true
+}
+
 /** Finds which mod crashes the profile's game, starting it again and again with a part of the mods. */
 fun LauncherState.findBroken(problem: Problem) {
-	if (busy) return
+	if (busy || inUse(problem.profile)) return
 	if (Started.read() != null) {
 		notBack()
-		return
-	}
-	if (playing(problem.profile)) {
-		say(tr("Сначала закрой игру этого профиля", "Close this profile's game first"), Aether.Bad)
 		return
 	}
 	val hunt = Hunt(problem.profile, problem.late)
@@ -232,7 +252,8 @@ fun LauncherState.findBroken(problem: Problem) {
 			val verdict = search(hunt, problem)
 			SwingUtilities.invokeLater {
 				hunt.verdict = verdict
-				console.problem = null
+				// another profile may have crashed meanwhile, and its card waits
+				if (console.problem === problem) console.problem = null
 			}
 			// if the mods couldn't be put back, that is what the status line has to say
 			if (Started.read() == null) say(title(hunt, verdict), if (verdict is Verdict.Found || verdict == Verdict.Quiet) Aether.Ok else Aether.Bad)
@@ -247,7 +268,8 @@ private fun LauncherState.search(hunt: Hunt, problem: Problem): Verdict {
 	val own = installerOf(hunt.profile)
 	own.syncClient()
 	val ready = prepareGame { say(it, Aether.Muted) }
-	val mods = own.list().filter { it.enabled && !own.mods().resolve(it.file.name + ".disabled").exists() }
+	// a mod with a switched-off file of the same name can't be switched off, so it stays on
+	val (stuck, mods) = own.list().filter { it.enabled }.partition { own.mods().resolve(it.file.name + ".disabled").exists() }
 	val manifests = mods.mapNotNull { mod -> manifestOf(mod.file)?.let { mod to it } }.toMap()
 	val known = suspects(manifests, problem.trace)
 	// a world opened without the mod its blocks come from loses them, so a person who plays the rounds keeps those mods
@@ -261,7 +283,7 @@ private fun LauncherState.search(hunt: Hunt, problem: Problem): Verdict {
 	val started = Started(hunt.profile, files.values.flatten(), options.takeIf { it.isRegularFile() }?.let(Files::readString), hunt.played)
 	started.write()
 	try {
-		if (!hunt.played && started.options != null) Installer.setOptions(options, mapOf("fullscreen" to "false"))
+		if (!hunt.played && started.options != null && Files.isWritable(options)) Installer.setOptions(options, mapOf("fullscreen" to "false"))
 		var classMissing: Boolean? = null
 		lateinit var halving: Halving
 		halving = Halving(usual, last) { on ->
@@ -287,7 +309,8 @@ private fun LauncherState.search(hunt: Hunt, problem: Problem): Verdict {
 				else -> true.also { if (classMissing == null) classMissing = end.classMissing }
 			}
 		}
-		return halving.find()
+		val verdict = halving.find()
+		return if (verdict == Verdict.Elsewhere && stuck.isNotEmpty()) Verdict.Unsure(stuck.map { it.name }) else verdict
 	} finally {
 		// cancelled: this thread has to wait and write a little more before it ends
 		val interrupted = Thread.interrupted()
@@ -308,22 +331,24 @@ private class Output(process: Process) {
 	@Volatile
 	var unfit = false
 	private val end = ArrayDeque<String>()
-
-	init {
-		Thread({
-			runCatching {
-				process.inputStream.bufferedReader().forEachLine { line ->
-					// a computer without a sound card gets the second one
-					if (upAt == 0L && ("Sound engine started" in line || "Error starting SoundSystem" in line)) upAt = System.currentTimeMillis()
-					if (UNFIT.any { it in line }) unfit = true
-					synchronized(end) {
-						end.addLast(line)
-						if (end.size > 300) end.removeFirst()
-					}
+	private val reader = Thread({
+		runCatching {
+			process.inputStream.bufferedReader().forEachLine { line ->
+				if (upAt == 0L && UP.any { it in line }) upAt = System.currentTimeMillis()
+				if (UNFIT.any { it in line }) unfit = true
+				synchronized(end) {
+					end.addLast(line)
+					if (end.size > 300) end.removeFirst()
 				}
 			}
-		}, "aether-round-output").apply { isDaemon = true }.start()
+		}
+	}, "aether-round-output").apply {
+		isDaemon = true
+		start()
 	}
+
+	/** The last lines of a game that has just ended may still be on their way, and they say why. */
+	fun finish() = reader.join(3_000)
 
 	fun text() = synchronized(end) { end.joinToString("\n") }
 
@@ -336,6 +361,9 @@ private fun LauncherState.playRound(hunt: Hunt, own: Installer, ready: Game.Read
 	val startedAt = System.currentTimeMillis()
 	val (process, run) = launchTrial(hunt.profile, ready, windowed = !hunt.played)
 	var gently = hunt.played
+	// a launcher closed in the middle would leave this game standing in its menu without half of the mods
+	val quitting = Thread { run.handle.destroyForcibly() }
+	if (!hunt.played) Runtime.getRuntime().addShutdownHook(quitting)
 	try {
 		started.copy(game = "${process.pid()} ${run.startedAt}").write()
 		val output = Output(process)
@@ -350,6 +378,8 @@ private fun LauncherState.playRound(hunt: Hunt, own: Installer, ready: Game.Read
 				return End(true, classMissing = MISSING.containsMatchIn(text))
 			}
 			if (!alive) {
+				if (quitting.state != Thread.State.NEW) throw CancellationException()
+				output.finish()
 				if (output.unfit) return End(crashed = true, unfit = true)
 				val closed = process.exitValue() == 0 || closedByHand(hunt.profile)
 				if (!closed) return End(true, classMissing = MISSING.containsMatchIn(output.text()))
@@ -366,10 +396,16 @@ private fun LauncherState.playRound(hunt: Hunt, own: Installer, ready: Game.Read
 			if (output.upAt == 0L && now - startedAt > START_MINUTES * 60_000) throw IOException(tr("игра за $START_MINUTES минут не дошла до меню", "the game didn't reach the menu in $START_MINUTES minutes"))
 		}
 	} finally {
-		val interrupted = Thread.interrupted()
-		if (gently && run.isAlive) closeGame(run) else run.handle.destroyForcibly()
+		var interrupted = Thread.interrupted()
+		try {
+			if (gently && run.isAlive) closeGame(run) else run.handle.destroyForcibly()
+		} catch (e: InterruptedException) {
+			interrupted = true
+		}
 		runCatching { run.exit.get(10, TimeUnit.SECONDS) }
-		if (interrupted) Thread.currentThread().interrupt()
+		if (quitting.state == Thread.State.NEW) Runtime.getRuntime().removeShutdownHook(quitting)
+		// cancelled while the game was closing, and nobody says it twice
+		if (interrupted) throw InterruptedException()
 	}
 }
 
@@ -427,6 +463,7 @@ private fun detail(hunt: Hunt, verdict: Verdict): String = when (verdict) {
 }
 
 private fun LauncherState.switchOff(hunt: Hunt, ids: Collection<String>) {
+	if (inUse(hunt.profile)) return
 	val gone = hunt.withDependents(ids).mapNotNull(hunt.mods::get)
 	try {
 		gone.forEach(Installer::toggle)
@@ -438,7 +475,7 @@ private fun LauncherState.switchOff(hunt: Hunt, ids: Collection<String>) {
 	refresh()
 }
 
-private fun LauncherState.updateBlamed(hunt: Hunt) = run {
+private fun LauncherState.updateBlamed(hunt: Hunt) = if (inUse(hunt.profile)) Unit else run {
 	val own = installerOf(hunt.profile)
 	hunt.newer.forEach { (mod, version) -> own.replace(mod, version) { say(it, Aether.Muted) } }
 	own.installDependencies { say(it, Aether.Muted) }
@@ -467,13 +504,13 @@ fun HuntCard(state: LauncherState, hunt: Hunt) {
 			val pair = (verdict as? Verdict.Found)?.causes?.singleOrNull()?.groups?.takeIf { it.size > 1 }
 			val blamed = when (verdict) {
 				is Verdict.Found -> verdict.causes.flatMap { it.mods }.distinct()
-				is Verdict.Unsure -> verdict.likely.takeIf { it.size == 1 }.orEmpty()
+				is Verdict.Unsure -> verdict.likely.singleOrNull()?.takeIf { it in hunt.mods }.let(::listOfNotNull)
 				else -> emptyList()
 			}
 			if (hunt.newer.isNotEmpty()) action(tr("Обновить", "Update"), primary = true) { state.updateBlamed(hunt) }
 			if (pair != null) pair.forEachIndexed { i, group ->
 				action(tr("Выключить ${quoted(hunt.names(group))}", "Turn off ${quoted(hunt.names(group))}"), primary = i == 0 && hunt.newer.isEmpty(), width = 250) { state.switchOff(hunt, group) }
-			} else if (blamed.isNotEmpty() && "aether" !in blamed) {
+			} else if (blamed.isNotEmpty() && "aether" !in hunt.withDependents(blamed)) {
 				action(tr("Выключить", "Turn off"), primary = hunt.newer.isEmpty()) { state.switchOff(hunt, blamed) }
 			}
 			AetherButton(tr("Скрыть", "Hide"), Kind.Glass, Modifier.size(100.dp, 34.dp)) { state.hunt = null }
