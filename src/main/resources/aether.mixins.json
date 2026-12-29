@@ -84,7 +84,8 @@
 		"OptionInstanceAccessor",
 		"MinecraftFrameMixin",
 		"GameRendererEcoMixin",
-		"FramerateLimitTrackerMixin"
+		"FramerateLimitTrackerMixin",
+		"WeatherEffectRendererMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

@@ -50,7 +50,7 @@ public abstract class SkyRendererMixin {
 	}
 	@Inject(method = "extractRenderState", at = @At("TAIL"))
 	private void aether$sky(ClientLevel level, float partial, Camera camera, SkyRenderState state, CallbackInfo ci) {
-		if (ModuleManager.CUSTOM_SKY != null) ModuleManager.CUSTOM_SKY.apply(state);
+		if (ModuleManager.CUSTOM_SKY != null) ModuleManager.CUSTOM_SKY.apply(level, state);
 	}
 
 	@Inject(method = "renderSunMoonAndStars", at = @At("TAIL"))
