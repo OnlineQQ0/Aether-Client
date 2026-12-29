@@ -15,8 +15,6 @@
 		"AbstractContainerScreenKitsMixin",
 		"BiomeManagerAccessor",
 		"AnvilScreenAccessor",
-		"PostChainAccessor",
-		"PostPassAccessor",
 		"ExperienceBarRendererMixin",
 		"GuiAccessor",
 		"BossHealthOverlayAccessor",

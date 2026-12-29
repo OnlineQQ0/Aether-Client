@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Stretched resolution (projection aspect), Clean Screen (hurt jolt, nausea and portal wobble) and Motion Blur. */
+/** Stretched resolution (projection aspect), Clean Screen (hurt jolt, nausea and portal wobble), Motion Blur and Color Grading. */
 @Mixin(GameRenderer.class)
 public abstract class GameRendererMixin {
 	/** View Model: the walking bob is left off the hands only; the camera still bobs if the game's setting says so. */
@@ -37,6 +37,13 @@ public abstract class GameRendererMixin {
 		org.joml.Matrix4f viewAtStart = new org.joml.Matrix4f(view), projectionAtStart = new org.joml.Matrix4f(projection);
 		original.call(level, pool, delta, outline, camera, view, projection, culling, fog, fogColor, sky);
 		blur.render(projectionAtStart, viewAtStart, camera.position());
+	}
+
+	/** Color Grading: when the hand and what covers the eyes (fire, water) are drawn, before anything of the HUD. */
+	@Inject(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;endBatch()V", shift = At.Shift.AFTER))
+	private void aether$grade(net.minecraft.client.DeltaTracker delta, CallbackInfo ci) {
+		var grade = ModuleManager.COLOR_GRADE;
+		if (grade != null && grade.active()) grade.render();
 	}
 
 	@ModifyArg(method = "getProjectionMatrix", at = @At(value = "INVOKE", target = "Lorg/joml/Matrix4f;perspective(FFFF)Lorg/joml/Matrix4f;"), index = 1)
