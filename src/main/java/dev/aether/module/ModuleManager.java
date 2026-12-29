@@ -71,6 +71,9 @@ public final class ModuleManager {
 	public static Glint GLINT;
 	public static Nature NATURE;
 	public static Crystals CRYSTALS;
+	public static TotemFlash TOTEM_FLASH;
+	public static Explosions EXPLOSIONS;
+	public static Trails TRAILS;
 
 	private ModuleManager() {
 	}
@@ -138,6 +141,9 @@ public final class ModuleManager {
 		GLINT = add(new Glint());
 		NATURE = add(new Nature());
 		CRYSTALS = add(new Crystals());
+		TOTEM_FLASH = add(new TotemFlash());
+		EXPLOSIONS = add(new Explosions());
+		TRAILS = add(new Trails());
 	}
 
 	private static <M extends Module> M add(M module) {

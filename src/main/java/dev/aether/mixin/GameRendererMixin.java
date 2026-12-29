@@ -24,6 +24,12 @@ public abstract class GameRendererMixin {
 		return ModuleManager.VIEW_MODEL == null || !ModuleManager.VIEW_MODEL.handsStill();
 	}
 
+	/** Main Menu: what is left of the loading screen, over the HUD and under the toasts. */
+	@Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;getToastManager()Lnet/minecraft/client/gui/components/toasts/ToastManager;"))
+	private void aether$worldEntry(net.minecraft.client.DeltaTracker delta, boolean world, CallbackInfo ci, @com.llamalad7.mixinextras.sugar.Local net.minecraft.client.gui.GuiGraphics g) {
+		dev.aether.ui.WorldEntry.render(g);
+	}
+
 	/** Motion Blur: right after the world is drawn, while the depth buffer still holds it and before the hand. */
 	@WrapOperation(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;renderLevel(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;Lnet/minecraft/client/DeltaTracker;ZLnet/minecraft/client/Camera;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z)V"))
 	private void aether$motionBlur(net.minecraft.client.renderer.LevelRenderer level, com.mojang.blaze3d.resource.GraphicsResourceAllocator pool, net.minecraft.client.DeltaTracker delta, boolean outline, net.minecraft.client.Camera camera,

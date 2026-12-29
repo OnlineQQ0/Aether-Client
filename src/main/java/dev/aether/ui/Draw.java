@@ -142,7 +142,8 @@ public final class Draw {
 		solid(g, x1, y1, x2, y2, color, color, color, color);
 	}
 
-	private static void solid(GuiGraphics g, float x1, float y1, float x2, float y2, int topLeft, int bottomLeft, int bottomRight, int topRight) {
+	/** The same with a colour in each corner. */
+	public static void solid(GuiGraphics g, float x1, float y1, float x2, float y2, int topLeft, int bottomLeft, int bottomRight, int topRight) {
 		Atlas.Spot white = Atlas.current().white;
 		begin(g).add(x1, y1, x2, y2, white.u1(), white.v1(), white.u2(), white.v2(), topLeft, bottomLeft, bottomRight, topRight);
 		end(g);

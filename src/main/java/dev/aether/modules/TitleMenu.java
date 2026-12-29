@@ -14,11 +14,13 @@ public class TitleMenu extends Module {
 	private final BoolSetting background = bool("background", "Client backdrop in menus", true);
 	private final BoolSetting widgets = bool("widgets", "Client style for the game's buttons", true);
 	private final dev.aether.setting.ModeSetting backdrop = mode("backdrop", "Backdrop", "Night", "Night", "Aurora", "Plain");
+	private final BoolSetting smoothEntry = bool("smooth_entry", "Smooth world entry", true);
 	private final BoolSetting winter = bool("winter", "Winter", true).visibleWhen(() -> dev.aether.ui.Winter.SEASON);
 
 	public TitleMenu() {
 		super("title_menu", "Main Menu", "The title screen and menus in the client's style", Category.MISC, "home");
 		enabledByDefault = true;
+		dev.aether.ui.WorldEntry.prepare();
 	}
 
 	public boolean customBackground() {
@@ -33,6 +35,11 @@ public class TitleMenu extends Module {
 	/** Snow over the menus while it is the season for it. */
 	public boolean winter() {
 		return winter.get();
+	}
+
+	/** The loading screen fades into the world instead of vanishing. */
+	public boolean smoothEntry() {
+		return isEnabled() && smoothEntry.get();
 	}
 
 	public boolean stylesWidgets() {

@@ -4,6 +4,7 @@ import dev.aether.module.ModuleManager;
 import dev.aether.ui.MenuBackground;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -20,7 +21,10 @@ public abstract class ScreenBackdropMixin {
 	public int height;
 
 	private static boolean aether$custom() {
-		return ModuleManager.TITLE_MENU != null && ModuleManager.TITLE_MENU.customBackground() && Minecraft.getInstance().level == null;
+		if (ModuleManager.TITLE_MENU == null || !ModuleManager.TITLE_MENU.customBackground()) return false;
+		// the loading screen stays up after the world is there: without it the night would turn into the panorama halfway
+		Minecraft mc = Minecraft.getInstance();
+		return mc.level == null || mc.screen instanceof LevelLoadingScreen;
 	}
 
 	@Inject(method = "renderPanorama", at = @At("HEAD"), cancellable = true)
