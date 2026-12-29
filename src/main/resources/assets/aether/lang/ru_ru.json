@@ -725,6 +725,8 @@
 	"aether.event_timers.left": "ещё %s",
 	"aether.event_timers.nether": "%d %d в аду",
 	"aether.event_timers.away": "%d м",
+	"aether.auto_reconnect.away": "Выход по твоей команде",
+	"aether.auto_reconnect.in_minutes": "Возврат через %d:%02d",
 	"aether.ui.hud.events": "События",
 	"aether.setting.item_tips.fee": "Комиссия аукциона",
 	"aether.setting.item_tips.summary": "Сводка по сундуку и самые дешёвые лоты",

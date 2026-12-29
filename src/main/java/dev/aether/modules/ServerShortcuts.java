@@ -42,6 +42,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * One-click ways onto a server and a place inside it. A shortcut is recorded by doing the route once in the hub:
@@ -54,6 +56,9 @@ public class ServerShortcuts extends Module {
 	/** How long after a route's last click a refusal still counts, and other clicking modules keep out. */
 	private static final long AFTER_ROUTE = 6_000;
 	private static final long STATUS_EVERY = 30_000, STATUS_GIVE_UP = 6_000, MENU_WAIT = 5_000, ENTRY_WAIT = 3_000;
+
+	/** A step without a slot of its own: the entry is known by the beginning of its name. */
+	private static final int ANYWHERE = -1;
 
 	public record Step(int slot, String name) {
 	}
@@ -117,6 +122,8 @@ public class ServerShortcuts extends Module {
 	private Shortcut unconfirmed;
 	private long movedAt;
 	private boolean queued, gotIn;
+	/** The route somebody far away waits to hear about. */
+	Shortcut asked;
 	/** What the new world puts into the hotbar comes a moment after the world. */
 	private static final long INVENTORY_WAIT = 2_000;
 	/**
@@ -266,6 +273,54 @@ public class ServerShortcuts extends Module {
 		step = 0;
 	}
 
+	/** "ГРИФ #16 (1.21.11)": what the places of one kind are called apart from their number. */
+	private static final Pattern NUMBERED = Pattern.compile("(.*?#\\s*)(\\d+)(?!\\d)");
+
+	/** The places of a server one can be sent to: the shortcuts recorded there. */
+	public List<String> places(String ip) {
+		return shortcuts.stream().filter(s -> onServer(s, ip)).map(s -> s.name).toList();
+	}
+
+	/** Whether any number will do, because a recorded place has one ("ГРИФ #16"). */
+	public boolean numbered(String ip) {
+		return pattern(ip) != null;
+	}
+
+	private static boolean onServer(Shortcut s, String ip) {
+		return ConfigManager.serverKey(s.ip).equals(ConfigManager.serverKey(ip));
+	}
+
+	private Shortcut pattern(String ip) {
+		for (Shortcut s : shortcuts) if (onServer(s, ip) && NUMBERED.matcher(s.steps.getLast().name()).lookingAt()) return s;
+		return null;
+	}
+
+	/** The way to a place by its name, or by its number the same way as to a recorded one with another number. Null for one unknown. */
+	public Shortcut wayTo(String place, String ip) {
+		for (Shortcut s : shortcuts) if (onServer(s, ip) && s.name.equals(place)) return s;
+		Shortcut known = pattern(ip);
+		Matcher number = Pattern.compile("(?:.*#\\s*)?(\\d{1,4})(?!\\d).*").matcher(place);
+		if (known == null || !number.matches()) return null;
+		Matcher last = NUMBERED.matcher(known.steps.getLast().name());
+		if (!last.lookingAt()) return null;
+		Shortcut other = new Shortcut();
+		other.name = last.group(1) + number.group(1);
+		other.ip = known.ip;
+		other.trigger = known.trigger;
+		other.triggerName = known.triggerName;
+		other.icon = known.icon;
+		other.serverPack = known.serverPack;
+		other.steps.addAll(known.steps.subList(0, known.steps.size() - 1));
+		// wherever it stands in the menu, and whatever is written after the number
+		other.steps.add(new Step(ANYWHERE, other.name));
+		return other;
+	}
+
+	/** From now on this is the way to come back by. */
+	void prefer(Shortcut s) {
+		lastRoute = s;
+	}
+
 	/** The route to follow again after reconnecting to this server, if one got somewhere here. */
 	public Shortcut routeFor(String ip) {
 		return lastRoute != null && ConfigManager.serverKey(lastRoute.ip).equals(ConfigManager.serverKey(ip)) ? lastRoute : null;
@@ -285,9 +340,15 @@ public class ServerShortcuts extends Module {
 			else queued = true;
 			return;
 		}
-		dev.aether.util.Journal.addOnline("mode", "route", unconfirmed.name);
+		dev.aether.util.Journal.addOnline("mode", "route", unconfirmed.name, "asked", asked == unconfirmed ? true : null);
+		asked = null;
 		unconfirmed = null;
 		gotIn = true;
+	}
+
+	/** The mode the last route got into, while the player is still there. */
+	public String mode() {
+		return gotIn && lastRoute != null ? lastRoute.name : null;
 	}
 
 	/** The hub's item is in hand again after a route had got in, and the route is about to be walked once more. */
@@ -360,6 +421,8 @@ public class ServerShortcuts extends Module {
 
 	private void fail(String key, String fallback) {
 		String name = running.name;
+		if (asked == running) dev.aether.util.Journal.addOnline("stuck", "route", name);
+		asked = null;
 		stop();
 		dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.SERVER, L.tr(key, fallback, name));
 	}
@@ -370,6 +433,15 @@ public class ServerShortcuts extends Module {
 
 	/** The entry in the open menu: by its exact name anywhere, else where it was, if only numbers in its name changed. */
 	private static int find(AbstractContainerMenu menu, Step wanted) {
+		if (wanted.slot() == ANYWHERE) {
+			for (int i = 0; i < menu.slots.size(); i++) {
+				Slot s = menu.slots.get(i);
+				if (s.container instanceof Inventory || !s.hasItem()) continue;
+				String name = s.getItem().getHoverName().getString().trim();
+				if (name.startsWith(wanted.name()) && (name.length() == wanted.name().length() || !Character.isDigit(name.charAt(wanted.name().length())))) return i;
+			}
+			return -1;
+		}
 		for (int i = 0; i < menu.slots.size(); i++) {
 			Slot s = menu.slots.get(i);
 			if (!(s.container instanceof Inventory) && s.hasItem() && s.getItem().getHoverName().getString().equals(wanted.name())) return i;

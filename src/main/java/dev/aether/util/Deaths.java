@@ -64,7 +64,9 @@ public final class Deaths {
 		ItemStack weapon = attacker != me && attacker instanceof LivingEntity living ? living.getMainHandItem() : ItemStack.EMPTY;
 		String cause = source.typeHolder().unwrapKey().map(type -> type.identifier().toShortString()).orElse(source.getMsgId());
 		last = new Hit(System.currentTimeMillis(), attacker == null ? null : nameOf(attacker), kind, weapon.isEmpty() ? null : Journal.plain(weapon.getHoverName().getString()), cause);
-		if (kind.equals("player")) byPlayer = last;
+		if (!kind.equals("player")) return;
+		byPlayer = last;
+		Combat.blow();
 	}
 
 	/** The attacker can be too far away for the client to know them; the type still says what they are. */

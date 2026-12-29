@@ -725,6 +725,8 @@
   "aether.event_timers.left": "%s left",
   "aether.event_timers.nether": "%d %d in the Nether",
   "aether.event_timers.away": "%d m",
+  "aether.auto_reconnect.away": "Left by your command",
+  "aether.auto_reconnect.in_minutes": "Back in %d:%02d",
   "aether.ui.hud.events": "Events",
   "aether.setting.item_tips.fee": "Auction fee",
   "aether.setting.item_tips.summary": "Chest summary and the cheapest lots",

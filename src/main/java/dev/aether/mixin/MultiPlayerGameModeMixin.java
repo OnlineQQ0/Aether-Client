@@ -35,6 +35,7 @@ public class MultiPlayerGameModeMixin {
 	@Inject(method = "attack", at = @At("HEAD"))
 	private void aether$onAttack(Player player, Entity entity, CallbackInfo ci) {
 		ModuleManager.HIT_REG.onAttack(player, entity);
+		if (entity instanceof Player && !ModuleManager.TRAINING_BOT.isBot(entity)) dev.aether.util.Combat.blow();
 		ModuleManager.AUTO_GG.onHit(entity);
 		ModuleManager.DAMAGE_NUMBERS.onHit(entity);
 		ModuleManager.KILL_EFFECT.onHit(entity);

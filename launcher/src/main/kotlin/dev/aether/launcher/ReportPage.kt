@@ -98,7 +98,7 @@ private fun EventRow(state: LauncherState, moment: Moment, view: ReportView) {
 			Dot(
 				when (moment.topic) {
 					Topic.Death, Topic.Ban, Topic.Crash -> Aether.Bad
-					Topic.Kick -> Aether.Warn
+					Topic.Kick, Topic.Near -> Aether.Warn
 					Topic.Message -> Aether.Accent
 					Topic.Quiet, Topic.Closed -> Aether.Dim
 				},

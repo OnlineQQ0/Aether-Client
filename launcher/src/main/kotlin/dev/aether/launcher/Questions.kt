@@ -31,15 +31,7 @@ object Questions {
 		wait(asked, 5)
 		return buildMap {
 			for ((name, game) in games) {
-				val file = asked[game] ?: continue
-				val said = try {
-					JsonParser.parseString(Files.readString(file)) as? JsonObject
-				} catch (e: IOException) {
-					null
-				} catch (e: JsonParseException) {
-					null
-				}
-				if (said != null) put(name, said)
+				asked[game]?.let(::read)?.let { put(name, it) }
 			}
 		}
 	}
@@ -57,6 +49,21 @@ object Questions {
 		}
 		runCatching { Files.deleteIfExists(file) }
 		return picture?.let(::jpeg)
+	}
+
+	/** Gives a game an order ("leave 900", "go ГРИФ #16") and says what came of it, or null when it doesn't answer. */
+	fun order(game: Path, words: String): JsonObject? {
+		val asked = ask(listOf(game), "done.json", words)
+		wait(asked, 5)
+		return asked[game]?.let(::read)
+	}
+
+	private fun read(answer: Path): JsonObject? = try {
+		JsonParser.parseString(Files.readString(answer)) as? JsonObject
+	} catch (e: IOException) {
+		null
+	} catch (e: JsonParseException) {
+		null
 	}
 
 	/** Leaves the question with each game. Returns where the answers will be, without the games that couldn't be asked. */

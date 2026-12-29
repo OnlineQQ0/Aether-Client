@@ -1,5 +1,6 @@
 package dev.aether.util;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.aether.AetherClient;
@@ -26,7 +27,10 @@ import java.util.List;
 
 /**
  * Answers the launcher about the running game. A file {@code aether-ask} in the game folder with the words "status" and
- * "shot" is the question; the answers are {@code config/aether/answer/status.json} and {@code shot.png}. A game that
+ * "shot" is the question; the answers are {@code config/aether/answer/status.json} and {@code shot.png}. "leave 900" takes
+ * the player off the server for so many seconds (0: until told otherwise), "leave 900 after" waits for the end of a fight,
+ * "back" ends such an absence, "go ГРИФ #16" or "go 16" takes them to another mode of the server, and "places" asks which
+ * there are; what came of it is told in {@code done.json}. A game that
  * saves power (eco mode, a minimized window) draws in full for the few moments a picture takes and goes back to resting.
  */
 public final class Answers {
@@ -72,10 +76,45 @@ public final class Answers {
 			JsonObject status = status(mc);
 			SafeFile.later(FOLDER.resolve("status.json"), status::toString);
 		}
+		for (String word : words) {
+			JsonObject done = word.equals("places") ? places(mc) : carryOut(word);
+			if (done != null) SafeFile.later(FOLDER.resolve("done.json"), done::toString);
+		}
 		if (!words.contains("shot") || pictureAsked != 0) return;
 		pictureAsked = Util.getMillis();
 		resting = EcoMode.active() || mc.getWindow().isMinimized() || mc.getWindow().isIconified();
 		steadyFrames = 0;
+	}
+
+	/** Null for a word that is no order. */
+	private static JsonObject carryOut(String word) {
+		var reconnect = ModuleManager.AUTO_RECONNECT;
+		String[] order = word.split(" ");
+		String result = switch (order[0]) {
+			case "back" -> reconnect.comeBack() ? "back" : "nowhere";
+			case "go" -> reconnect.go(word.substring(2).trim());
+			case "leave" -> order.length > 1 && order[1].matches("\\d{1,6}") ? reconnect.leave(Math.min(Long.parseLong(order[1]), 24 * 3600), order.length > 2) : null;
+			default -> null;
+		};
+		if (result == null) return null;
+		JsonObject done = new JsonObject();
+		done.addProperty("result", result);
+		return done;
+	}
+
+	/** Where one could go on this server. */
+	private static JsonObject places(Minecraft mc) {
+		JsonObject said = new JsonObject();
+		var server = mc.player == null ? null : ModuleManager.AUTO_RECONNECT.server();
+		said.addProperty("result", server == null ? "nowhere" : "places");
+		if (server == null) return said;
+		JsonArray names = new JsonArray();
+		ModuleManager.SERVER_SHORTCUTS.places(server.ip).forEach(names::add);
+		said.add("places", names);
+		said.addProperty("numbered", ModuleManager.SERVER_SHORTCUTS.numbered(server.ip));
+		String side = Sidebar.title();
+		if (side != null) said.addProperty("mode", side);
+		return said;
 	}
 
 	/** Whether frames are drawn in full because a picture is being taken. */
@@ -128,6 +167,8 @@ public final class Answers {
 		}
 		if (!inWorld) {
 			status.addProperty("screen", nameOf(mc.screen));
+			long until = ModuleManager.AUTO_RECONNECT.awayUntil();
+			if (until != 0) status.addProperty("awayUntil", until);
 			return status;
 		}
 		status.addProperty("health", tenths(player.getHealth()));
@@ -139,6 +180,9 @@ public final class Answers {
 		status.addProperty("dimension", mc.level.dimension().identifier().toString());
 		if (ServerLag.known()) status.addProperty("tps", tenths(ServerLag.tps()));
 		if (server == null) return status;
+		String side = Sidebar.title(), mode = side != null ? side : ModuleManager.SERVER_SHORTCUTS.mode();
+		if (mode != null) status.addProperty("mode", mode);
+		if (Combat.active()) status.addProperty("fight", true);
 		status.addProperty("since", ModuleManager.AUTO_RECONNECT.since());
 		status.addProperty("players", player.connection.getListedOnlinePlayers().size());
 		status.addProperty("ping", NetUtil.ping());

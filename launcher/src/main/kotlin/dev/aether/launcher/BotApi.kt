@@ -81,6 +81,11 @@ class BotApi(private val key: String) {
 	}
 
 	fun photo(chat: Long, jpeg: ByteArray, caption: String) {
+		pace()
+		upload("sendPhoto", listOf("chat_id" to chat.toString(), "caption" to caption.take(CAPTION)).filter { it.second.isNotEmpty() }, "photo", jpeg)
+	}
+
+	private fun upload(method: String, fields: List<Pair<String, String>>, name: String, jpeg: ByteArray) {
 		val boundary = UUID.randomUUID().toString()
 		val body = ByteArrayOutputStream(jpeg.size + 500)
 		fun part(head: String, content: ByteArray) {
@@ -88,12 +93,41 @@ class BotApi(private val key: String) {
 			body.write(content)
 			body.write("\r\n".toByteArray())
 		}
-		part("name=\"chat_id\"", chat.toString().toByteArray())
-		if (caption.isNotEmpty()) part("name=\"caption\"", caption.take(CAPTION).toByteArray(Charsets.UTF_8))
-		part("name=\"photo\"; filename=\"game.jpg\"\r\nContent-Type: image/jpeg", jpeg)
+		for ((field, value) in fields) part("name=\"$field\"", value.toByteArray(Charsets.UTF_8))
+		part("name=\"$name\"; filename=\"$name.jpg\"\r\nContent-Type: image/jpeg", jpeg)
 		body.write("--$boundary--\r\n".toByteArray())
-		pace()
-		request("sendPhoto", "multipart/form-data; boundary=$boundary", body.toByteArray(), 90)
+		request(method, "multipart/form-data; boundary=$boundary", body.toByteArray(), 90)
+	}
+
+	// ---- how the bot itself looks
+
+	/** Whether its maker gave it a face already. */
+	fun hasFace(id: Long): Boolean = call("getUserProfilePhotos", JsonObject().apply {
+		addProperty("user_id", id)
+		addProperty("limit", 1)
+	}).asJsonObject.get("total_count").asInt > 0
+
+	fun face(jpeg: ByteArray) = upload("setMyProfilePhoto", listOf("photo" to """{"type":"static","photo":"attach://face"}"""), "face", jpeg)
+
+	/** A text about the bot for everybody, or for those whose Telegram speaks [language]. method: setMyName, setMyDescription and the like. */
+	fun describe(method: String, field: String, text: String, language: String?) {
+		call(method, JsonObject().apply {
+			addProperty(field, text)
+			if (language != null) addProperty("language_code", language)
+		})
+	}
+
+	/** The list behind the menu button beside the input line. */
+	fun commands(list: List<Pair<String, String>>, language: String?) {
+		call("setMyCommands", JsonObject().apply {
+			add("commands", JsonArray().apply {
+				for ((command, what) in list) add(JsonObject().apply {
+					addProperty("command", command)
+					addProperty("description", what)
+				})
+			})
+			if (language != null) addProperty("language_code", language)
+		})
 	}
 
 	/** Telegram takes about one message a second into one chat. */

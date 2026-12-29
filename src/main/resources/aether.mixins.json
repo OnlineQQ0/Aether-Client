@@ -18,6 +18,7 @@
 		"PostChainAccessor",
 		"PostPassAccessor",
 		"ExperienceBarRendererMixin",
+		"FramerateLimitTrackerAccessor",
 		"GuiAccessor",
 		"BossHealthOverlayAccessor",
 		"ItemStackMixin",

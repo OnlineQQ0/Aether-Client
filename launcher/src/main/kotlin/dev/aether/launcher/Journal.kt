@@ -77,7 +77,7 @@ object Journal {
 }
 
 /** What a thing that happened is about; each kind has its own colour, its own count and its own switch in Telegram. */
-enum class Topic { Quiet, Closed, Kick, Ban, Death, Message, Crash }
+enum class Topic { Quiet, Closed, Kick, Ban, Death, Message, Crash, Near }
 
 /** Something that happened, told in one sentence: a kick together with the way back, a crash with the restart after it. */
 class Moment(val topic: Topic, val entry: Entry) {
@@ -100,7 +100,10 @@ class Moment(val topic: Topic, val entry: Entry) {
 			"launch", "start" -> tr("Запуск", "Started")
 			"join" -> tr("Вход на ", "Joined ") + (entry.text("name") ?: entry.text("server") ?: tr("сервер", "a server"))
 			"mode" -> tr("Вход в ", "Got into ") + (entry.text("route") ?: tr("режим", "the mode"))
+			"stuck" -> tr("Не вышло попасть в ", "Couldn't get into ") + (entry.text("route") ?: tr("режим", "the mode"))
 			"hub" -> tr("Выкинуло в хаб", "Sent back to the hub")
+			"near" -> tr("Рядом ", "") + (entry.text("name") ?: tr("игрок", "A player")) + tr("", " is near") + (entry.number("distance")?.let { ", " + count(it.toInt(), "блок", "блока", "блоков", "block", "blocks") } ?: "")
+			"away" -> sentences(tr("Выход с сервера", "Left the server"), after?.let { tr("Возврат через ", "Back after ") + span(backAfter(it)) } ?: entry.number("seconds")?.let { tr("Возврат через ", "Back in ") + span(it * 1000L) })
 			"left" -> tr("Выход с сервера", "Left the server")
 			else -> entry.type
 		}
@@ -176,6 +179,9 @@ fun moments(lines: List<Entry>): List<Moment> {
 			val from = kick
 			if (from != null && from.after == null) from.after = line else tell(Topic.Kick, line)
 		}
+		// left on purpose: the way back belongs to it as well
+		"away" -> kick = tell(Topic.Quiet, line)
+		"near" -> tell(Topic.Near, line)
 		"death" -> tell(Topic.Death, line)
 		"replay" -> line.number("death")?.let { at -> line.text("file")?.let { clips[at] = it } }
 		"whisper", "mention" -> tell(Topic.Message, line)
@@ -191,7 +197,7 @@ fun moments(lines: List<Entry>): List<Moment> {
 			kick = null
 			over = null
 		}
-		"join", "mode", "hub", "left" -> tell(Topic.Quiet, line)
+		"join", "mode", "hub", "left", "stuck" -> tell(Topic.Quiet, line)
 	}
 	if (clips.isNotEmpty()) for (moment in told) {
 		if (moment.topic == Topic.Death) moment.clip = clips[moment.entry.at]?.takeIf { it.endsWith(".mp4") }?.let { runCatching { Path.of(it) }.getOrNull() }
@@ -206,6 +212,7 @@ fun tally(moments: List<Moment>): List<String> {
 	val bans = moments.count { it.topic == Topic.Ban }
 	val deaths = moments.count { it.topic == Topic.Death }
 	val crashes = moments.count { it.topic == Topic.Crash && it.entry.type == "exit" }
+	val near = moments.count { it.topic == Topic.Near }
 	return listOfNotNull(
 		listOfNotNull(
 			if (kicks > 0) count(kicks, "кик", "кика", "киков", "kick", "kicks") else null,
@@ -214,5 +221,6 @@ fun tally(moments: List<Moment>): List<String> {
 		if (bans > 0) count(bans, "бан", "бана", "банов", "ban", "bans") else null,
 		if (deaths > 0) count(deaths, "смерть", "смерти", "смертей", "death", "deaths") else null,
 		if (crashes > 0) count(crashes, "вылет", "вылета", "вылетов", "crash", "crashes") else null,
+		if (near > 0) count(near, "игрок рядом", "игрока рядом", "игроков рядом", "player nearby", "players nearby") else null,
 	)
 }

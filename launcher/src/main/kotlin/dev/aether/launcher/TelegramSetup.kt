@@ -77,6 +77,7 @@ private fun Pairing(state: LauncherState) {
 private fun Connected(state: LauncherState) {
 	val telegram = state.telegram
 	ListRow("@" + telegram.bot, if (telegram.offline) Trouble.NoConnection.text else tr("Кому: ", "Writes to: ") + telegram.ownerName) {
+		AetherButton(tr("Оформить", "Dress up"), Kind.Glass, Modifier.size(110.dp, 30.dp)) { telegram.dress() }
 		AetherButton(tr("Проверить", "Send a test"), Kind.Glass, Modifier.size(110.dp, 30.dp)) { telegram.test() }
 		AetherButton(tr("Отключить", "Disconnect"), Kind.Glass, Modifier.size(110.dp, 30.dp)) { telegram.disconnect() }
 	}

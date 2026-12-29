@@ -8,6 +8,12 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 /** The title on screen, for drawing it as a movable HUD element. */
 @Mixin(Gui.class)
 public interface GuiAccessor {
+	@Accessor("overlayMessageString")
+	Component aether$overlayMessage();
+
+	@Accessor("overlayMessageTime")
+	int aether$overlayTime();
+
 	@Accessor("title")
 	Component aether$title();
 

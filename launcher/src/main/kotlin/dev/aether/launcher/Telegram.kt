@@ -169,6 +169,44 @@ class Telegram(private val state: LauncherState) {
 		if (listener == null) listener = thread("aether-telegram") { listen(api) }
 	}
 
+	/** Gives the bot the client's look: name, face, what it says of itself, and the list of its commands. */
+	fun dress() {
+		val api = synchronized(this) { api } ?: return
+		state.load {
+			try {
+				dress(api, true)
+				state.say(tr("Бот оформлен", "The bot has its new look"), Aether.Ok)
+			} catch (e: BotRefused) {
+				LauncherState.note(e.message ?: "Telegram")
+				state.say(if (e.code == 429) tr("Telegram просит подождать, попробуй позже", "Telegram asks to wait, try later") else tr("Telegram не принял оформление", "Telegram didn't take the new look"), Aether.Bad)
+			} catch (e: IOException) {
+				state.say(Trouble.NoConnection.text, Aether.Bad)
+			}
+		}
+	}
+
+	private fun dress(api: BotApi, whole: Boolean) {
+		for (russian in listOf(false, true)) {
+			val language = if (russian) "ru" else null
+			api.commands(BotCommands.menu(russian), language)
+			api.describe("setMyShortDescription", "short_description", if (russian) "Следит за играми Aether и слушается только хозяина" else "Watches your Aether games and obeys only you", language)
+			api.describe("setMyDescription", "description", if (russian) "Пишет, что случилось в игре: кики, смерти, сообщения, игроки рядом. Покажет, где ты, пришлёт снимок, сменит режим, выйдет с сервера и вернётся." else "Tells what happens in your game: kicks, deaths, messages, players nearby. Shows where you are, sends a picture, goes to another mode, leaves the server and comes back.", language)
+		}
+		if (!whole) return
+		api.describe("setMyName", "name", "Aether", null)
+		Telegram::class.java.getResourceAsStream("/bot.jpg")!!.use { api.face(it.readBytes()) }
+	}
+
+	/** A bot that has just been made has neither face nor words; one its owner has furnished keeps what it has, besides the commands. */
+	private fun furnish(api: BotApi) = state.load {
+		try {
+			dress(api, !api.hasFace(api.me().get("id").asLong))
+		} catch (e: IOException) {
+			// it works without as well, and the page has a button for it
+			LauncherState.note(e.message ?: "Telegram")
+		}
+	}
+
 	fun test() {
 		val (api, chat) = synchronized(this) { (api ?: return) to (owner ?: return).chat }
 		state.load {
@@ -195,8 +233,9 @@ class Telegram(private val state: LauncherState) {
 		this.api = api
 		this.owner = owner
 		listening = uptime()
-		commands = BotCommands(state, api, owner.chat)
-		val news = BotNews(state, api, owner.chat, owner.since, ::sent)
+		val commands = BotCommands(state, api, owner.chat)
+		this.commands = commands
+		val news = BotNews(state, api, owner.chat, owner.since, commands::wayOut, ::sent)
 		this.news = news
 		teller = thread("aether-telegram-news") { news.run() }
 		if (listener == null) listener = thread("aether-telegram") { listen(api) }
@@ -341,6 +380,7 @@ class Telegram(private val state: LauncherState) {
 			}
 			serve(api, Owner(person, chat, since))
 		}
+		furnish(api)
 		try {
 			commands?.message("/start")
 		} catch (e: IOException) {

@@ -13,6 +13,7 @@ import dev.aether.setting.NumberSetting;
 import dev.aether.ui.AetherTitleScreen;
 import dev.aether.ui.L;
 import dev.aether.util.BanNotice;
+import dev.aether.util.Combat;
 import dev.aether.util.Journal;
 import dev.aether.util.SafeFile;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -99,6 +100,18 @@ public class AutoReconnect extends Module {
 	private long cutOffAt;
 	private int returns;
 
+	/** Taken off the server from afar: when to go back by itself ({@link #NOT_BY_ITSELF}: only when told), 0 when not away. */
+	private long awayUntil;
+	private static final long NOT_BY_ITSELF = Long.MAX_VALUE;
+	private long awaySeconds;
+	/** The disconnect that is about to come is the one asked for; or it waits for the end of a fight. */
+	private boolean leaving, leavingLater;
+	/** The mode the player is being taken to from afar, and the world they were in when it began. */
+	private ServerShortcuts.Shortcut going;
+	private Object goingFrom;
+	private long goingSince;
+	private static final long HUB_WAIT = 10_000;
+
 	public AutoReconnect() {
 		super("auto_reconnect", "Auto Reconnect", "Rejoins after a kick or a lost connection", Category.CHAT, "refresh-cw");
 		ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
@@ -111,6 +124,8 @@ public class AutoReconnect extends Module {
 
 	/** Called on every join: remember the server, and count it as a real visit once it lasts a while. */
 	public void onJoin() {
+		// got somewhere by hand: nothing is left to go back to
+		resume = null;
 		ServerData data = mc.getCurrentServer();
 		if (data == null || mc.isLocalServer()) {
 			onServer = false;
@@ -137,6 +152,76 @@ public class AutoReconnect extends Module {
 		if (cutOffAt != 0) Journal.add("back", "seconds", Math.round((staySince - cutOffAt) / 1000.0), "tries", returns);
 		else Journal.add("join", "server", data.ip, "name", data.name);
 		cutOffAt = 0;
+		awayUntil = 0;
+	}
+
+	/**
+	 * Leaves the server because the player asked for it from afar, and goes back after so many seconds (0: only when
+	 * told). Not in the middle of a fight: many servers kill those who leave one. Returns what came of it.
+	 */
+	public String leave(long seconds, boolean afterFight) {
+		if (mc.player == null || mc.getConnection() == null || !onServer) return "nowhere";
+		awaySeconds = seconds;
+		if (!Combat.active()) {
+			goAway(false);
+			return "left";
+		}
+		leavingLater = afterFight;
+		return afterFight ? "waiting" : "fight";
+	}
+
+	private void goAway(boolean later) {
+		leaving = true;
+		leavingLater = false;
+		awayUntil = awaySeconds == 0 ? NOT_BY_ITSELF : System.currentTimeMillis() + awaySeconds * 1000;
+		if (going == null) Journal.add("away", "seconds", awaySeconds == 0 ? null : awaySeconds, "later", later);
+		mc.getConnection().getConnection().disconnect(Component.literal(L.tr("aether.auto_reconnect.away", "Left from afar")));
+	}
+
+	/**
+	 * Goes to another mode of this server, or another number of the same one: through the hub by its command, and where
+	 * there is no such command by joining anew. Returns what came of it.
+	 */
+	public String go(String place) {
+		if (mc.player == null || mc.getConnection() == null || !onServer) return "nowhere";
+		ServerShortcuts shortcuts = ModuleManager.SERVER_SHORTCUTS;
+		var way = shortcuts.isEnabled() ? shortcuts.wayTo(place, last.ip) : null;
+		if (way == null) return "unknown";
+		if (Combat.active()) return "fight";
+		going = way;
+		goingFrom = mc.level;
+		goingSince = System.currentTimeMillis();
+		if (!shortcuts.triggerInHotbar(way)) mc.getConnection().sendCommand("hub");
+		shortcuts.runHere(way);
+		shortcuts.asked = way;
+		return "going";
+	}
+
+	/** The hub's command did nothing: the same way over a new connection. */
+	private void goOverNewConnection() {
+		ServerShortcuts shortcuts = ModuleManager.SERVER_SHORTCUTS;
+		shortcuts.prefer(going);
+		awaySeconds = 3;
+		goAway(false);
+	}
+
+	/** Ends an absence early. False when there is none. */
+	public boolean comeBack() {
+		if (awayUntil == 0) return false;
+		if (resume != null) {
+			resume.remove("away");
+			awayUntil = 0;
+			return true;
+		}
+		if (countdown == null || mc.screen != countdown.screen) return false;
+		countdown.stopped = true;
+		reconnect();
+		return true;
+	}
+
+	/** When an absence asked for from afar ends, 0 when there is none, the largest number when it doesn't end by itself. */
+	public long awayUntil() {
+		return awayUntil;
 	}
 
 	/** The server the player is on or on the way back to; null in the menus. */
@@ -157,11 +242,13 @@ public class AutoReconnect extends Module {
 		if (last == null) return;
 		ServerShortcuts shortcuts = ModuleManager.SERVER_SHORTCUTS;
 		// back to the place in the server too: the shortcut that last got somewhere here waits for the hub's item
-		var shortcut = route.get() ? shortcuts.routeFor(last.ip) : null;
+		var shortcut = going != null ? going : route.get() ? shortcuts.routeFor(last.ip) : null;
 		if (shortcut != null && shortcuts.isEnabled()) {
 			shortcuts.prepare(shortcut);
+			if (going != null) shortcuts.asked = going;
 			shortcut.applyTo(last);
 		}
+		going = null;
 		// the server would only kick again for the same refusal
 		if (kick == Kick.NEEDS_PACK) last.setResourcePackStatus(ServerData.ServerPackStatus.ENABLED);
 		returns++;
@@ -237,6 +324,7 @@ public class AutoReconnect extends Module {
 		Button cancel = Button.builder(Component.literal(L.tr("aether.auto_reconnect.cancel", "Stay here")), b -> {
 			current.stopped = true;
 			b.visible = false;
+			awayUntil = 0;
 			onServer = false;
 			forgetSession();
 		}).bounds(x, y + 24, 200, 20).build();
@@ -256,11 +344,14 @@ public class AutoReconnect extends Module {
 				reconnect(current.kick);
 				return;
 			}
-			now.setMessage(Component.literal(L.tr("aether.auto_reconnect.in", "Reconnecting in %d s...", (int) Math.ceil(left / 1000.0))));
+			int seconds = (int) Math.ceil(left / 1000.0);
+			now.setMessage(Component.literal(seconds < 100 ? L.tr("aether.auto_reconnect.in", "Reconnecting in %d s...", seconds)
+				: L.tr("aether.auto_reconnect.in_minutes", "Back in %d:%02d", seconds / 60, seconds % 60)));
 		});
 	}
 
 	private Countdown start(Screen screen) {
+		if (leaving) return startAbsence(screen);
 		Kick kick = kindOf(screen);
 		long now = System.currentTimeMillis();
 		if (joinedAt > 0 && now - joinedAt > REAL_VISIT) failures = 0;
@@ -279,6 +370,19 @@ public class AutoReconnect extends Module {
 		return new Countdown(screen, kick, now + pause, !auto);
 	}
 
+	private Countdown startAbsence(Screen screen) {
+		leaving = false;
+		failures = 0;
+		joinedAt = 0;
+		stay = null;
+		transferred = false;
+		cutOffAt = System.currentTimeMillis();
+		returns = 0;
+		writeSession();
+		AetherClient.LOG.info("Auto Reconnect: left {} from afar, {}", last.ip, awayUntil == NOT_BY_ITSELF ? "until told otherwise" : "for " + awaySeconds + " s");
+		return new Countdown(screen, Kick.OTHER, awayUntil, awayUntil == NOT_BY_ITSELF);
+	}
+
 	/** A stay that was cut off, or the way back closed for good. A try that only failed is followed by the next one and not worth a line. */
 	private void tellKick(Screen screen, Kick kick, boolean refused, boolean again) {
 		boolean cutOff = stay != null;
@@ -294,6 +398,14 @@ public class AutoReconnect extends Module {
 	// ------------------------------------------------------------------ after a crash
 
 	private void tickSession(Minecraft client) {
+		if (going != null && !leaving && client.player != null) {
+			if (client.level != goingFrom || ModuleManager.SERVER_SHORTCUTS.triggerInHotbar(going)) going = null;
+			else if (System.currentTimeMillis() - goingSince > HUB_WAIT) goOverNewConnection();
+		}
+		if (leavingLater) {
+			if (client.player == null || client.getConnection() == null) leavingLater = false;
+			else if (client.player.tickCount % 10 == 0 && !Combat.active()) goAway(true);
+		}
 		boolean menu = client.screen instanceof TitleScreen || client.screen instanceof AetherTitleScreen || client.screen instanceof JoinMultiplayerScreen;
 		if (resume != null) {
 			if (!(client.screen instanceof TitleScreen || client.screen instanceof AetherTitleScreen) || client.getOverlay() != null) {
@@ -302,6 +414,12 @@ public class AutoReconnect extends Module {
 			}
 			// the menu has to be up and settled, the same as the launcher's quick world waits for it
 			if (++menuTicks < 20) return;
+			// the game ended while the player was away on purpose
+			if (resume.has("away")) {
+				awayUntil = resume.get("away").getAsLong();
+				if (System.currentTimeMillis() < awayUntil) return;
+			}
+			awayUntil = 0;
 			JsonObject session = resume;
 			resume = null;
 			if (isEnabled() && afterCrash.get()) rejoin(session);
@@ -315,6 +433,7 @@ public class AutoReconnect extends Module {
 		if (menu && client.level == null && onServer) {
 			// back in the menus by choice: the pause menu's Disconnect, or a connection given up on
 			onServer = false;
+			awayUntil = 0;
 			forgetSession();
 			return;
 		}
@@ -330,8 +449,7 @@ public class AutoReconnect extends Module {
 		if (session.has("route")) {
 			String name = session.get("route").getAsString();
 			if (session.has("navigator")) shortcut = shortcuts.navigatorRoute;
-			else for (ServerShortcuts.Shortcut s : shortcuts.shortcuts)
-				if (s.name.equals(name) && s.ip.equals(ip)) shortcut = s;
+			else shortcut = shortcuts.wayTo(name, ip);
 		}
 		AetherClient.LOG.info("Auto Reconnect: the game ended while on {}, going back{}", ip, shortcut == null ? "" : " by " + shortcut.name);
 		failures = 0;
@@ -356,6 +474,7 @@ public class AutoReconnect extends Module {
 			session.addProperty("route", shortcut.name);
 			if (shortcut == ModuleManager.SERVER_SHORTCUTS.navigatorRoute) session.addProperty("navigator", true);
 		}
+		if (awayUntil != 0) session.addProperty("away", awayUntil);
 		session.addProperty("at", sessionWritten);
 		SafeFile.later(SESSION, session::toString);
 	}

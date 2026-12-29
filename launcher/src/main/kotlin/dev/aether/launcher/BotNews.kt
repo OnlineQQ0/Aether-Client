@@ -1,5 +1,6 @@
 package dev.aether.launcher
 
+import com.google.gson.JsonObject
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.file.Files
@@ -18,6 +19,7 @@ enum class News(val pref: String, private val ru: String, private val en: String
 	Kicks("telegramKicks", "Кики и возвраты", "Kicks and returns"),
 	Deaths("telegramDeaths", "Смерти", "Deaths"),
 	Messages("telegramMessages", "Сообщения мне", "Messages to me"),
+	Near("telegramNear", "Игроки рядом", "Players nearby"),
 	Crashes("telegramCrashes", "Вылеты и баны", "Crashes and bans");
 
 	val title get() = tr(ru, en)
@@ -28,6 +30,11 @@ enum class News(val pref: String, private val ru: String, private val en: String
 			"back" -> Kicks
 			"death" -> Deaths
 			"whisper", "mention" -> Messages
+			"near" -> Near
+			// only what somebody asked for from here and waits to hear about
+			"mode" -> if (line.flag("asked")) Kicks else null
+			"stuck" -> Kicks
+			"away" -> if (line.flag("later")) Kicks else null
 			"exit" -> if (line.flag("crashed")) Crashes else null
 			"restart" -> Crashes
 			else -> null
@@ -40,7 +47,7 @@ enum class News(val pref: String, private val ru: String, private val en: String
  * How far each file has been read is kept next to it, together with the lines read but not told yet, so nothing is told
  * twice or lost when the launcher is closed in between.
  */
-class BotNews(private val state: LauncherState, private val api: BotApi, private val chat: Long, private val since: Long, private val sent: (IOException?) -> Unit) {
+class BotNews(private val state: LauncherState, private val api: BotApi, private val chat: Long, private val since: Long, private val wayOut: (String) -> JsonObject, private val sent: (IOException?) -> Unit) {
 	private val nudges = LinkedBlockingQueue<String>()
 	private val feeds = HashMap<String, Feed>()
 	private var retryAt = uptime()
@@ -199,7 +206,7 @@ class BotNews(private val state: LauncherState, private val api: BotApi, private
 		}
 	}
 
-	private class Message(val text: String, val about: List<Moment>, val flow: Flow?)
+	private class Message(val text: String, val about: List<Moment>, val flow: Flow?, val keyboard: JsonObject? = null)
 
 	private fun tell() {
 		if (uptime() < maxOf(retryAt, api.quietUntil)) return
@@ -209,7 +216,7 @@ class BotNews(private val state: LauncherState, private val api: BotApi, private
 			if (cutOff) feed.oldUntil = maxOf(feed.oldUntil, System.currentTimeMillis() - OLD)
 			while (feed.waiting.isNotEmpty()) {
 				val message = next(feed) ?: break
-				if (!send(message.text)) return
+				if (!send(message)) return
 				message.flow?.told(message.about.size)
 				feed.told(message.about)
 			}
@@ -218,9 +225,9 @@ class BotNews(private val state: LauncherState, private val api: BotApi, private
 	}
 
 	/** False when it has to be tried again later; what Telegram refuses for good counts as sent. */
-	private fun send(text: String): Boolean {
+	private fun send(message: Message): Boolean {
 		try {
-			api.send(chat, text.replace("  ·  ", " · "))
+			api.send(chat, message.text.replace("  ·  ", " · "), message.keyboard)
 			pause = 1
 			sent(null)
 			return true
@@ -247,12 +254,15 @@ class BotNews(private val state: LauncherState, private val api: BotApi, private
 			val flow = feed.flow(topic)
 			when (if (over) ready.size else flow.now(ready.size)) {
 				0 -> continue
-				1 -> return Message(state.naming(feed.profile, text(ready.first())), ready.take(1), flow)
-				else -> return Message(state.naming(feed.profile, joined(topic, ready)), ready, flow)
+				1 -> return Message(state.naming(feed.profile, text(ready.first())), ready.take(1), flow, leaving(feed, topic))
+				else -> return Message(state.naming(feed.profile, joined(topic, ready)), ready, flow, leaving(feed, topic))
 			}
 		}
 		return null
 	}
+
+	/** Under the news of somebody near stands the way out. */
+	private fun leaving(feed: Feed, topic: Topic) = if (topic == Topic.Near && state.playing(feed.profile)) wayOut(feed.profile) else null
 
 	/** Whether the good end of it may still come: a kick and the way back are one message, so are a crash and the restart. */
 	private fun hopeful(feed: Feed, moment: Moment, over: Boolean): Boolean {

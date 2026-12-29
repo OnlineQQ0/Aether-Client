@@ -95,7 +95,7 @@ class Diaries {
 	companion object {
 		private val DATED = Regex("(\\d{4}-\\d\\d-\\d\\d)(-launcher)?\\.jsonl$")
 		private val ARRIVALS = setOf("join", "back")
-		private val DEPARTURES = setOf("kick", "left", "stop", "exit", "launch", "start")
+		private val DEPARTURES = setOf("kick", "left", "away", "stop", "exit", "launch", "start")
 
 		/**
 		 * The time between getting onto a server and leaving it, whichever way. A stay without an end, when the computer

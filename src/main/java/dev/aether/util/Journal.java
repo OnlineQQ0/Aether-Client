@@ -41,6 +41,7 @@ public final class Journal {
 		});
 		Deaths.register();
 		PrivateMessages.register();
+		Nearby.register();
 	}
 
 	/** A line about now: names and values by turns, a null value is left out. */
