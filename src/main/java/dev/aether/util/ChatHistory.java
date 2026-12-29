@@ -37,6 +37,9 @@ public final class ChatHistory {
 
 		void aether$scrollTo(int lines, boolean news);
 
+		/** A new message has these lines at the bottom; so many went away before, when it repeats the one before it. */
+		void aether$arrived(int added, int gone);
+
 		/** Wraps everything again, the game's way. */
 		void aether$refresh();
 	}
@@ -95,7 +98,7 @@ public final class ChatHistory {
 
 	/** A new message; a repeat takes the place of the one before it. */
 	public void add(GuiMessage message, boolean repeat) {
-		int scroll = chat.aether$scroll(), added = repeat ? -dropNewest() : 0;
+		int scroll = chat.aether$scroll(), gone = repeat ? dropNewest() : 0, added = -gone;
 		// the game puts it among the messages right after this
 		known++;
 		// looked up now, one message at a time, so that a search has nothing to prepare
@@ -108,6 +111,7 @@ public final class ChatHistory {
 			listed++;
 			added += fresh.length;
 		}
+		if (scroll == 0 && found == null) chat.aether$arrived(added + gone, gone);
 		// a chat that's scrolled up stays where it is being read
 		if (scroll > 0) chat.aether$scrollTo(scroll + added, shows || chat.aether$news());
 	}

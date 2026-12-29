@@ -3,15 +3,23 @@ package dev.aether.mixin;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import dev.aether.config.ConfigManager;
 import dev.aether.module.ModuleManager;
 import dev.aether.modules.ChatPlus;
+import dev.aether.util.ChatEntry;
+import dev.aether.util.ChatFace;
 import dev.aether.util.ChatHistory;
+import dev.aether.util.ChatLook;
 import dev.aether.util.FoundText;
 import net.minecraft.client.GuiMessage;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -50,7 +58,14 @@ public abstract class ChatComponentMixin implements ChatHistory.Chat {
 	private boolean newMessageSinceScroll;
 
 	@Unique
+	private static final String FOR_EACH_LINE = "Lnet/minecraft/client/gui/components/ChatComponent;forEachLine(Lnet/minecraft/client/gui/components/ChatComponent$AlphaCalculator;Lnet/minecraft/client/gui/components/ChatComponent$LineConsumer;)I";
+
+	@Unique
 	private ChatHistory aether$history;
+	@Unique
+	private ChatLook aether$look;
+	@Unique
+	private boolean aether$cut;
 	@Unique
 	private final List<GuiMessage.Line> aether$wrapped = new ArrayList<>();
 
@@ -72,6 +87,9 @@ public abstract class ChatComponentMixin implements ChatHistory.Chat {
 	@Shadow
 	protected abstract int getLineHeight();
 
+	@Shadow
+	protected abstract int getWidth();
+
 	@Unique
 	private static boolean aether$on() {
 		return ModuleManager.CHAT_PLUS != null && ModuleManager.CHAT_PLUS.isEnabled();
@@ -82,6 +100,7 @@ public abstract class ChatComponentMixin implements ChatHistory.Chat {
 		aether$history = new ChatHistory(this);
 		allMessages = aether$history.messages;
 		trimmedMessages = aether$history.lines;
+		aether$look = new ChatLook(aether$history.lines);
 	}
 
 	// ------------------------------------------------------------------ what the game does with the lists
@@ -96,8 +115,12 @@ public abstract class ChatComponentMixin implements ChatHistory.Chat {
 
 	@WrapOperation(method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/GuiMessageTag;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/ChatComponent;addMessageToDisplayQueue(Lnet/minecraft/client/GuiMessage;)V"))
 	private void aether$add(ChatComponent chat, GuiMessage message, Operation<Void> original) {
-		if (aether$on()) aether$history.add(message, ModuleManager.CHAT_PLUS.repeated());
-		else original.call(chat, message);
+		if (!aether$on()) {
+			original.call(chat, message);
+			return;
+		}
+		ChatEntry.of(message).aether$writtenBy(ModuleManager.CHAT_PLUS.writer());
+		aether$history.add(message, ModuleManager.CHAT_PLUS.repeated());
 	}
 
 	@ModifyExpressionValue(method = "addMessageToQueue", at = @At(value = "CONSTANT", args = "intValue=100"))
@@ -160,12 +183,26 @@ public abstract class ChatComponentMixin implements ChatHistory.Chat {
 		chatScrollbarPos = 0;
 		try {
 			addMessageToDisplayQueue(message);
+			PlayerInfo writer = ModuleManager.CHAT_PLUS.heads() ? ChatEntry.of(message).aether$writer() : null;
+			for (int i = 0; writer != null && i < aether$wrapped.size(); i++) ChatFace.of(aether$wrapped.get(i)).aether$write(writer, i == aether$wrapped.size() - 1);
 			return aether$wrapped.toArray(GuiMessage.Line[]::new);
 		} finally {
 			aether$wrapped.clear();
 			trimmedMessages = lines;
 			chatScrollbarPos = scroll;
 		}
+	}
+
+	/** The text beside a head has less room. */
+	@WrapOperation(method = "addMessageToDisplayQueue", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/GuiMessage;splitLines(Lnet/minecraft/client/gui/Font;I)Ljava/util/List;"))
+	private List<FormattedCharSequence> aether$split(GuiMessage message, Font font, int width, Operation<List<FormattedCharSequence>> original) {
+		boolean head = aether$on() && ModuleManager.CHAT_PLUS.heads() && ChatEntry.of(message).aether$writer() != null;
+		return original.call(message, font, head ? width - ChatLook.HEAD : width);
+	}
+
+	@Override
+	public void aether$arrived(int added, int gone) {
+		if (ModuleManager.CHAT_PLUS.appears()) aether$look.arrived(added, gone);
 	}
 
 	@Override
@@ -195,18 +232,75 @@ public abstract class ChatComponentMixin implements ChatHistory.Chat {
 		refreshTrimmedMessages();
 	}
 
-	/** Search: a violet ground for the found text, over the lines' backgrounds and under their letters. */
-	@Inject(method = "render(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IIZ)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/ChatComponent;forEachLine(Lnet/minecraft/client/gui/components/ChatComponent$AlphaCalculator;Lnet/minecraft/client/gui/components/ChatComponent$LineConsumer;)I", ordinal = 1))
-	private void aether$marks(ChatComponent.ChatGraphicsAccess graphics, int height, int ticks, boolean focused, CallbackInfo ci) {
-		if (!focused || !aether$history.picksOut()) return;
+	// ------------------------------------------------------------------ how it looks
+
+	/** What is still on its way in comes out from under the edge of the chat. */
+	@Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/gui/Font;IIIZZ)V", at = @At("HEAD"))
+	private void aether$cut(GuiGraphics g, Font font, int ticks, int mouseX, int mouseY, boolean focused, boolean insertions, CallbackInfo ci) {
+		aether$cut = ChatLook.wanted() && aether$look.moving();
+		if (aether$cut) g.enableScissor(0, 0, g.guiWidth(), ChatLook.edge(g.guiHeight(), (float) getScale()));
+	}
+
+	@Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/gui/Font;IIIZZ)V", at = @At("RETURN"))
+	private void aether$uncut(GuiGraphics g, Font font, int ticks, int mouseX, int mouseY, boolean focused, boolean insertions, CallbackInfo ci) {
+		if (aether$cut) g.disableScissor();
+		aether$cut = false;
+	}
+
+	@WrapOperation(method = "render(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/gui/Font;IIIZZ)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/ChatComponent;render(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IIZ)V"))
+	private void aether$draw(ChatComponent chat, ChatComponent.ChatGraphicsAccess graphics, int height, int ticks, boolean focused, Operation<Void> original, @Local(argsOnly = true) GuiGraphics g) {
+		original.call(chat, ChatLook.wanted() ? aether$look.over(graphics, g) : graphics, height, ticks, focused);
+	}
+
+	@WrapOperation(method = "captureClickableText", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/ChatComponent;render(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IIZ)V"))
+	private void aether$find(ChatComponent chat, ChatComponent.ChatGraphicsAccess finder, int height, int ticks, boolean focused, Operation<Void> original) {
+		original.call(chat, ChatLook.wanted() ? aether$look.over(finder, null) : finder, height, ticks, focused);
+	}
+
+	@Unique
+	private int aether$bottom(int height) {
+		return Mth.floor((height - 40) / (float) getScale());
+	}
+
+	/** How far above the bottom of a line its text begins. */
+	@Unique
+	private int aether$textAbove() {
 		double spacing = minecraft.options.chatLineSpacing().get();
-		int bottom = Mth.floor((height - 40) / (float) getScale()), step = getLineHeight(), text = (int) Math.round(8 * (spacing + 1) - 4 * spacing);
+		return (int) Math.round(8 * (spacing + 1) - 4 * spacing);
+	}
+
+	@Inject(method = "render(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IIZ)V", at = @At(value = "INVOKE", target = FOR_EACH_LINE, ordinal = 0))
+	private void aether$grounds(ChatComponent.ChatGraphicsAccess graphics, int height, int ticks, boolean focused, CallbackInfo ci) {
+		if (graphics == aether$look) aether$look.grounds(aether$bottom(height), getLineHeight(), aether$textAbove(), Mth.ceil(getWidth() / (float) getScale()), chatScrollbarPos);
+	}
+
+	@Inject(method = "render(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IIZ)V", at = @At(value = "INVOKE", target = FOR_EACH_LINE, ordinal = 0, shift = At.Shift.AFTER))
+	private void aether$groundsDone(ChatComponent.ChatGraphicsAccess graphics, int height, int ticks, boolean focused, CallbackInfo ci) {
+		if (graphics == aether$look) aether$look.groundsDone();
+	}
+
+	@Inject(method = "render(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IIZ)V", at = @At(value = "INVOKE", target = FOR_EACH_LINE, ordinal = 1))
+	private void aether$lines(ChatComponent.ChatGraphicsAccess graphics, int height, int ticks, boolean focused, CallbackInfo ci) {
+		if (graphics == aether$look) aether$look.lines();
+		if (focused && aether$history.picksOut()) aether$marks(graphics, height);
+	}
+
+	@Inject(method = "render(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IIZ)V", at = @At(value = "INVOKE", target = FOR_EACH_LINE, ordinal = 1, shift = At.Shift.AFTER))
+	private void aether$linesDone(ChatComponent.ChatGraphicsAccess graphics, int height, int ticks, boolean focused, CallbackInfo ci) {
+		if (graphics == aether$look) aether$look.linesDone();
+	}
+
+	/** Search: a violet ground for the found text, over the lines' backgrounds and under their letters. */
+	@Unique
+	private void aether$marks(ChatComponent.ChatGraphicsAccess graphics, int height) {
+		int bottom = aether$bottom(height), step = getLineHeight(), text = aether$textAbove();
 		int color = ConfigManager.THEME.accent(0xB0);
 		for (int i = Math.min(trimmedMessages.size() - chatScrollbarPos, getLinesPerPage()) - 1; i >= 0; i--) {
-			if (!(trimmedMessages.get(chatScrollbarPos + i).content() instanceof FoundText.Line found)) continue;
+			GuiMessage.Line line = trimmedMessages.get(chatScrollbarPos + i);
+			if (!(line.content() instanceof FoundText.Line found)) continue;
 			int[] marks = found.marks();
-			int y = bottom - i * step - text;
-			for (int m = 0; m < marks.length; m += 2) graphics.fill(marks[m], y - 1, marks[m + 1], y + 8, color);
+			int x = ChatFace.of(line).aether$writer() == null ? 0 : ChatLook.HEAD, y = bottom - i * step - text;
+			for (int m = 0; m < marks.length; m += 2) graphics.fill(x + marks[m], y - 1, x + marks[m + 1], y + 8, color);
 		}
 	}
 

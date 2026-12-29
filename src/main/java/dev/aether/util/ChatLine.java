@@ -93,6 +93,33 @@ public record ChatLine(Kind kind, String from, String text) {
 		return null;
 	}
 
+	/**
+	 * The one who wrote an ordinary line, by the first separator with a nick before it: somebody online with nothing
+	 * but tags in brackets between the name and the separator, since "Name has won: 100" is a notice. Null otherwise.
+	 */
+	public static String writer(String line, Predicate<String> online) {
+		int end = Math.min(line.length(), HEAD);
+		for (int i = 1; i < end; i++) {
+			char c = line.charAt(i);
+			if (c != ':' && c != '>' && ARROWS.indexOf(c) < 0 && SEPARATORS.indexOf(c) < 0) continue;
+			String name = nickBefore(line, i, online);
+			if (name == null) continue;
+			return online.test(name) && onlyTags(line, line.lastIndexOf(name, i) + name.length(), i) ? name : null;
+		}
+		return null;
+	}
+
+	private static boolean onlyTags(String line, int from, int to) {
+		int depth = 0;
+		for (int i = from; i < to; i++) {
+			char c = line.charAt(i);
+			if ("[({<".indexOf(c) >= 0) depth++;
+			else if ("])}>".indexOf(c) >= 0) depth--;
+			else if (depth <= 0 && Character.isLetterOrDigit(c)) return false;
+		}
+		return true;
+	}
+
 	/** The name among the ranks and clans of a line's head: one known to be online, else the last that isn't a bracketed tag. */
 	private static String nickBefore(String line, int end, Predicate<String> online) {
 		Matcher nicks = NICK.matcher(line).region(0, end).useTransparentBounds(true);

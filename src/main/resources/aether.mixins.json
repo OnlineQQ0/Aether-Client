@@ -93,7 +93,9 @@
 		"WaterFogEnvironmentMixin",
 		"EndCrystalRendererMixin",
 		"EndCrystalModelMixin",
-		"EnderDragonRendererMixin"
+		"EnderDragonRendererMixin",
+		"GuiMessageLineMixin",
+		"ChatListenerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
