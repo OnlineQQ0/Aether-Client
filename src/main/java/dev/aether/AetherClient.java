@@ -130,6 +130,10 @@ public class AetherClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
 			Friends.clearTemp();
 			ModuleManager.SERVER_SHORTCUTS.onDisconnect();
+			client.execute(() -> {
+				ModuleManager.TOTEM_FLASH.forget();
+				ModuleManager.TRAILS.forget();
+			});
 		});
 		dev.aether.ui.HudEditor.installInChat();
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {

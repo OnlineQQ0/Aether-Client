@@ -69,6 +69,13 @@ public class CustomSky extends Module {
 		super("custom_sky", "Sky", "The client's own sky: Milky Way, aurora, clouds", Category.RENDER, "sun");
 	}
 
+	/** Rain that ends while the module is off is no reason for a rainbow later. */
+	@Override
+	public void onDisable() {
+		rained = false;
+		rainbowAt = 0;
+	}
+
 	private int[] palette() {
 		return switch (look.get()) {
 			case "Warm" -> WARM;

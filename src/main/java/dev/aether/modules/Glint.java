@@ -69,7 +69,8 @@ public class Glint extends Module {
 		try (TextureContents contents = TextureContents.load(mc.getResourceManager(), id)) {
 			NativeImage image = contents.image();
 			return new Picture(image.getWidth(), image.getHeight(), image.getPixels());
-		} catch (IOException e) {
+		} catch (IOException | RuntimeException e) {
+			// a broken .mcmeta beside the picture comes as the second
 			AetherClient.LOG.warn("Glint: could not read {}", id, e);
 			return new Picture(0, 0, new int[0]);
 		}

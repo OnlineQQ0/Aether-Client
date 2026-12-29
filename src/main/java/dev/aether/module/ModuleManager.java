@@ -79,6 +79,7 @@ public final class ModuleManager {
 	}
 
 	public static void init() {
+		dev.aether.util.RenderTypes3D.prepare();
 		HIT_REG = add(new HitRegFix());
 		ARROW_FIX = add(new ArrowFix());
 		TOTEM_FIX = add(new TotemFix());

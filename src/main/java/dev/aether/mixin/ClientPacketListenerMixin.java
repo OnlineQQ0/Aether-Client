@@ -79,8 +79,9 @@ public class ClientPacketListenerMixin {
 	}
 
 	@WrapWithCondition(method = "handleExplosion", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;trackExplosionEffects(Lnet/minecraft/world/phys/Vec3;FILnet/minecraft/util/random/WeightedList;)V"))
-	private boolean aether$explosionDust(ClientLevel level, Vec3 center, float radius, int blocks, WeightedList<ExplosionParticleInfo> dust) {
-		return !ModuleManager.EXPLOSIONS.hidesDust();
+	private boolean aether$explosionDust(ClientLevel level, Vec3 center, float radius, int blocks, WeightedList<ExplosionParticleInfo> dust,
+			@Local(argsOnly = true) net.minecraft.network.protocol.game.ClientboundExplodePacket packet) {
+		return !ModuleManager.EXPLOSIONS.hidesDust(packet.explosionParticle());
 	}
 
 	@WrapOperation(method = "handleDamageEvent", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;handleDamageEvent(Lnet/minecraft/world/damagesource/DamageSource;)V"))

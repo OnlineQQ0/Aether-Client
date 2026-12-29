@@ -70,6 +70,12 @@ public class TotemFlash extends Module {
 	public void onDisable() {
 		pops.clear();
 		mineShown = false;
+		icon = null;
+	}
+
+	/** The world is left: its players must not be kept. */
+	public void forget() {
+		pops.clear();
 	}
 
 	/** Whether this totem's particles and the item over the screen are left out. */
@@ -124,6 +130,8 @@ public class TotemFlash extends Module {
 
 	@Override
 	public void onTick() {
+		// a minimized window draws nothing, so nothing would ever leave the list there, and every player holds a whole world
+		if (!pops.isEmpty()) pops.removeIf(pop -> pop.player.level() != mc.level || System.nanoTime() - pop.since > BODY * 1e9);
 		if (!mineShown) return;
 		// by now the server has taken the one that went off
 		if (++ticksSince > 3) showLeft(totems());

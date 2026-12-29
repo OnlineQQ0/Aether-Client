@@ -94,6 +94,10 @@ public final class RenderTypes3D {
 	private RenderTypes3D() {
 	}
 
+	/** Makes the registered pipeline known before the game compiles its shaders, or the first fight would wait for it. */
+	public static void prepare() {
+	}
+
 	private static RenderType create(String name, RenderPipeline pipeline, boolean sort) {
 		RenderSetup.RenderSetupBuilder builder = RenderSetup.builder(pipeline).setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING);
 		if (sort) builder.sortOnUpload();

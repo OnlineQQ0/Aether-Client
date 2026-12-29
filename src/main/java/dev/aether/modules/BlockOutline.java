@@ -9,6 +9,7 @@ import dev.aether.setting.BoolSetting;
 import dev.aether.setting.ColorSetting;
 import dev.aether.setting.NumberSetting;
 import dev.aether.util.RenderTypes3D;
+import dev.aether.util.Shaders;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
@@ -91,6 +92,8 @@ public class BlockOutline extends Module {
 	private PoseStack.Pose pose;
 	private float x, y, z, w, h, d;
 
+	private boolean shaders;
+
 	public BlockOutline() {
 		super("block_outline", "Block Outline", "The block you look at", Category.RENDER, "scan");
 	}
@@ -107,9 +110,19 @@ public class BlockOutline extends Module {
 		pos = null;
 	}
 
+	@Override
+	public void onTick() {
+		shaders = Shaders.on();
+	}
+
+	/** With a shader pack ours would be painted over, so the game's outline and cracks stay. */
+	public boolean draws() {
+		return isEnabled() && !shaders;
+	}
+
 	/** Whether the fill stands for the cracks. Without a HUD there is no outline either, and the cracks stay. */
 	public boolean replacesCracks() {
-		return isEnabled() && mining.get() && !mc.options.hideGui;
+		return draws() && mining.get() && !mc.options.hideGui;
 	}
 
 	public void render(PoseStack.Pose pose, MultiBufferSource buffers, BlockPos at, VoxelShape now, Vec3 camera) {

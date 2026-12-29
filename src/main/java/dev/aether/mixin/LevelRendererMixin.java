@@ -28,14 +28,14 @@ public abstract class LevelRendererMixin {
 	/** The game draws the outline twice when its high contrast option is on, a broad dark one first; ours is drawn once. */
 	@WrapOperation(method = "renderBlockOutline", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;renderHitOutline(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;DDDLnet/minecraft/client/renderer/state/BlockOutlineRenderState;IF)V", ordinal = 0))
 	private void aether$noContrastOutline(LevelRenderer renderer, PoseStack pose, VertexConsumer lines, double x, double y, double z, BlockOutlineRenderState outline, int color, float width, Operation<Void> original) {
-		if (!ModuleManager.BLOCK_OUTLINE.isEnabled()) original.call(renderer, pose, lines, x, y, z, outline, color, width);
+		if (!ModuleManager.BLOCK_OUTLINE.draws()) original.call(renderer, pose, lines, x, y, z, outline, color, width);
 	}
 
 	@WrapOperation(method = "renderBlockOutline", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;renderHitOutline(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;DDDLnet/minecraft/client/renderer/state/BlockOutlineRenderState;IF)V", ordinal = 1))
 	private void aether$blockOutline(LevelRenderer renderer, PoseStack pose, VertexConsumer lines, double x, double y, double z, BlockOutlineRenderState outline, int color, float width, Operation<Void> original,
 			@Local(argsOnly = true) MultiBufferSource.BufferSource buffers, @Local(argsOnly = true) LevelRenderState level) {
 		var module = ModuleManager.BLOCK_OUTLINE;
-		if (module.isEnabled()) module.render(pose.last(), buffers, outline.pos(), outline.shape(), level.cameraRenderState.pos);
+		if (module.draws()) module.render(pose.last(), buffers, outline.pos(), outline.shape(), level.cameraRenderState.pos);
 		else original.call(renderer, pose, lines, x, y, z, outline, color, width);
 	}
 

@@ -101,6 +101,11 @@ public class Trails extends Module {
 		tails.clear();
 	}
 
+	/** The world is left: its projectiles must not be kept. */
+	public void forget() {
+		tails.clear();
+	}
+
 	private void onAppeared(Entity entity, ClientLevel level) {
 		if (!isEnabled()) return;
 		Tail tail = tails.size() < MAX ? tailFor(entity) : null;

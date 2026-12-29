@@ -58,8 +58,8 @@ public class ColorGrade extends Module {
 			float lift = 0;
 			switch (sentLook) {
 				case "Trailer" -> {
-					put(bytes, 0, 0.03f, 0.1f, -0.2f, 0.08f, 0.045f, -0.045f, 1.1f, 1.03f, 1.03f, 0.98f, 1.65f);
-					lift = 1.6f;
+					put(bytes, 0, 0.02f, 0.07f, -0.12f, 0.045f, 0.025f, -0.02f, 0.6f, 1.02f, 1.01f, 1, 1.3f);
+					lift = 1.15f;
 				}
 				case "Cinema" -> put(bytes, -0.02f, 0.03f, 0.055f, 0.2f, 0.07f, 0.02f, -0.07f, 0, 1, 1, 1, 0.78f);
 				case "Cold" -> put(bytes, -0.004f, 0.004f, 0.02f, 0.14f, 0, 0, 0, 0, 0.86f, 0.985f, 1.12f, 0.92f);

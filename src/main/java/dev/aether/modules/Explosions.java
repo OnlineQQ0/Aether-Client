@@ -47,8 +47,7 @@ public class Explosions extends Module {
 	/** An explosion arrived; true when it is drawn here and the game's own sprite is left out. */
 	public boolean onExplosion(ParticleOptions sprite, Vec3 at, float power) {
 		if (!isEnabled() || mc.level == null || mc.player == null) return false;
-		// a wind charge's gust is a puff of air, not smoke: it stays
-		if (sprite.getType() != ParticleTypes.EXPLOSION && sprite.getType() != ParticleTypes.EXPLOSION_EMITTER) return false;
+		if (!smoke(sprite)) return false;
 		if (blasts.size() == MAX) blasts.removeFirst();
 		Vec3 floor = floorUnder(at);
 		// a wave along the ground is only seen from above it
@@ -58,8 +57,13 @@ public class Explosions extends Module {
 		return true;
 	}
 
-	public boolean hidesDust() {
-		return isEnabled() && noDust.get();
+	public boolean hidesDust(ParticleOptions sprite) {
+		return isEnabled() && noDust.get() && smoke(sprite);
+	}
+
+	/** The game's own explosions. A wind charge's gust is a puff of air and stays, as does what a server makes up. */
+	private static boolean smoke(ParticleOptions sprite) {
+		return sprite.getType() == ParticleTypes.EXPLOSION || sprite.getType() == ParticleTypes.EXPLOSION_EMITTER;
 	}
 
 	/** The top of the ground right under an explosion, or null when it went off in the air. */
