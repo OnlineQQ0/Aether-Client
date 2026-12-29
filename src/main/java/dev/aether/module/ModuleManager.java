@@ -67,6 +67,7 @@ public final class ModuleManager {
 	public static TitleMenu TITLE_MENU;
 	public static Screenshots SCREENSHOTS;
 	public static Nature NATURE;
+	public static Crystals CRYSTALS;
 
 	private ModuleManager() {
 	}
@@ -130,6 +131,7 @@ public final class ModuleManager {
 		SERVER_SHORTCUTS = add(new ServerShortcuts());
 		EVENT_TIMERS = add(new EventTimers());
 		NATURE = add(new Nature());
+		CRYSTALS = add(new Crystals());
 	}
 
 	private static <M extends Module> M add(M module) {
