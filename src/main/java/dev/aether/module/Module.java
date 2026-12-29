@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.aether.input.Bind;
 import dev.aether.setting.*;
+import dev.aether.util.Chime;
 import net.minecraft.client.Minecraft;
 
 import java.util.ArrayList;
@@ -74,8 +75,10 @@ public abstract class Module {
 		else onDisable();
 	}
 
+	/** By a person's hand, which is heard; a config being loaded isn't. */
 	public void toggle() {
 		setEnabled(!enabled);
+		(enabled ? Chime.ON : Chime.OFF).play();
 	}
 
 	protected boolean inGame() {

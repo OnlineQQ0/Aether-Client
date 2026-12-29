@@ -308,7 +308,7 @@ public class ItemHud extends Module {
 			}
 			boolean good = effect.value().getCategory() == net.minecraft.world.effect.MobEffectCategory.BENEFICIAL;
 			if (effects.get() && effectAlert.get() && good && inst.showIcon() && effectWarned.add(effect)) {
-				dev.aether.util.Chat.ping(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_PLING.value(), 1.6f);
+				dev.aether.util.Chime.WARNING.play();
 			}
 		}
 	}

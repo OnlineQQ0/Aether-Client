@@ -22,14 +22,16 @@ import java.util.List;
  */
 public final class Notify {
 	public enum Kind {
-		FRIENDS("friends", "users"), TOTEMS("totems", "shield"), EVENTS("events", "clock"), CAPTURE("capture", "camera"),
-		SERVER("server", "chevrons-right"), CLIENT("client", "info");
+		FRIENDS("friends", "users", Chime.FRIEND), TOTEMS("totems", "shield", Chime.TOTEM), EVENTS("events", "clock", Chime.EVENT), CAPTURE("capture", "camera", Chime.CAPTURE),
+		SERVER("server", "chevrons-right", Chime.MESSAGE), CLIENT("client", "info", Chime.MESSAGE);
 
 		public final String id, icon;
+		final Chime chime;
 
-		Kind(String id, String icon) {
+		Kind(String id, String icon, Chime chime) {
 			this.id = id;
 			this.icon = icon;
+			this.chime = chime;
 		}
 	}
 
@@ -49,6 +51,12 @@ public final class Notify {
 	/** Must be called on the game thread. */
 	public static void show(Kind kind, Component text) {
 		var notifications = ModuleManager.NOTIFICATIONS;
+		show(kind, text, notifications != null && notifications.isEnabled() ? kind.chime : null);
+	}
+
+	/** With another sound than the kind's own, or with none. */
+	public static void show(Kind kind, Component text, Chime chime) {
+		var notifications = ModuleManager.NOTIFICATIONS;
 		boolean side = true, chat = false;
 		if (notifications == null || !notifications.isEnabled() || !ModuleManager.ITEM_HUD.isEnabled()) {
 			side = false;
@@ -58,6 +66,7 @@ public final class Notify {
 			side = where.equals("Side") || where.equals("Both");
 			chat = where.equals("Chat") || where.equals("Both");
 		}
+		if ((chat || side) && chime != null) chime.play();
 		if (chat) Chat.info(text);
 		if (!side) return;
 		TOASTS.addLast(new Toast(kind, text.getString(), Util.getMillis()));

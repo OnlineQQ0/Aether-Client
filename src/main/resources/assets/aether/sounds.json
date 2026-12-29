@@ -1,0 +1,182 @@
+{
+  "chime.glass.on": {
+    "sounds": [
+      "aether:chime/glass/on"
+    ]
+  },
+  "chime.glass.off": {
+    "sounds": [
+      "aether:chime/glass/off"
+    ]
+  },
+  "chime.glass.totem_self": {
+    "sounds": [
+      "aether:chime/glass/totem_self"
+    ]
+  },
+  "chime.glass.totem": {
+    "sounds": [
+      "aether:chime/glass/totem"
+    ]
+  },
+  "chime.glass.friend": {
+    "sounds": [
+      "aether:chime/glass/friend"
+    ]
+  },
+  "chime.glass.event": {
+    "sounds": [
+      "aether:chime/glass/event"
+    ]
+  },
+  "chime.glass.message": {
+    "sounds": [
+      "aether:chime/glass/message"
+    ]
+  },
+  "chime.glass.warning": {
+    "sounds": [
+      "aether:chime/glass/warning"
+    ]
+  },
+  "chime.glass.capture": {
+    "sounds": [
+      "aether:chime/glass/capture"
+    ]
+  },
+  "chime.wood.on": {
+    "sounds": [
+      "aether:chime/wood/on"
+    ]
+  },
+  "chime.wood.off": {
+    "sounds": [
+      "aether:chime/wood/off"
+    ]
+  },
+  "chime.wood.totem_self": {
+    "sounds": [
+      "aether:chime/wood/totem_self"
+    ]
+  },
+  "chime.wood.totem": {
+    "sounds": [
+      "aether:chime/wood/totem"
+    ]
+  },
+  "chime.wood.friend": {
+    "sounds": [
+      "aether:chime/wood/friend"
+    ]
+  },
+  "chime.wood.event": {
+    "sounds": [
+      "aether:chime/wood/event"
+    ]
+  },
+  "chime.wood.message": {
+    "sounds": [
+      "aether:chime/wood/message"
+    ]
+  },
+  "chime.wood.warning": {
+    "sounds": [
+      "aether:chime/wood/warning"
+    ]
+  },
+  "chime.wood.capture": {
+    "sounds": [
+      "aether:chime/wood/capture"
+    ]
+  },
+  "chime.silk.on": {
+    "sounds": [
+      "aether:chime/silk/on"
+    ]
+  },
+  "chime.silk.off": {
+    "sounds": [
+      "aether:chime/silk/off"
+    ]
+  },
+  "chime.silk.totem_self": {
+    "sounds": [
+      "aether:chime/silk/totem_self"
+    ]
+  },
+  "chime.silk.totem": {
+    "sounds": [
+      "aether:chime/silk/totem"
+    ]
+  },
+  "chime.silk.friend": {
+    "sounds": [
+      "aether:chime/silk/friend"
+    ]
+  },
+  "chime.silk.event": {
+    "sounds": [
+      "aether:chime/silk/event"
+    ]
+  },
+  "chime.silk.message": {
+    "sounds": [
+      "aether:chime/silk/message"
+    ]
+  },
+  "chime.silk.warning": {
+    "sounds": [
+      "aether:chime/silk/warning"
+    ]
+  },
+  "chime.silk.capture": {
+    "sounds": [
+      "aether:chime/silk/capture"
+    ]
+  },
+  "chime.drop.on": {
+    "sounds": [
+      "aether:chime/drop/on"
+    ]
+  },
+  "chime.drop.off": {
+    "sounds": [
+      "aether:chime/drop/off"
+    ]
+  },
+  "chime.drop.totem_self": {
+    "sounds": [
+      "aether:chime/drop/totem_self"
+    ]
+  },
+  "chime.drop.totem": {
+    "sounds": [
+      "aether:chime/drop/totem"
+    ]
+  },
+  "chime.drop.friend": {
+    "sounds": [
+      "aether:chime/drop/friend"
+    ]
+  },
+  "chime.drop.event": {
+    "sounds": [
+      "aether:chime/drop/event"
+    ]
+  },
+  "chime.drop.message": {
+    "sounds": [
+      "aether:chime/drop/message"
+    ]
+  },
+  "chime.drop.warning": {
+    "sounds": [
+      "aether:chime/drop/warning"
+    ]
+  },
+  "chime.drop.capture": {
+    "sounds": [
+      "aether:chime/drop/capture"
+    ]
+  }
+}

@@ -101,7 +101,7 @@ public class AutoLogin extends Module {
 		if (sent != null && now - sentAt < WRONG_WITHIN && WRONG.matcher(lower).find()) {
 			AetherClient.LOG.info("Auto Login: the saved password for {} on {} was refused, forgotten", sent.nick(), sent.server());
 			LoginVault.remove(sent);
-			dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.SERVER, L.tr("aether.auto_login.wrong", "The saved password for %s didn't fit and was forgotten", sent.server()));
+			dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.SERVER, net.minecraft.network.chat.Component.literal(L.tr("aether.auto_login.wrong", "The saved password for %s didn't fit and was forgotten", sent.server())), dev.aether.util.Chime.WARNING);
 			sent = null;
 			tries = TRIES;
 			return;

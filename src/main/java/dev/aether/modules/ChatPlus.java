@@ -168,7 +168,7 @@ public class ChatPlus extends Module {
 			long now = System.currentTimeMillis();
 			if (mentionSound.get() && now - lastMentionSound > 800) {
 				lastMentionSound = now;
-				dev.aether.util.Chat.ping(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_PLING.value(), 1.5f);
+				dev.aether.util.Chime.MESSAGE.play();
 			}
 		}
 		if (copy.get()) {

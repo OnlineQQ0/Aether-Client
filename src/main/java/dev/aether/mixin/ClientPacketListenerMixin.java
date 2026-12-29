@@ -95,8 +95,10 @@ public class ClientPacketListenerMixin {
 		Minecraft mc = Minecraft.getInstance();
 		if (!mc.isSameThread() || mc.level == null) return;
 		if (!(packet.getEntity(mc.level) instanceof net.minecraft.world.entity.player.Player player)) return;
-		if (packet.getEventId() == 35) ModuleManager.TOTEM_POPS.onPop(player);
-		else if (packet.getEventId() == 3) ModuleManager.TOTEM_POPS.onDeath(player);
+		if (packet.getEventId() == 35) {
+			ModuleManager.TOTEM_POPS.onPop(player);
+			if (player == mc.player) dev.aether.util.Chime.TOTEM_SELF.play();
+		} else if (packet.getEventId() == 3) ModuleManager.TOTEM_POPS.onDeath(player);
 		else if (packet.getEventId() == 30) ModuleManager.SHIELD_INDICATOR.onShieldDisabled(player);
 	}
 
