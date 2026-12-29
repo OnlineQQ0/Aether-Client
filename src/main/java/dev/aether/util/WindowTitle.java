@@ -9,12 +9,13 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.util.ARGB;
+import net.minecraft.util.FormattedCharSequence;
 
 /** What the title of a container window tells: whether a server drew its own menu with it, and how it reads on another ground. */
 public final class WindowTitle {
 	/** Letters are at most this wide; what is wider, or moves the text back, is a piece of a picture. */
 	private static final int WIDEST_LETTER = 16;
-	private static final double READABLE = 4;
+	private static final double READABLE = 5;
 
 	private WindowTitle() {
 	}
@@ -39,23 +40,34 @@ public final class WindowTitle {
 	 * usual text colour until it can be read on this ground.
 	 */
 	public static Component onGround(Component title, int ground, int text) {
-		MutableComponent whole = Component.empty().withStyle(Draw.UI);
+		return restyled(title.getVisualOrderText(), Draw.UI, ground, text);
+	}
+
+	/** An item's name in the client's bold font. Pieces in a font of a server's own keep it, as do pictures, which every font of the client takes from the game's. */
+	public static Component named(FormattedCharSequence name, int ground, int text) {
+		return restyled(name, Draw.BOLD, ground, text);
+	}
+
+	private static Component restyled(FormattedCharSequence line, Style font, int ground, int text) {
+		MutableComponent whole = Component.empty().withStyle(font);
 		StringBuilder run = new StringBuilder();
 		Style[] last = {null};
-		title.getVisualOrderText().accept((index, style, codePoint) -> {
+		line.accept((index, style, codePoint) -> {
 			if (!style.equals(last[0])) {
-				if (!run.isEmpty()) whole.append(part(run, last[0], ground, text));
+				if (!run.isEmpty()) whole.append(part(run, last[0], font, ground, text));
 				last[0] = style;
 			}
 			run.appendCodePoint(codePoint);
 			return true;
 		});
-		if (!run.isEmpty()) whole.append(part(run, last[0], ground, text));
+		if (!run.isEmpty()) whole.append(part(run, last[0], font, ground, text));
 		return whole;
 	}
 
-	private static Component part(StringBuilder run, Style style, int ground, int text) {
-		Component part = Component.literal(run.toString()).withStyle(style.withFont(Draw.UI.getFont()).withColor(readable(style.getColor(), ground, text)));
+	private static Component part(StringBuilder run, Style style, Style font, int ground, int text) {
+		// the client has a bold font; the game's way, drawing every letter twice, would blur it
+		Style own = style.getFont().equals(FontDescription.DEFAULT) ? style.withFont((style.isBold() ? Draw.BOLD : font).getFont()).withBold(false) : style;
+		Component part = Component.literal(run.toString()).withStyle(own.withColor(readable(style.getColor(), ground, text)));
 		run.setLength(0);
 		return part;
 	}

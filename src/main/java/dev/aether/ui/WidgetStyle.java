@@ -55,7 +55,8 @@ public final class WidgetStyle {
 	/** A game text field as a plate that brightens while it has the focus. */
 	public static void textField(GuiGraphics g, Object field, int x, int y, int w, int h, boolean active, boolean focused) {
 		begin(1);
-		Draw.glassPlate(g, x, y, x + w, y + h, Draw.eased(field, focused), Draw.withAlpha(t().inset(), active ? 0xE8 : 0xA0));
+		if (t().light() && ItemWindows.shown()) Draw.round(g, x, y, x + w, y + h, 3, WindowSkin.cell());
+		else Draw.glassPlate(g, x, y, x + w, y + h, Draw.eased(field, focused), Draw.withAlpha(t().inset(), active ? 0xE8 : 0xA0));
 		end();
 	}
 

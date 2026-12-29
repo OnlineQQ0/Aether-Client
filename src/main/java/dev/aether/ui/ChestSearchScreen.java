@@ -230,7 +230,9 @@ public final class ChestSearchScreen extends Screen {
 			tooltip = new ArrayList<>(getTooltipFromItem(minecraft, find.stack));
 			tooltip.addAll(directions);
 		}
+		ItemCard.about(find.stack);
 		g.setTooltipForNextFrame(font, tooltip, find.stack.getTooltipImage(), mouseX, mouseY, find.stack.get(DataComponents.TOOLTIP_STYLE));
+		ItemCard.about(null);
 	}
 
 	// ------------------------------------------------------------------ input

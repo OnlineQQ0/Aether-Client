@@ -3,7 +3,9 @@ package dev.aether.ui;
 import dev.aether.config.ConfigManager;
 import dev.aether.config.Theme;
 import dev.aether.mixin.CreativeScreenAccessor;
+import dev.aether.util.WindowTitle;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractFurnaceScreen;
@@ -20,6 +22,7 @@ import net.minecraft.client.gui.screens.inventory.LoomScreen;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.client.gui.screens.inventory.SmithingScreen;
 import net.minecraft.client.gui.screens.inventory.StonecutterScreen;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.CreativeModeTab;
@@ -135,8 +138,10 @@ public final class WindowSkin {
 		g.pose().pushMatrix();
 		g.pose().translate(x, y);
 		begin(g);
-		plate(g, 0, 0, width, height, 0, 6, ground());
-		edge(g, 0, 0, width, height, 0, 6, hairline());
+		// tabs stand on all four corners of the creative inventory
+		int radius = screen instanceof CreativeModeInventoryScreen ? 0 : 6;
+		plate(g, 0, 0, width, height, 0, radius, ground());
+		edge(g, 0, 0, width, height, 0, radius, hairline());
 		between(g, screen);
 		List<Slot> slots = screen.getMenu().slots;
 		int wide = wideSlot(screen);
@@ -443,7 +448,7 @@ public final class WindowSkin {
 		if (several) plate(g, x + 2, y + 2, x + w, y + h, 0, 3, Draw.mix(hollow(), color, 0.6f));
 		int less = several ? 2 : 0;
 		plate(g, x, y, x + w - less, y + h - less, gap(), 3, color);
-		if (!craftable) edge(g, x, y, x + w - less, y + h - less, gap(), 3, Draw.withAlpha(DANGER, 0x80));
+		if (!craftable) edge(g, x, y, x + w - less, y + h - less, gap(), 3, Draw.withAlpha(DANGER, 0x60));
 		end(g);
 	}
 
@@ -462,6 +467,12 @@ public final class WindowSkin {
 		if (top) Draw.roundCorners(g, x * s + 1, above * s, (x + w) * s - 1, below * s + inside, 5 * s, chosen ? ground() : hollow(), true, true, false, false);
 		else Draw.roundCorners(g, x * s + 1, above * s - inside, (x + w) * s - 1, below * s, 5 * s, chosen ? ground() : hollow(), false, false, true, true);
 		end(g);
+	}
+
+	/** The number of the recipe book's page, around the middle it has in the game. */
+	public static void page(GuiGraphics g, Font font, Component text, int x, int y) {
+		Component own = WindowTitle.onGround(text, hollow(), theme().textDim());
+		g.drawString(font, own, x + (font.width(text) - font.width(own)) / 2, y, theme().textDim(), false);
 	}
 
 	/** The words and numbers of the enchanting table's offers, which the game colours for parchment. */

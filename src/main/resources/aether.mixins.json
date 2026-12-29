@@ -96,7 +96,11 @@
 		"EnderDragonRendererMixin",
 		"ContainerWindowMixin",
 		"ContainerSpritesMixin",
-		"CreativeScreenAccessor"
+		"CreativeScreenAccessor",
+		"ClientTextTooltipAccessor",
+		"ItemCardMixin",
+		"ItemCardSlotMixin",
+		"RecipeBookPageMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
