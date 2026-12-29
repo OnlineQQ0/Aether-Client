@@ -7,6 +7,7 @@ import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import net.minecraft.world.InteractionHand;
@@ -54,6 +55,12 @@ public class MultiPlayerGameModeMixin {
 	@Inject(method = "handleInventoryMouseClick", at = @At("HEAD"))
 	private void aether$menuClick(int container, int slot, int button, net.minecraft.world.inventory.ClickType type, Player player, CallbackInfo ci) {
 		ModuleManager.SERVER_SHORTCUTS.onClick(slot);
+	}
+
+	/** Block Outline: the fill shows how far one's own mining has got; cracks other players make come another way. */
+	@ModifyArg(method = "continueDestroyBlock", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;destroyBlockProgress(ILnet/minecraft/core/BlockPos;I)V"), index = 2)
+	private int aether$noCracks(int stage) {
+		return ModuleManager.BLOCK_OUTLINE.replacesCracks() ? -1 : stage;
 	}
 
 	@Inject(method = "releaseUsingItem", at = @At("HEAD"), cancellable = true)
