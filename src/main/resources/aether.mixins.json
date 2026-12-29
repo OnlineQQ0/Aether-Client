@@ -84,7 +84,16 @@
 		"MinecraftFrameMixin",
 		"GameRendererEcoMixin",
 		"FramerateLimitTrackerMixin",
-		"TextureTransformMixin"
+		"TextureTransformMixin",
+		"WeatherEffectRendererMixin",
+		"BiomeColorsMixin",
+		"BlockColorsMixin",
+		"LiquidBlockRendererMixin",
+		"SodiumFluidMixin",
+		"WaterFogEnvironmentMixin",
+		"EndCrystalRendererMixin",
+		"EndCrystalModelMixin",
+		"EnderDragonRendererMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

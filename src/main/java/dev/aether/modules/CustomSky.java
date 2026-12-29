@@ -8,6 +8,7 @@ import dev.aether.setting.ModeSetting;
 import dev.aether.setting.NumberSetting;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.state.SkyRenderState;
+import net.minecraft.util.Util;
 import net.minecraft.world.level.dimension.DimensionType;
 import org.joml.Vector4f;
 
@@ -36,17 +37,33 @@ public class CustomSky extends Module {
 	private final BoolSetting aurora = bool("aurora", "Aurora at night", true);
 	private final BoolSetting cirrus = bool("cirrus", "High clouds by day", true);
 	private final BoolSetting halo = bool("halo", "Glow around the sun and the moon", true);
+	private final BoolSetting fallingStars = bool("falling_stars", "Falling stars", true);
+	private final BoolSetting rainbow = bool("rainbow", "Rainbow after rain", true);
+	private final ModeSetting weather = mode("weather", "Rain and snow", "Soft", "Game", "Soft");
 
 	private static final net.minecraft.resources.Identifier NIGHT = net.minecraft.resources.Identifier.fromNamespaceAndPath("aether", "textures/sky/night.png");
 	private static final net.minecraft.resources.Identifier AURORA = net.minecraft.resources.Identifier.fromNamespaceAndPath("aether", "textures/sky/aurora.png");
 	private static final net.minecraft.resources.Identifier CIRRUS = net.minecraft.resources.Identifier.fromNamespaceAndPath("aether", "textures/sky/cirrus.png");
 	private static final net.minecraft.resources.Identifier GLOW = net.minecraft.resources.Identifier.fromNamespaceAndPath("aether", "textures/sky/glow.png");
+	private static final net.minecraft.resources.Identifier METEOR = net.minecraft.resources.Identifier.fromNamespaceAndPath("aether", "textures/sky/meteor.png");
+	private static final net.minecraft.resources.Identifier RAINBOW = net.minecraft.resources.Identifier.fromNamespaceAndPath("aether", "textures/sky/rainbow.png");
 	/** The heights of the picture the aurora takes up; the rest of it is black. */
 	private static final float AURORA_TOP = 0.23f, AURORA_BOTTOM = 0.47f;
+	/** Seconds, and the angles the picture of the bow covers: the colours themselves lie between 40 and 43 degrees. */
+	private static final float RAINBOW_LASTS = 120, RAINBOW_INNER = (float) Math.toRadians(37), RAINBOW_OUTER = (float) Math.toRadians(44);
 	private boolean overworld;
 
 	/** 0 by day, 1 in full night; and how clear the weather is. Remembered from the last sky frame for the fog. */
 	private float night, clear = 1;
+
+	/** The falling star: when it lights up and for how long (ms), where in the sky, which way and how far it goes (radians). */
+	private long starAt, starLasts;
+	private float starYaw, starTilt, starHeading, starPath;
+
+	/** Whether it has been raining in this world, and when that ended (0 when there's no rainbow). */
+	private boolean rained;
+	private long rainbowAt;
+	private int world;
 
 	public CustomSky() {
 		super("custom_sky", "Sky", "The client's own sky: Milky Way, aurora, clouds", Category.RENDER, "sun");
@@ -75,17 +92,35 @@ public class CustomSky extends Module {
 	}
 
 	/** Called with the sky's state for this frame, after the game has filled it in. */
-	public void apply(SkyRenderState state) {
+	public void apply(ClientLevel level, SkyRenderState state) {
 		overworld = state.skybox == DimensionType.Skybox.OVERWORLD;
 		if (!isEnabled() || !overworld) return;
 		// the game brings its stars up to 0.5 through dusk: that is the measure of night
 		night = Math.max(0, Math.min(1, state.starBrightness * 2));
 		clear = Math.max(0, Math.min(1, state.rainBrightness));
+		watchRain(level);
 		int[] p = palette();
 		state.skyColor = 0xFF000000 | weather(mix(p[0], p[2], night));
 		int glow = state.sunriseAndSunsetColor;
 		if ((glow >>> 24) != 0) state.sunriseAndSunsetColor = (glow & 0xFF000000) | mix(glow & 0xFFFFFF, p[4], 0.75f);
 		state.starBrightness = Math.min(1, state.starBrightness * stars.floatValue() / 100f);
+	}
+
+	/** The bow comes when the rain has all but gone; the next world hasn't seen the rain of the last one. */
+	private void watchRain(ClientLevel level) {
+		int now = System.identityHashCode(level);
+		if (now != world) {
+			world = now;
+			rained = false;
+			rainbowAt = 0;
+		}
+		if (clear < 0.4f) {
+			rained = true;
+			rainbowAt = 0;
+		} else if (rained && clear > 0.8f) {
+			rained = false;
+			rainbowAt = Util.getMillis();
+		}
 	}
 
 	/**
@@ -158,7 +193,73 @@ public class CustomSky extends Module {
 			pose.popPose();
 			pose.popPose();
 		}
+		if (rainbow.get() && rainbowAt != 0) rainbow(pose, sunAngle);
+		if (fallingStars.get()) fallingStar(pose);
 		dev.aether.util.SkyDome.draw();
+	}
+
+	private static float smooth(float t) {
+		t = Math.max(0, Math.min(1, t));
+		return t * t * (3 - 2 * t);
+	}
+
+	/** 42 degrees around the point opposite the sun: the lower the sun, the higher the bow, and none while it's higher than that. */
+	private void rainbow(com.mojang.blaze3d.vertex.PoseStack pose, float sunAngle) {
+		float age = (Util.getMillis() - rainbowAt) / 1000f;
+		if (age > RAINBOW_LASTS) {
+			rainbowAt = 0;
+			return;
+		}
+		// it goes with the setting sun, and stands out more the darker the sky behind it is
+		float shown = smooth(age / 5) * smooth((RAINBOW_LASTS - age) / 12) * clear * smooth((float) Math.cos(sunAngle) * 9) * (1 - 0.4f * night);
+		if (shown <= 0) return;
+		pose.pushPose();
+		pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-90));
+		pose.mulPose(com.mojang.math.Axis.XP.rotation(sunAngle + (float) Math.PI));
+		dev.aether.util.SkyDome.bow(pose, RAINBOW, sunAngle + (float) Math.PI, RAINBOW_INNER, RAINBOW_OUTER, shown * 0.36f);
+		pose.popPose();
+	}
+
+	private void fallingStar(com.mojang.blaze3d.vertex.PoseStack pose) {
+		float dark = smooth((night - 0.7f) / 0.3f) * clear;
+		if (dark < 0.05f) {
+			starAt = 0;
+			return;
+		}
+		long now = Util.getMillis();
+		if (starAt == 0 || now > starAt + starLasts) {
+			nextStar(now);
+			return;
+		}
+		if (now < starAt) return;
+		float t = (now - starAt) / (float) starLasts;
+		// it flares up fast and burns out slowly, and the tail grows out of it
+		float light = smooth(t / 0.18f) * smooth((1 - t) / 0.55f);
+		float length = 15 * smooth(t / 0.35f) * (1 - 0.35f * t) + 2;
+		pose.pushPose();
+		pose.mulPose(com.mojang.math.Axis.YP.rotation(starYaw));
+		pose.mulPose(com.mojang.math.Axis.XP.rotation(starTilt));
+		pose.mulPose(com.mojang.math.Axis.YP.rotation(starHeading));
+		pose.mulPose(com.mojang.math.Axis.ZP.rotation((0.5f - t) * starPath));
+		dev.aether.util.SkyDome.glow(pose, METEOR, length, 0.9f, 1, 1, 1, light * dark * 0.9f);
+		pose.popPose();
+	}
+
+	/** Mostly where one looks, between the horizon and the point overhead, going sideways and down. */
+	private void nextStar(long now) {
+		java.util.concurrent.ThreadLocalRandom random = java.util.concurrent.ThreadLocalRandom.current();
+		starAt = now + random.nextLong(8_000, 25_000);
+		starLasts = random.nextLong(400, 900);
+		starYaw = (float) Math.toRadians(random.nextDouble(-75, 75) - mc.gameRenderer.getMainCamera().yRot());
+		starTilt = (float) Math.toRadians(random.nextDouble(40, 62));
+		double down = Math.toRadians(random.nextDouble(12, 42));
+		starHeading = (float) Math.atan2(-Math.sin(down), random.nextBoolean() ? Math.cos(down) : -Math.cos(down));
+		starPath = (float) Math.toRadians(random.nextDouble(14, 26));
+	}
+
+	/** Whether the rain and snow are the client's own. */
+	public boolean softWeather() {
+		return isEnabled() && weather.is("Soft");
 	}
 
 	/** How many stars the sky is built with. */

@@ -69,6 +69,8 @@ public final class ModuleManager {
 	public static BlockOutline BLOCK_OUTLINE;
 	public static ColorGrade COLOR_GRADE;
 	public static Glint GLINT;
+	public static Nature NATURE;
+	public static Crystals CRYSTALS;
 
 	private ModuleManager() {
 	}
@@ -134,6 +136,8 @@ public final class ModuleManager {
 		BLOCK_OUTLINE = add(new BlockOutline());
 		COLOR_GRADE = add(new ColorGrade());
 		GLINT = add(new Glint());
+		NATURE = add(new Nature());
+		CRYSTALS = add(new Crystals());
 	}
 
 	private static <M extends Module> M add(M module) {
