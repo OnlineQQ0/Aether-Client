@@ -66,6 +66,9 @@ public final class ModuleManager {
 	public static KillEffect KILL_EFFECT;
 	public static TitleMenu TITLE_MENU;
 	public static Screenshots SCREENSHOTS;
+	public static BlockOutline BLOCK_OUTLINE;
+	public static ColorGrade COLOR_GRADE;
+	public static Glint GLINT;
 
 	private ModuleManager() {
 	}
@@ -128,6 +131,9 @@ public final class ModuleManager {
 		TAB_LIST = add(new TabList());
 		SERVER_SHORTCUTS = add(new ServerShortcuts());
 		EVENT_TIMERS = add(new EventTimers());
+		BLOCK_OUTLINE = add(new BlockOutline());
+		COLOR_GRADE = add(new ColorGrade());
+		GLINT = add(new Glint());
 	}
 
 	private static <M extends Module> M add(M module) {

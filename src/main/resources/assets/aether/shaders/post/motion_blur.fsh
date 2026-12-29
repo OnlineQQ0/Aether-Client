@@ -5,11 +5,6 @@ uniform sampler2D DepthSampler;
 
 in vec2 texCoord;
 
-layout(std140) uniform SamplerInfo {
-    vec2 OutSize;
-    vec2 InSize;
-};
-
 layout(std140) uniform MotionBlurConfig {
     // current clip space to the previous frame's clip space
     mat4 Reproject;
@@ -36,9 +31,10 @@ void main() {
         return;
     }
     vec2 velocity = (texCoord - (before.xy / before.w * 0.5 + 0.5)) * Exposure;
-    float span = length(velocity * vec2(OutSize.x / OutSize.y, 1.0));
+    vec2 size = vec2(textureSize(InSampler, 0));
+    float span = length(velocity * vec2(size.x / size.y, 1.0));
     if (span > MAX_LENGTH) velocity *= MAX_LENGTH / span;
-    if (span * OutSize.y < 0.5) {
+    if (span * size.y < 0.5) {
         fragColor = vec4(here.rgb, 1.0);
         return;
     }

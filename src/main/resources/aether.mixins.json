@@ -15,8 +15,6 @@
 		"AbstractContainerScreenKitsMixin",
 		"BiomeManagerAccessor",
 		"AnvilScreenAccessor",
-		"PostChainAccessor",
-		"PostPassAccessor",
 		"ExperienceBarRendererMixin",
 		"FramerateLimitTrackerAccessor",
 		"GuiAccessor",
@@ -85,7 +83,8 @@
 		"OptionInstanceAccessor",
 		"MinecraftFrameMixin",
 		"GameRendererEcoMixin",
-		"FramerateLimitTrackerMixin"
+		"FramerateLimitTrackerMixin",
+		"TextureTransformMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
