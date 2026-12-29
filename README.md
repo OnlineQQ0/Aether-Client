@@ -37,6 +37,7 @@ It fixes the small desyncs that cost fights, keeps you on the server when you're
 - Auto login for servers with `/login`, with the password encrypted for your computer and kept out of the chat history.
 - Eco mode from the launcher: a game left running draws almost nothing and barely touches the GPU.
 - A report of the night: time on the server, kicks, deaths and who dealt them, private messages, crashes. The same in Telegram through a bot of your own, with status, a picture, eco mode and Stop from the phone.
+- Server events: countdowns to airdrops, and a mark over the place while the event lasts, recalculated for the Nether.
 
 **For chests and trade**
 - Chest memory: find any item in the chests you've opened, and have the nearest ones lit through walls.

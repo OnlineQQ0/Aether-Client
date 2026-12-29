@@ -17,6 +17,7 @@ public final class Hud {
 		float partial = delta.getGameTimeDeltaPartialTick(true);
 		FxParticles.render(g);
 		ModuleManager.CHEST_MEMORY.renderHud(g);
+		ModuleManager.EVENT_TIMERS.renderHud(g);
 		ModuleManager.NAMETAGS.renderHud(g, partial);
 		ModuleManager.DAMAGE_NUMBERS.renderHud(g);
 		ModuleManager.TRAJECTORIES.renderHud(g);
