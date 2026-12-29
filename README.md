@@ -50,6 +50,9 @@ It fixes the small desyncs that cost fights, keeps you on the server when you're
 - Notifications at the edge of the screen instead of chat spam, with a choice per kind and four sets of quiet sounds.
 - A chat that remembers thousands of messages and searches them, and a volume slider for every single sound.
 - A hotbar, health and food that glide instead of jumping, in the client's own look.
+- The world in your colors: four color presets, from cinema to as bright as a trailer, and your own colors for water, foliage, end crystals and the enchantment glint.
+- A sky with falling stars, a rainbow after rain, and softer rain and snow.
+- Totems and explosions as a short flash instead of a cloud of particles, thin tails behind pearls and arrows, and a block outline that glides and fills up as you mine.
 - Motion blur, a custom sky with a living aurora, item physics, a flexible cape, an item editor, a packet log.
 - Three themes: Aether, Dark and Light.
 
