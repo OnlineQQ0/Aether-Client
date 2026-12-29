@@ -401,6 +401,7 @@
 	"aether.setting.bars.vitals": "Здоровье и голод",
 	"aether.setting.bars.numbers": "Числа",
 	"aether.setting.bars.experience": "Опыт",
+	"aether.setting.title_menu.smooth_entry": "Плавный вход в мир",
 	"aether.module.shield_indicator": "Индикатор щита",
 	"aether.module.shield_indicator.desc": "Поднятый и сломанный щит врага",
 	"aether.setting.shield_indicator.raised": "Отмечать поднятый щит",

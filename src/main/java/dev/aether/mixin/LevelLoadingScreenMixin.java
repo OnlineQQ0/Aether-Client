@@ -3,8 +3,10 @@ package dev.aether.mixin;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.aether.module.ModuleManager;
 import dev.aether.ui.Draw;
 import dev.aether.ui.LoadingArt;
+import dev.aether.ui.WorldEntry;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
@@ -14,6 +16,8 @@ import net.minecraft.server.level.progress.ChunkLoadStatusView;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Entering a world: the client's own words and progress line in place of the chunk map and the green bar. */
 @Mixin(LevelLoadingScreen.class)
@@ -23,6 +27,11 @@ public abstract class LevelLoadingScreenMixin extends Screen {
 
 	protected LevelLoadingScreenMixin(Component title) {
 		super(title);
+	}
+
+	@Inject(method = "onClose", at = @At("HEAD"))
+	private void aether$keepLastLook(CallbackInfo ci) {
+		if (ModuleManager.TITLE_MENU != null && ModuleManager.TITLE_MENU.smoothEntry()) WorldEntry.begin();
 	}
 
 	@WrapWithCondition(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/LevelLoadingScreen;renderChunks(Lnet/minecraft/client/gui/GuiGraphics;IIIILnet/minecraft/server/level/progress/ChunkLoadStatusView;)V"))
