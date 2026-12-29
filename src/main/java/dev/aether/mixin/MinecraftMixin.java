@@ -1,7 +1,11 @@
 package dev.aether.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.aether.module.ModuleManager;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -21,6 +25,11 @@ public abstract class MinecraftMixin {
 			ci.cancel();
 			mc.setScreen(new dev.aether.ui.AetherTitleScreen());
 		}
+	}
+
+	@WrapOperation(method = "setScreen", at = @At(value = "NEW", target = "(Lnet/minecraft/network/chat/Component;ZLnet/minecraft/client/player/LocalPlayer;)Lnet/minecraft/client/gui/screens/DeathScreen;"))
+	private DeathScreen aether$deathScreen(Component message, boolean hardcore, LocalPlayer player, Operation<DeathScreen> original) {
+		return ModuleManager.DEATH_SCREEN.isEnabled() ? ModuleManager.DEATH_SCREEN.open(message, hardcore, player) : original.call(message, hardcore, player);
 	}
 
 	@Inject(method = "disconnectFromWorld", at = @At("HEAD"), cancellable = true)

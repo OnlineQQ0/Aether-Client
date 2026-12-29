@@ -95,7 +95,8 @@
 		"EndCrystalModelMixin",
 		"EnderDragonRendererMixin",
 		"GuiMessageLineMixin",
-		"ChatListenerMixin"
+		"ChatListenerMixin",
+		"DeathScreenMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
