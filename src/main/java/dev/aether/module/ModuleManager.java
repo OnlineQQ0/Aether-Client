@@ -68,6 +68,7 @@ public final class ModuleManager {
 	public static Screenshots SCREENSHOTS;
 	public static TotemFlash TOTEM_FLASH;
 	public static Explosions EXPLOSIONS;
+	public static Trails TRAILS;
 
 	private ModuleManager() {
 	}
@@ -132,6 +133,7 @@ public final class ModuleManager {
 		EVENT_TIMERS = add(new EventTimers());
 		TOTEM_FLASH = add(new TotemFlash());
 		EXPLOSIONS = add(new Explosions());
+		TRAILS = add(new Trails());
 	}
 
 	private static <M extends Module> M add(M module) {
