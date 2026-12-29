@@ -25,8 +25,10 @@ import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public class AetherScreen extends Screen {
 	private static final String PAGE_CONFIGS = "CONFIGS";
@@ -91,6 +93,8 @@ public class AetherScreen extends Screen {
 	private long pageAt;
 	private String animModule;
 	private long moduleAt;
+
+	private static final Map<String, String> MODULE_ICONS = new HashMap<>();
 
 	public AetherScreen() {
 		super(Component.literal("Aether"));
@@ -394,23 +398,25 @@ public class AetherScreen extends Screen {
 		};
 	}
 
+	/** The file a module's icon is in: a few have names of our own, the rest are Lucide's. */
 	private static String moduleIcon(String icon) {
-		return switch (icon) {
-			case "target" -> "crosshair";
-			case "bow" -> "bow-arrow";
-			case "totem" -> "shield-plus";
-			case "slots" -> "layout-grid";
-			case "pearl" -> "orbit";
-			case "bolt" -> "zap";
-			case "trajectory" -> "spline";
-			case "cursor" -> "mouse-pointer-click";
-			case "compass" -> "compass";
-			case "friends" -> "users";
-			case "bell", "timer", "package", "skull", "message-square", "shield-alert", "sun", "hourglass", "shield", "activity", "tag", "move",
-				"chevrons-right", "cloud", "scan", "monitor", "bot", "log-out", "sparkles", "refresh-cw", "home", "camera", "users", "clock", "backpack", "package-search", "droplet", "gem" -> icon;
-			default -> "info";
-		};
+		return MODULE_ICONS.computeIfAbsent(icon, name -> {
+			String file = switch (name) {
+				case "target" -> "crosshair";
+				case "bow" -> "bow-arrow";
+				case "totem" -> "shield-plus";
+				case "slots" -> "layout-grid";
+				case "pearl" -> "orbit";
+				case "bolt" -> "zap";
+				case "trajectory" -> "spline";
+				case "cursor" -> "mouse-pointer-click";
+				case "friends" -> "users";
+				default -> name;
+			};
+			return AetherScreen.class.getResource("/assets/aether/icons/" + file + ".svg") == null ? "info" : file;
+		});
 	}
+
 
 	// ------------------------------------------------------------------ module grid
 
