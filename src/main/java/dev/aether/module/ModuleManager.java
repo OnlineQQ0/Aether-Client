@@ -68,6 +68,7 @@ public final class ModuleManager {
 	public static Screenshots SCREENSHOTS;
 	public static BlockOutline BLOCK_OUTLINE;
 	public static ColorGrade COLOR_GRADE;
+	public static Glint GLINT;
 
 	private ModuleManager() {
 	}
@@ -132,6 +133,7 @@ public final class ModuleManager {
 		EVENT_TIMERS = add(new EventTimers());
 		BLOCK_OUTLINE = add(new BlockOutline());
 		COLOR_GRADE = add(new ColorGrade());
+		GLINT = add(new Glint());
 	}
 
 	private static <M extends Module> M add(M module) {

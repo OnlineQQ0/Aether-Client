@@ -82,7 +82,8 @@
 		"OptionInstanceAccessor",
 		"MinecraftFrameMixin",
 		"GameRendererEcoMixin",
-		"FramerateLimitTrackerMixin"
+		"FramerateLimitTrackerMixin",
+		"TextureTransformMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
