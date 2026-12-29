@@ -93,7 +93,10 @@
 		"WaterFogEnvironmentMixin",
 		"EndCrystalRendererMixin",
 		"EndCrystalModelMixin",
-		"EnderDragonRendererMixin"
+		"EnderDragonRendererMixin",
+		"ContainerWindowMixin",
+		"ContainerSpritesMixin",
+		"CreativeScreenAccessor"
 	],
 	"injectors": {
 		"defaultRequire": 1

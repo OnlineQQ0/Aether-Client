@@ -23,6 +23,7 @@ import dev.aether.setting.NumberSetting;
 import dev.aether.ui.Draw;
 import dev.aether.ui.ItemIcon;
 import dev.aether.ui.KitPanel;
+import dev.aether.ui.WindowSkin;
 import dev.aether.ui.L;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
@@ -308,7 +309,7 @@ public class Kits extends Module {
 		Draw.fade = 1;
 		Draw.begin(g);
 		for (SlotMark mark : marks) {
-			if (mark.ghost != null) Draw.fill(g, mark.x, mark.y, mark.x + 16, mark.y + 16, 0xB0000000 | slotColor);
+			if (mark.ghost != null) Draw.fill(g, mark.x, mark.y, mark.x + 16, mark.y + 16, 0xB0000000 | (ItemWindows.shown() ? WindowSkin.cell() & 0xFFFFFF : slotColor));
 			Draw.slotMark(g, mark.x, mark.y, mark.color, mark.lit);
 		}
 		Draw.end(g);

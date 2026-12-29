@@ -453,6 +453,8 @@
 	"aether.setting.trails.pearls": "Эндер-жемчуг",
 	"aether.setting.trails.arrows": "Стрелы и трезубцы",
 	"aether.setting.trails.rest": "Заряды ветра и зелья",
+	"aether.module.item_windows": "Окна предметов",
+	"aether.module.item_windows.desc": "Инвентарь и сундуки в стиле клиента",
 	"aether.module.shield_indicator": "Индикатор щита",
 	"aether.module.shield_indicator.desc": "Поднятый и сломанный щит врага",
 	"aether.setting.shield_indicator.raised": "Отмечать поднятый щит",

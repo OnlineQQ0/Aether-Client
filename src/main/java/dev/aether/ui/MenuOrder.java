@@ -40,7 +40,7 @@ final class MenuOrder {
 		group("blows", "Blows", "hit_effects", "juicy_hits", "damage_numbers", "kill_effect");
 		group("flashes", "Flashes", "totem_flash", "explosions", "trails");
 
-		group("hud", null, "item_hud", "bars", "notifications", "event_timers", "pearl_timer");
+		group("hud", null, "item_hud", "bars", "item_windows", "notifications", "event_timers", "pearl_timer");
 
 		group("chat", "Chat and players", "chat_plus", "tab_list", "friend_alerts", "auto_gg");
 		group("entry", "Getting in", "auto_login", "auto_reconnect", "server_shortcuts", "menu_navigator");

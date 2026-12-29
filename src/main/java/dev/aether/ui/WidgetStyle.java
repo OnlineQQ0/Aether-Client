@@ -3,6 +3,7 @@ package dev.aether.ui;
 import dev.aether.config.ConfigManager;
 import dev.aether.config.Theme;
 import dev.aether.module.ModuleManager;
+import dev.aether.modules.ItemWindows;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -17,7 +18,7 @@ public final class WidgetStyle {
 	}
 
 	public static boolean on() {
-		return ModuleManager.TITLE_MENU != null && ModuleManager.TITLE_MENU.stylesWidgets();
+		return ModuleManager.TITLE_MENU != null && ModuleManager.TITLE_MENU.stylesWidgets() || ItemWindows.shown();
 	}
 
 	private static void begin(float alpha) {

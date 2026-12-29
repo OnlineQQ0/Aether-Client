@@ -1,5 +1,6 @@
 package dev.aether.chests;
 
+import dev.aether.util.WindowTitle;
 import it.unimi.dsi.fastutil.objects.Object2IntLinkedOpenCustomHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -126,7 +127,7 @@ public final class Visits {
 
 	private static boolean isPlain(Component title) {
 		if (!title.getStyle().equals(Style.EMPTY) || !(title.getContents() instanceof PlainTextContents words)) return false;
-		if (words.text().codePoints().anyMatch(c -> c == '§' || Character.getType(c) == Character.PRIVATE_USE)) return false;
+		if (words.text().codePoints().anyMatch(c -> c == '§' || WindowTitle.isPicture(c))) return false;
 		for (Component part : title.getSiblings()) if (!isPlain(part)) return false;
 		return true;
 	}
