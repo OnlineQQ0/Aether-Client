@@ -1963,7 +1963,7 @@ public class AetherScreen extends Screen {
 		});
 	}
 
-	private void toast(String message) {
+	public void toast(String message) {
 		toast = message;
 		toastAt = System.currentTimeMillis();
 	}

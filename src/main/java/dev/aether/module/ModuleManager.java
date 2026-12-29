@@ -74,6 +74,7 @@ public final class ModuleManager {
 	public static TotemFlash TOTEM_FLASH;
 	public static Explosions EXPLOSIONS;
 	public static Trails TRAILS;
+	public static AccountSkin SKIN;
 
 	private ModuleManager() {
 	}
@@ -145,6 +146,7 @@ public final class ModuleManager {
 		TOTEM_FLASH = add(new TotemFlash());
 		EXPLOSIONS = add(new Explosions());
 		TRAILS = add(new Trails());
+		SKIN = add(new AccountSkin());
 	}
 
 	private static <M extends Module> M add(M module) {

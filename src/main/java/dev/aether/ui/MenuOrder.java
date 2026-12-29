@@ -33,7 +33,7 @@ final class MenuOrder {
 
 		group("world", "World", "custom_sky", "client_world", "custom_fog", "fullbright", "nature", "crystals");
 		group("screen", "Screen", "clean_screen", "motion_blur", "color_grade", "stretched_res");
-		group("players", "Players", "nametags", "friend_highlight", "cosmetics", "view_model");
+		group("players", "Players", "nametags", "friend_highlight", "skin", "cosmetics", "view_model");
 		group("things", "Things", "item_physics", "loot_highlight", "enchant_icons", "glint");
 		group("aim", "Aim", "trajectories", "block_outline");
 
