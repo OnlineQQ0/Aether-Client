@@ -67,6 +67,7 @@ public final class ModuleManager {
 	public static TitleMenu TITLE_MENU;
 	public static Screenshots SCREENSHOTS;
 	public static TotemFlash TOTEM_FLASH;
+	public static Explosions EXPLOSIONS;
 
 	private ModuleManager() {
 	}
@@ -130,6 +131,7 @@ public final class ModuleManager {
 		SERVER_SHORTCUTS = add(new ServerShortcuts());
 		EVENT_TIMERS = add(new EventTimers());
 		TOTEM_FLASH = add(new TotemFlash());
+		EXPLOSIONS = add(new Explosions());
 	}
 
 	private static <M extends Module> M add(M module) {

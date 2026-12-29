@@ -3,14 +3,18 @@ package dev.aether.mixin;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import dev.aether.module.ModuleManager;
 import dev.aether.util.InventoryUtil;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.core.particles.ExplosionParticleInfo;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.network.protocol.game.*;
+import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
@@ -66,6 +70,17 @@ public class ClientPacketListenerMixin {
 	@WrapWithCondition(method = "handleEntityEvent", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;displayItemActivation(Lnet/minecraft/world/item/ItemStack;)V"))
 	private boolean aether$totemOverScreen(GameRenderer renderer, ItemStack totem) {
 		return !ModuleManager.TOTEM_FLASH.replaces(Minecraft.getInstance().player);
+	}
+
+	/** Clean Explosions: a flash and a wave in place of the smoke, and no block dust. */
+	@WrapWithCondition(method = "handleExplosion", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;addParticle(Lnet/minecraft/core/particles/ParticleOptions;DDDDDD)V"))
+	private boolean aether$explosionSprite(ClientLevel level, ParticleOptions sprite, double x, double y, double z, double dx, double dy, double dz, @Local(argsOnly = true) ClientboundExplodePacket packet) {
+		return !ModuleManager.EXPLOSIONS.onExplosion(sprite, packet.center(), packet.radius());
+	}
+
+	@WrapWithCondition(method = "handleExplosion", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;trackExplosionEffects(Lnet/minecraft/world/phys/Vec3;FILnet/minecraft/util/random/WeightedList;)V"))
+	private boolean aether$explosionDust(ClientLevel level, Vec3 center, float radius, int blocks, WeightedList<ExplosionParticleInfo> dust) {
+		return !ModuleManager.EXPLOSIONS.hidesDust();
 	}
 
 	@WrapOperation(method = "handleDamageEvent", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;handleDamageEvent(Lnet/minecraft/world/damagesource/DamageSource;)V"))
