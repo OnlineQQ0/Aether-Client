@@ -12,6 +12,8 @@ layout(std140) uniform ColorGradeConfig {
     // rgb: white point; a: saturation of everything
     vec4 White;
     float Strength;
+    // how much lighter the shade gets, as if light came from everywhere
+    float Lift;
 };
 
 out vec4 fragColor;
@@ -28,6 +30,10 @@ vec3 grade(vec3 color) {
     color *= mix(White.rgb, vec3(1.0), red);
 
     float luma = dot(color, LUMA);
+    // what is nearly black stays, or the night would turn grey
+    float light = 1.0 + Lift * max(1.0 - luma, 0.0) * smoothstep(0.0, 0.3, luma);
+    color *= light;
+    luma *= light;
     float weak = 1.0 - (max(color.r, max(color.g, color.b)) - min(color.r, min(color.g, color.b)));
     color = luma + (color - luma) * (White.a + Lights.a * weak * weak * (1.0 - 0.5 * red));
 

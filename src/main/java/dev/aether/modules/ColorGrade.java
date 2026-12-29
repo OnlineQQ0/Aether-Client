@@ -22,7 +22,7 @@ public class ColorGrade extends Module {
 	private static final String VALUES = "ColorGradeConfig";
 	private static final RenderPipeline PIPELINE = WorldPicture.pipeline("color_grade", VALUES, false);
 
-	private final ModeSetting look = mode("look", "Preset", "Vivid", "Vivid", "Cinema", "Cold");
+	private final ModeSetting look = mode("look", "Preset", "Vivid", "Vivid", "Trailer", "Cinema", "Cold");
 	private final NumberSetting strength = number("strength", "Strength", 60, 0, 100, 5, "%");
 
 	private GpuBuffer values;
@@ -55,12 +55,17 @@ public class ColorGrade extends Module {
 		float part = strength.floatValue() / 100;
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			ByteBuffer bytes = stack.malloc(64);
+			float lift = 0;
 			switch (sentLook) {
+				case "Trailer" -> {
+					put(bytes, 0, 0.03f, 0.1f, -0.2f, 0.08f, 0.045f, -0.045f, 1.1f, 1.03f, 1.03f, 0.98f, 1.65f);
+					lift = 1.6f;
+				}
 				case "Cinema" -> put(bytes, -0.02f, 0.03f, 0.055f, 0.2f, 0.07f, 0.02f, -0.07f, 0, 1, 1, 1, 0.78f);
 				case "Cold" -> put(bytes, -0.004f, 0.004f, 0.02f, 0.14f, 0, 0, 0, 0, 0.86f, 0.985f, 1.12f, 0.92f);
 				default -> put(bytes, 0, 0, 0, 0.2f, 0, 0, 0, 0.55f, 1, 1, 1, 1.05f);
 			}
-			bytes.putFloat(part).putFloat(0).putFloat(0).putFloat(0).flip();
+			bytes.putFloat(part).putFloat(lift).putFloat(0).putFloat(0).flip();
 			RenderSystem.getDevice().createCommandEncoder().writeToBuffer(values.slice(), bytes);
 		}
 	}
