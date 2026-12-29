@@ -30,8 +30,10 @@ public class Theme {
 	public final int success = 0x7CC9AE;
 	/** Second colour of the selection gradients (accent on the left fading into this). */
 	public final int accent2 = 0xB9B1DA;
-	/** 0-255, alpha of the panel background. */
-	public int opacity = 220;
+	/** Any clearer, and a bright world behind the menu shows through its text. */
+	public static final int CLEAREST = 208;
+	/** {@link #CLEAREST} to 255, alpha of the panel background. */
+	public int opacity = 236;
 	public int radius = 5;
 	public boolean dimBackground = true;
 	public boolean blur = true;
@@ -165,9 +167,8 @@ public class Theme {
 			case "DARK", "GRAPHITE" -> Base.DARK;
 			default -> Base.AETHER;
 		};
-		if (o.has("opacity")) opacity = Math.max(120, Math.min(255, o.get("opacity").getAsInt()));
-		// 238 was the old default; move people still on it to the new, glassier one
-		if (opacity == 238) opacity = 220;
+		// it could be set down to 120 once, and 220 was the default: both read badly over snow and sky
+		if (o.has("opacity") && o.get("opacity").getAsInt() >= CLEAREST && o.get("opacity").getAsInt() != 220) opacity = Math.min(255, o.get("opacity").getAsInt());
 		if (o.has("radius")) radius = Math.max(0, Math.min(8, o.get("radius").getAsInt()));
 		if (o.has("dimBackground")) dimBackground = o.get("dimBackground").getAsBoolean();
 		if (o.has("blur")) blur = o.get("blur").getAsBoolean();

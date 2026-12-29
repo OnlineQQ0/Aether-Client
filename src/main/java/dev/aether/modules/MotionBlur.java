@@ -52,7 +52,7 @@ public class MotionBlur extends Module {
 	private int texturesW, texturesH;
 
 	public MotionBlur() {
-		super("motion_blur", "Motion Blur", "Smooth blur while the camera moves", Category.EFFECTS, "sparkles");
+		super("motion_blur", "Motion Blur", "Smooth blur while the camera moves", Category.RENDER, "sparkles");
 	}
 
 	@Override

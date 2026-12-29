@@ -39,6 +39,8 @@ public class AetherScreen extends Screen {
 	private static final String[] FILTERS = {"ALL", "ENABLED", "DISABLED", "FAVORITES"};
 	private static final int BAR_H = 0;
 	private static final int CARD_H = 29;
+	/** A group's caption with the room over it. */
+	private static final int CAPTION_H = 16;
 
 	private final HitList hits = new HitList();
 	private final Widgets w = new Widgets(hits);
@@ -115,7 +117,13 @@ public class AetherScreen extends Screen {
 	}
 
 	@Override
+	public void tick() {
+		ModuleManager.NOTIFICATIONS.hearChoice();
+	}
+
+	@Override
 	public void removed() {
+		ModuleManager.NOTIFICATIONS.forgetChoice();
 		w.cancelCapture();
 		ConfigManager.saveAll();
 	}
@@ -128,7 +136,7 @@ public class AetherScreen extends Screen {
 		}
 		if (t().blur) renderBlurredBackground(g);
 		float e = ease(openedAt, 0, 260);
-		if (t().dimBackground) g.fillGradient(0, 0, width, height, Draw.alpha(0x9910121A, e), Draw.alpha(0xCC10121A, e));
+		if (t().dimBackground) g.fillGradient(0, 0, width, height, Draw.alpha(0xB410121A, e), Draw.alpha(0xD010121A, e));
 	}
 
 	private static final int FADE_MS = 320;
@@ -249,8 +257,8 @@ public class AetherScreen extends Screen {
 	// ------------------------------------------------------------------ frame
 
 	private void drawChrome(GuiGraphics g) {
-		// a pale panel fading out lets the night picture through and turns grey, so it stays even
-		int solid = t().bg(), clear = Draw.alpha(solid, t().light() ? 1f : 0.72f);
+		// a pale panel fading out lets the night picture through and turns grey, and over a world the text needs an even ground
+		int solid = t().bg(), clear = Draw.alpha(solid, t().light() || minecraft.level != null ? 1f : 0.72f);
 		Draw.hgradient(g, px, py, px + pw, py + ph, t().radius + 7, solid, clear);
 		Draw.outline(g, px, py, px + pw, py + ph, t().radius + 7, Draw.alpha(t().border(), 0.8f));
 	}
@@ -415,7 +423,7 @@ public class AetherScreen extends Screen {
 		String query = search.value.trim().toLowerCase(Locale.ROOT);
 		List<Module> list = new ArrayList<>();
 		// with a search query, search every category
-		for (Module m : query.isEmpty() ? ModuleManager.in(category) : ModuleManager.all()) {
+		for (Module m : query.isEmpty() ? MenuOrder.in(category) : ModuleManager.all()) {
 			if (!query.isEmpty() && !(m.name + " " + m.description + " " + L.module(m) + " " + L.description(m)).toLowerCase(Locale.ROOT).contains(query)) continue;
 			boolean keep = switch (state.filter) {
 				case "ENABLED" -> m.isEnabled();
@@ -476,7 +484,7 @@ public class AetherScreen extends Screen {
 			cx += cw + 2;
 		}
 		List<Module> modules = visibleModules(category);
-		List<Module> all = search.value.isBlank() ? ModuleManager.in(category) : modules;
+		List<Module> all = search.value.isBlank() ? MenuOrder.in(category) : modules;
 		long enabled = all.stream().filter(Module::isEnabled).count();
 		String count = L.tr("aether.ui.count_short", "%d of %d on", enabled, all.size());
 		float titleEnd = x1 + pad + Draw.width(title) * 1.2f + 6;
@@ -486,7 +494,27 @@ public class AetherScreen extends Screen {
 		int gx1 = x1 + pad, gx2 = x2 - pad, gy1 = cy + 19, gy2 = y2 - 8;
 		int gap = 4, cols = Math.max(1, (gx2 - gx1 + gap) / (176 + gap));
 		int cardW = (gx2 - gx1 - gap * (cols - 1)) / cols;
-		int rows = (modules.size() + cols - 1) / cols;
+		// each group begins a row of its own, under its caption
+		int[] rowOf = new int[modules.size()], colOf = new int[modules.size()], rowTop = new int[modules.size()];
+		MenuOrder.Group[] captionOf = new MenuOrder.Group[modules.size()];
+		int rows = 0, gridH = 0;
+		MenuOrder.Group group = null;
+		for (int i = 0, col = cols; i < modules.size(); i++) {
+			MenuOrder.Group own = search.value.isBlank() ? MenuOrder.groupOf(modules.get(i)) : null;
+			boolean begins = own != null && own != group && own.name() != null;
+			if (col == cols || begins) {
+				if (begins) {
+					captionOf[rows] = own;
+					gridH += rows == 0 ? CAPTION_H - 2 : CAPTION_H;
+				}
+				rowTop[rows++] = gridH;
+				gridH += CARD_H + gap;
+				col = 0;
+			}
+			group = own;
+			rowOf[i] = rows - 1;
+			colOf[i] = col++;
+		}
 
 		// the open module's settings unfold under its row and fold away again
 		int selIndex = -1;
@@ -504,17 +532,17 @@ public class AetherScreen extends Screen {
 			expandedId = null;
 			expIndex = -1;
 		}
-		int expRow = expIndex < 0 ? Integer.MAX_VALUE : expIndex / cols;
+		int expRow = expIndex < 0 ? Integer.MAX_VALUE : rowOf[expIndex];
 		int panelH = expIndex < 0 ? 0 : Math.round(expandH);
 		// the gap under the panel shrinks with it: a gap that vanished only at the end made the rows below jump
 		int extra = expIndex < 0 ? 0 : Math.round(expandH * (expandFullH + gap) / Math.max(1, expandFullH));
-		int contentH = rows * (CARD_H + gap) + (target != null ? expandFullH + gap : extra);
+		int contentH = gridH + (target != null ? expandFullH + gap : extra);
 		int viewH = gy2 - gy1;
 		gridMaxScroll = Math.max(0, contentH - viewH);
 		if (revealExpand && target != null && expIndex >= 0) {
 			// bring the unfolding settings into view, but never scroll the card itself away
-			int bottom = (expRow + 1) * (CARD_H + gap) + expandFullH;
-			double want = Math.min(expRow * (CARD_H + gap), Math.max(state.gridScroll, bottom - viewH));
+			int bottom = rowTop[expRow] + CARD_H + gap + expandFullH;
+			double want = Math.min(rowTop[expRow], Math.max(state.gridScroll, bottom - viewH));
 			state.gridScroll += (want - state.gridScroll) * 0.25;
 			if (Math.abs(want - state.gridScroll) < 0.5) revealExpand = false;
 		}
@@ -523,9 +551,13 @@ public class AetherScreen extends Screen {
 
 		g.enableScissor(gx1 - 2, gy1, gx2 + 2, gy2);
 		hits.clip(gx1 - 2, gy1, gx2 + 2, gy2);
+		for (int row = 0; row < rows; row++) {
+			int y = gy1 + rowTop[row] - scroll + (row > expRow ? extra : 0) - 10;
+			if (captionOf[row] != null && y > gy1 - 10 && y < gy2) Draw.label(g, captionOf[row].caption(), gx1 + 2, y, t().textMuted());
+		}
 		for (int i = 0; i < modules.size(); i++) {
-			int col = i % cols, row = i / cols;
-			int x = gx1 + col * (cardW + gap), y = gy1 + row * (CARD_H + gap) - scroll + (row > expRow ? extra : 0);
+			int row = rowOf[i];
+			int x = gx1 + colOf[i] * (cardW + gap), y = gy1 + rowTop[row] - scroll + (row > expRow ? extra : 0);
 			if (y + CARD_H < gy1 || y > gy2) continue;
 			float e = ease(pageAt, Math.min(i, 6) * 20, FADE_MS), base = Draw.fade;
 			Draw.fade = Math.min(base, e);
@@ -536,7 +568,7 @@ public class AetherScreen extends Screen {
 			Draw.fade = base;
 		}
 		if (expIndex >= 0 && panelH > 1) {
-			int ey = gy1 + (expRow + 1) * (CARD_H + gap) - scroll;
+			int ey = gy1 + rowTop[expRow] + CARD_H + gap - scroll;
 			if (ey < gy2 && ey + panelH > gy1) {
 				int full = drawExpanded(g, modules.get(expIndex), gx1, ey, gx2, panelH, new int[]{gx1 - 2, gy1, gx2 + 2, gy2});
 				if (target != null) expandFullH = full;
@@ -1846,8 +1878,8 @@ public class AetherScreen extends Screen {
 		y += 12;
 		Draw.text(g, L.ui("themes.opacity", "Opacity"), cx1, y, t().textDim());
 		Draw.textRight(g, Math.round(t().opacity / 2.55f) + "%", cx1 + colW, y, t().text());
-		w.slider(g, cx1, y + 13, colW, (t().opacity - 120) / 135.0, f -> {
-			t().opacity = (int) Math.round(120 + f * 135);
+		w.slider(g, cx1, y + 13, colW, (t().opacity - Theme.CLEAREST) / (255.0 - Theme.CLEAREST), f -> {
+			t().opacity = (int) Math.round(Theme.CLEAREST + f * (255 - Theme.CLEAREST));
 			ConfigManager.markDirty();
 		});
 		y += 26;

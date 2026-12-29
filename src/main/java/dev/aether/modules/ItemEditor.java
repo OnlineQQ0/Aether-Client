@@ -20,7 +20,7 @@ public class ItemEditor extends Module {
 	private final BoolSetting anvil = bool("anvil", "Colours for the name in the anvil", true);
 
 	public ItemEditor() {
-		super("item_editor", "Item Editor", "View and change everything about the item in your hand", Category.MISC, "sliders-horizontal");
+		super("item_editor", "Item Editor", "View and change everything about the item in your hand", Category.PLAYER, "sliders-horizontal");
 		enabledByDefault = true;
 		dev.aether.util.AnvilColors.init();
 	}

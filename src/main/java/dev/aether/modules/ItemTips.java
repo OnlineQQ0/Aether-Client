@@ -89,7 +89,7 @@ public class ItemTips extends Module {
 	private float plateScale;
 
 	public ItemTips() {
-		super("item_tips", "Item Tooltips", "Shulker contents and price per item", Category.MISC, "package");
+		super("item_tips", "Item Tooltips", "Shulker contents and price per item", Category.PLAYER, "package");
 		enabledByDefault = true;
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
 			if (client.getCurrentServer() != null && !client.isLocalServer()) prices.enter(client.getCurrentServer().ip, client.level);
