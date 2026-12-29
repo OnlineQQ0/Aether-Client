@@ -66,6 +66,7 @@ public final class ModuleManager {
 	public static KillEffect KILL_EFFECT;
 	public static TitleMenu TITLE_MENU;
 	public static Screenshots SCREENSHOTS;
+	public static Nature NATURE;
 
 	private ModuleManager() {
 	}
@@ -128,6 +129,7 @@ public final class ModuleManager {
 		TAB_LIST = add(new TabList());
 		SERVER_SHORTCUTS = add(new ServerShortcuts());
 		EVENT_TIMERS = add(new EventTimers());
+		NATURE = add(new Nature());
 	}
 
 	private static <M extends Module> M add(M module) {
