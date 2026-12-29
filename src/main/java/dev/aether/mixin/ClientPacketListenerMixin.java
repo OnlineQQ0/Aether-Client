@@ -1,15 +1,20 @@
 package dev.aether.mixin;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.aether.module.ModuleManager;
 import dev.aether.util.InventoryUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.particle.ParticleEngine;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.network.protocol.game.*;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -50,6 +55,17 @@ public class ClientPacketListenerMixin {
 	@com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "handleExplosion", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundExplodePacket;blockCount()I"))
 	private int aether$explosionBlocksCap(int count) {
 		return ModuleManager.PROTECTION != null && ModuleManager.PROTECTION.limits() ? Math.min(count, 2000) : count;
+	}
+
+	/** Totem Flash: a light in place of the particles and of the totem over the screen. */
+	@WrapWithCondition(method = "handleEntityEvent", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/particle/ParticleEngine;createTrackingEmitter(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/core/particles/ParticleOptions;I)V"))
+	private boolean aether$totemParticles(ParticleEngine particles, Entity entity, ParticleOptions kind, int ticks) {
+		return !ModuleManager.TOTEM_FLASH.replaces(entity);
+	}
+
+	@WrapWithCondition(method = "handleEntityEvent", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;displayItemActivation(Lnet/minecraft/world/item/ItemStack;)V"))
+	private boolean aether$totemOverScreen(GameRenderer renderer, ItemStack totem) {
+		return !ModuleManager.TOTEM_FLASH.replaces(Minecraft.getInstance().player);
 	}
 
 	@WrapOperation(method = "handleDamageEvent", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;handleDamageEvent(Lnet/minecraft/world/damagesource/DamageSource;)V"))
@@ -95,9 +111,14 @@ public class ClientPacketListenerMixin {
 		Minecraft mc = Minecraft.getInstance();
 		if (!mc.isSameThread() || mc.level == null) return;
 		if (!(packet.getEntity(mc.level) instanceof net.minecraft.world.entity.player.Player player)) return;
-		if (packet.getEventId() == 35) ModuleManager.TOTEM_POPS.onPop(player);
-		else if (packet.getEventId() == 3) ModuleManager.TOTEM_POPS.onDeath(player);
-		else if (packet.getEventId() == 30) ModuleManager.SHIELD_INDICATOR.onShieldDisabled(player);
+		switch (packet.getEventId()) {
+			case 35 -> {
+				ModuleManager.TOTEM_POPS.onPop(player);
+				ModuleManager.TOTEM_FLASH.onPop(player);
+			}
+			case 3 -> ModuleManager.TOTEM_POPS.onDeath(player);
+			case 30 -> ModuleManager.SHIELD_INDICATOR.onShieldDisabled(player);
+		}
 	}
 
 	@Inject(method = "handlePlayerInfoUpdate", at = @At("TAIL"))

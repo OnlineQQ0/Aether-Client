@@ -66,6 +66,7 @@ public final class ModuleManager {
 	public static KillEffect KILL_EFFECT;
 	public static TitleMenu TITLE_MENU;
 	public static Screenshots SCREENSHOTS;
+	public static TotemFlash TOTEM_FLASH;
 
 	private ModuleManager() {
 	}
@@ -128,6 +129,7 @@ public final class ModuleManager {
 		TAB_LIST = add(new TabList());
 		SERVER_SHORTCUTS = add(new ServerShortcuts());
 		EVENT_TIMERS = add(new EventTimers());
+		TOTEM_FLASH = add(new TotemFlash());
 	}
 
 	private static <M extends Module> M add(M module) {
