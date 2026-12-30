@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.resources.Identifier;
 
 import java.io.IOException;
@@ -249,6 +250,33 @@ public final class Tex {
 		// keep strokes at least ~1.4 real pixels so small icons stay visible
 		float stroke = (float) Math.max(2.0, 1.4 * 24.0 / size);
 		return sizes[size] = Atlas.add(size, size, svg.render(size, Math.min(stroke, 3.2f)));
+	}
+
+	private record Mask(Identifier sprite, int pixel) {
+	}
+
+	private static final Map<Mask, Atlas.Spot> MASKS = new HashMap<>();
+
+	/** After the resource packs changed: the sprites may look different. */
+	public static void forgetMasks() {
+		MASKS.clear();
+	}
+
+	/** What isn't transparent of one of the game's GUI sprites, in white, every pixel as many real ones wide; null when there is none. */
+	static Atlas.Spot maskSpot(Identifier sprite, int pixel) {
+		Mask mask = new Mask(sprite, pixel);
+		Atlas.Spot known = MASKS.get(mask);
+		if (Atlas.fresh(known)) return known;
+		var picture = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.GUI).getSprite(sprite).contents();
+		int width = picture.width() * pixel, height = picture.height() * pixel;
+		if (width > 512 || height > 512) return null;
+		int[] argb = new int[width * height];
+		for (int y = 0; y < height; y++) {
+			for (int x = 0; x < width; x++) argb[y * width + x] = picture.isTransparent(0, x / pixel, y / pixel) ? 0xFFFFFF : 0xFFFFFFFF;
+		}
+		Atlas.Spot spot = Atlas.add(width, height, argb);
+		MASKS.put(mask, spot);
+		return spot;
 	}
 
 	/** Icon colored with a left-to-right gradient baked into the texture. */

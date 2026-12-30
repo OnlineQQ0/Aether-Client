@@ -12,12 +12,15 @@ import dev.aether.setting.BoolSetting;
 import dev.aether.setting.NumberSetting;
 import dev.aether.ui.ContainerTooltip;
 import dev.aether.ui.Draw;
+import dev.aether.ui.ItemCard;
 import dev.aether.ui.ItemEditorScreen;
 import dev.aether.ui.L;
 import dev.aether.ui.Quads;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
+import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
@@ -29,6 +32,9 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.BlockItem;
@@ -51,6 +57,8 @@ import java.util.Set;
 public class ItemTips extends Module {
 	private static final int CHEAP = 0xFF7CC9AE, DEAR = 0xFFDDB982;
 
+	private final BoolSetting cards = bool("cards", "Cards", false);
+	private final BoolSetting onBody = bool("on_body", "On the body", true).visibleWhen(cards::get);
 	private final BoolSetting preview = bool("preview", "Shulker box contents", true);
 	private final BoolSetting onlyShift = bool("only_shift", "Only while holding Shift", false).visibleWhen(preview::get);
 	private final BoolSetting unitPrice = bool("unit_price", "Price per item", true);
@@ -101,9 +109,21 @@ public class ItemTips extends Module {
 			// an open chest holds on to the whole world, and modules don't tick until the next one
 			level = null;
 			shown = null;
+			ItemCard.forget();
 			if (chest != null || !notes.isEmpty()) forget();
 		});
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> prices.leave());
+		ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
+			@Override
+			public Identifier getFabricId() {
+				return Identifier.fromNamespaceAndPath("aether", "item_card");
+			}
+
+			@Override
+			public void onResourceManagerReload(ResourceManager manager) {
+				ItemCard.forget();
+			}
+		});
 	}
 
 	@Override
@@ -132,12 +152,22 @@ public class ItemTips extends Module {
 		chest = null;
 		seen = new ItemStack[0];
 		clearSummary();
+		ItemCard.forget();
 	}
 
 	private void clearSummary() {
 		rows.clear();
 		cheap.clear();
 		plate = null;
+	}
+
+	public boolean showsCards() {
+		return isEnabled() && cards.get();
+	}
+
+	/** Whether a card of a piece of armour shows it on the player. */
+	public boolean showsOnBody() {
+		return onBody.get();
 	}
 
 	/** Whether containers show the grid instead of the game's few lines of text. */

@@ -1,6 +1,7 @@
 package dev.aether.mixin;
 
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
@@ -18,4 +19,7 @@ public interface AbstractContainerScreenAccessor {
 
 	@Accessor("imageHeight")
 	int aether$height();
+
+	@Accessor("playerInventoryTitle")
+	Component aether$inventoryTitle();
 }

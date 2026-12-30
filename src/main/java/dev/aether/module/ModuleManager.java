@@ -75,6 +75,7 @@ public final class ModuleManager {
 	public static Explosions EXPLOSIONS;
 	public static Trails TRAILS;
 	public static AccountSkin SKIN;
+	public static ItemWindows ITEM_WINDOWS;
 
 	private ModuleManager() {
 	}
@@ -147,6 +148,7 @@ public final class ModuleManager {
 		EXPLOSIONS = add(new Explosions());
 		TRAILS = add(new Trails());
 		SKIN = add(new AccountSkin());
+		ITEM_WINDOWS = add(new ItemWindows());
 	}
 
 	private static <M extends Module> M add(M module) {

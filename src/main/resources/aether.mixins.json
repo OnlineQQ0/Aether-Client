@@ -93,7 +93,14 @@
 		"WaterFogEnvironmentMixin",
 		"EndCrystalRendererMixin",
 		"EndCrystalModelMixin",
-		"EnderDragonRendererMixin"
+		"EnderDragonRendererMixin",
+		"ContainerWindowMixin",
+		"ContainerSpritesMixin",
+		"CreativeScreenAccessor",
+		"ClientTextTooltipAccessor",
+		"ItemCardMixin",
+		"ItemCardSlotMixin",
+		"RecipeBookPageMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

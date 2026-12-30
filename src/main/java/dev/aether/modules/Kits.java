@@ -21,9 +21,11 @@ import dev.aether.module.Module;
 import dev.aether.setting.BoolSetting;
 import dev.aether.setting.NumberSetting;
 import dev.aether.ui.Draw;
+import dev.aether.ui.ItemCard;
 import dev.aether.ui.ItemIcon;
 import dev.aether.ui.KitPanel;
 import dev.aether.ui.L;
+import dev.aether.ui.WindowSkin;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
@@ -308,7 +310,7 @@ public class Kits extends Module {
 		Draw.fade = 1;
 		Draw.begin(g);
 		for (SlotMark mark : marks) {
-			if (mark.ghost != null) Draw.fill(g, mark.x, mark.y, mark.x + 16, mark.y + 16, 0xB0000000 | slotColor);
+			if (mark.ghost != null) Draw.fill(g, mark.x, mark.y, mark.x + 16, mark.y + 16, 0xB0000000 | (ItemWindows.shown() ? WindowSkin.cell() & 0xFFFFFF : slotColor));
 			Draw.slotMark(g, mark.x, mark.y, mark.color, mark.lit);
 		}
 		Draw.end(g);
@@ -324,7 +326,9 @@ public class Kits extends Module {
 	public static void tooltip(GuiGraphics g, ItemStack stack, String note, int x, int y) {
 		List<Component> lines = Screen.getTooltipFromItem(mc, stack);
 		if (note != null) lines.add(Component.literal(note).withColor(DIFFERENT & 0xFFFFFF));
+		ItemCard.about(stack);
 		g.setTooltipForNextFrame(mc.font, lines, stack.getTooltipImage(), x, y);
+		ItemCard.about(null);
 	}
 
 	/** Reads the colour of an empty slot from the inventory picture along with the other resources. */

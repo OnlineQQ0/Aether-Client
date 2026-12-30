@@ -488,6 +488,19 @@ public final class Draw {
 		spot(g, Tex.iconSpot(name, real), x, y, x + size, y + size, 0, 0, 1, 1, fa(color));
 	}
 
+	/** The part of an icon between shares of its sides: how far something has come, over the whole of it drawn fainter. */
+	public static void iconPart(GuiGraphics g, String name, int x, int y, int size, float u1, float v1, float u2, float v2, int color) {
+		if (u2 <= u1 || v2 <= v1) return;
+		int real = Math.max(4, Math.round(size * pixelScale));
+		spot(g, Tex.iconSpot(name, real), x + size * u1, y + size * v1, x + size * u2, y + size * v2, u1, v1, u2, v2, fa(color));
+	}
+
+	/** The shape of one of the game's sprites in a colour of one's own, its pixels as large as given. */
+	public static void mask(GuiGraphics g, Identifier sprite, int x, int y, int size, int pixel, int color) {
+		Atlas.Spot spot = Tex.maskSpot(sprite, pixel);
+		if (spot != null) spot(g, spot, x, y, x + size, y + size, 0, 0, 1, 1, fa(color));
+	}
+
 	// ------------------------------------------------------------------ text
 
 	public static void text(GuiGraphics g, String s, int x, int y, int color) {
