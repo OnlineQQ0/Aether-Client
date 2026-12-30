@@ -31,7 +31,7 @@ final class MenuOrder {
 		group("controls", "Controls", "auto_sprint", "freelook", "click_pearl", "fast_use", "slot_fix", "auto_input");
 		group("items", "Items", "kits", "chest_memory", "item_tips", "item_editor");
 
-		group("world", "World", "custom_sky", "client_world", "custom_fog", "fullbright", "nature", "crystals");
+		group("world", "World", "custom_sky", "client_world", "custom_fog", "fullbright", "nature", "living_world", "crystals");
 		group("screen", "Screen", "clean_screen", "motion_blur", "color_grade", "stretched_res");
 		group("players", "Players", "nametags", "friend_highlight", "cosmetics", "view_model");
 		group("things", "Things", "item_physics", "loot_highlight", "enchant_icons", "glint");

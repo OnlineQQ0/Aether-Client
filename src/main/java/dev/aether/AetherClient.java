@@ -133,6 +133,7 @@ public class AetherClient implements ClientModInitializer {
 			client.execute(() -> {
 				ModuleManager.TOTEM_FLASH.forget();
 				ModuleManager.TRAILS.forget();
+				ModuleManager.LIVING_WORLD.forget();
 			});
 		});
 		dev.aether.ui.HudEditor.installInChat();

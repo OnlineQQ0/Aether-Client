@@ -10,14 +10,17 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * Soft lights in the world: a round one, a ring, a ribbon. They share one small picture and one render type, so all of
- * them go out in a single draw between the entities and the water. Everything here is given in the world's coordinates.
+ * Soft lights in the world: a round one, a ring, a ribbon, and leaves. They share one small picture and one render type,
+ * so all of them go out in a single draw between the entities and the water. Everything here is given in the world's coordinates.
  */
 public final class Glow {
 	private static final int SEGMENTS = 40;
 	private static final float[] SIN = new float[SEGMENTS + 1], COS = new float[SEGMENTS + 1];
-	/** Where the cross sections lie in the picture, see branding/make_glow.py: the round light takes its left half. */
-	private static final float LIGHT_FROM = 0.5f / 128, LIGHT_TO = 63.5f / 128, LINE = 0.625f, WAVE = 0.875f;
+	/** Where the cross sections lie in the picture, see branding/make_glow.py: the round light takes its first quarter. */
+	private static final float LIGHT_FROM = 0.5f / 256, LIGHT_TO = 63.5f / 256, LINE = 80 / 256f;
+	/** The cross section of a wave: nothing at v 0, a sharp front at v 1. */
+	public static final float WAVE = 112 / 256f;
+	private static final float LEAVES = 128 / 256f, LEAF = 64 / 256f;
 	/** Half a line is never thinner than this share of its distance, a little more than a pixel, or it would flicker. */
 	private static final float THINNEST = 0.0016f;
 
@@ -52,8 +55,8 @@ public final class Glow {
 	}
 
 	/**
-	 * A colour for the lights. {@code cover} is how much of what lies behind is hidden rather than lit up: at 0 it is
-	 * light alone, at 1 it is paint.
+	 * A colour for what is drawn here. {@code cover} is how much of what lies behind is hidden rather than lit up: at 0 it
+	 * is light alone, at 1 it is paint.
 	 */
 	public static int tint(int rgb, float alpha, float cover) {
 		float a = Mth.clamp(alpha, 0, 1);
@@ -93,6 +96,15 @@ public final class Glow {
 			corner(cx + x2 * radius, cy + y2 * radius, cz + z2 * radius, WAVE, 1, color);
 			corner(cx + x2 * inner, cy + y2 * inner, cz + z2 * inner, WAVE, 0, color);
 		}
+	}
+
+	/** A leaf with its middle there: {@code a} runs from its stem to its tip, {@code b} across. */
+	public void leaf(double x, double y, double z, float ax, float ay, float az, float bx, float by, float bz, int shape, int color) {
+		float cx = (float) (x - eye.x), cy = (float) (y - eye.y), cz = (float) (z - eye.z), from = LEAVES + shape * LEAF + 0.5f / 256, to = from + LEAF - 1 / 256f;
+		corner(cx - ax - bx, cy - ay - by, cz - az - bz, from, 1, color);
+		corner(cx + ax - bx, cy + ay - by, cz + az - bz, from, 0, color);
+		corner(cx + ax + bx, cy + ay + by, cz + az + bz, to, 0, color);
+		corner(cx - ax + bx, cy - ay + by, cz - az + bz, to, 1, color);
 	}
 
 	/** A ribbon through points in the world (x, y, z one after another), turned to the camera all along its way. */
