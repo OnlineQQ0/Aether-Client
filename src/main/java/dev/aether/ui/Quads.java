@@ -63,6 +63,15 @@ public final class Quads implements GuiElementRenderState {
 		corner(cx + w * cos + h * sin, cy + w * sin - h * cos, u2, v1, color);
 	}
 
+	/** A quad of any shape in plain colour: its corners one after the other against the clock, and a colour for the first two and one for the last two. */
+	void addFree(Atlas.Spot white, float ax, float ay, float bx, float by, float cx, float cy, float dx, float dy, int first, int second) {
+		reserve();
+		corner(ax, ay, white.u1(), white.v1(), first);
+		corner(bx, by, white.u1(), white.v1(), first);
+		corner(cx, cy, white.u1(), white.v1(), second);
+		corner(dx, dy, white.u1(), white.v1(), second);
+	}
+
 	private void reserve() {
 		if (count * 4 + 16 <= corners.length) return;
 		corners = Arrays.copyOf(corners, Math.max(64, corners.length * 2));

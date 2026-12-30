@@ -4,30 +4,58 @@ import dev.aether.AetherClient;
 import dev.aether.config.ConfigManager;
 import dev.aether.config.Theme;
 import dev.aether.module.ModuleManager;
+import dev.aether.modules.ServerShortcuts;
+import dev.aether.modules.TitleMenu;
+import dev.aether.setting.ModeSetting;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The main menu in the client's look: a glass panel over the vanilla panorama with the usual ways in, plus
- * one click back to the last server.
+ * The main menu: the ways in over a living backdrop, with the player on an island in front of it. How the buttons stand,
+ * the backdrop, the pose and the detail are chosen behind the brush next to the account.
  */
 public class AetherTitleScreen extends Screen {
+	private static final String MEDIUM = "inter_medium.ttf", SEMIBOLD = "inter_semibold.ttf", NAME = "space_grotesk_bold.ttf";
+	private static final int WHITE = 0xFFFFFFFF, SOFT_WHITE = 0xFFD2D5DF, NIGHT = 0x14161E, DUSK = 0x231D3C;
+	private static final int ONLINE = 0xFF7CC9AE, OFFLINE = 0xFFDE8088, UNKNOWN = 0xFF757986;
+	/** The size everything is laid out for; all lengths below are in its units. */
+	private static final float WIDE = 592, HIGH = 333;
+	private static final long GLANCE_AFTER = 220;
+	private static final long UNUSED = 5000;
+
+	private static final MenuFigure FIGURE = new MenuFigure();
+	private static long figureSeen;
+
+	private record Way(String icon, String label, String more, Runnable go) {
+	}
+
 	private final HitList hits = new HitList();
-	private final Widgets w = new Widgets(hits);
 	private final long openedAt = System.currentTimeMillis();
-	private float scale = 1;
+	private List<Way> ways = List.of();
+	/** The way under the mouse, or the last one that was. */
+	private int hot;
+	private long hotSince;
+	private boolean glanced = true;
+	private boolean choosing, bare;
+	/** Real pixels to a unit; everything is drawn in real pixels, so plates that grow don't jump. */
+	private float unit = 1;
 
 	public AetherTitleScreen() {
 		super(Component.literal("Aether"));
@@ -37,11 +65,32 @@ public class AetherTitleScreen extends Screen {
 		return ConfigManager.THEME;
 	}
 
+	private static TitleMenu look() {
+		return ModuleManager.TITLE_MENU;
+	}
+
+	/** Gets the menu's fonts and icons ready off the render thread, see Tex.warmUp. */
+	public static void warmUp() {
+		Tex.warmUp(List.of(MEDIUM, SEMIBOLD, NAME),
+				List.of("arrow-up-right", "brush", "chevron-right", "globe", "log-out", "logo", "logo-inner", "package", "sliders-horizontal", "user"));
+	}
+
+	/** In a world nothing of the figure is needed; called now and then. */
+	public static void releaseUnused() {
+		if (figureSeen == 0 || System.currentTimeMillis() - figureSeen < UNUSED) return;
+		figureSeen = 0;
+		FIGURE.close();
+	}
+
 	@Override
 	public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
-		// the backdrop crisp, without the menu blur on top
-		if (ModuleManager.TITLE_MENU.customBackground()) MenuBackground.render(g, width, height);
-		else super.renderBackground(g, mouseX, mouseY, delta);
+		if (!look().customBackground()) {
+			super.renderBackground(g, mouseX, mouseY, delta);
+			return;
+		}
+		LiveBackdrop.Scene scene = MenuBackground.scene();
+		if (scene == null || t().menuImage) MenuBackground.render(g, width, height);
+		else MenuBackground.living(g, width, height, scene);
 	}
 
 	@Override
@@ -49,73 +98,10 @@ public class AetherTitleScreen extends Screen {
 		return false;
 	}
 
-	/** Another mod's screen (Mod Menu, In-Game Account Switcher) if it's installed, else null. */
-	private Screen external(String className) {
-		try {
-			return (Screen) Class.forName(className).getConstructor(Screen.class).newInstance(this);
-		} catch (ReflectiveOperationException | LinkageError e) {
-			return null;
-		}
-	}
-
-	private static boolean installed(String modId) {
-		return net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded(modId);
-	}
-
-	private static final int SHORTCUTS_W = 150;
-
-	/** Text cut to a width, for the sharp font. */
-	private static String fit(String s, String font, float em, float width) {
-		while (s.length() > 3 && Draw.crispWidth(s, font, em) > width) s = s.substring(0, s.length() - 2).stripTrailing() + "…";
-		return s;
-	}
-
-	/** The shortcuts beside the main column, in the same glass as its buttons: server online and ping, one click in. */
-	private void drawShortcuts(GuiGraphics g, int panelX, int panelY, int panelH) {
-		var module = ModuleManager.SERVER_SHORTCUTS;
-		if (!module.panelShown()) return;
-		// narrower on a small screen rather than gone
-		int rowH = 24, x2 = panelX - 10, pw = Math.min(SHORTCUTS_W, x2 - 6), x1 = x2 - pw;
-		if (pw < 100) return;
-		List<dev.aether.modules.ServerShortcuts.Shortcut> list = module.shortcuts;
-		int rows = Math.min(list.size(), 6);
-		if (rows == 0) return;
-		int h = 18 + (rows == 0 ? 34 : rows * rowH + 4);
-		int y1 = panelY + Math.max(0, (panelH - h) / 2);
-		Draw.round(g, x1, y1, x2, y1 + h, 11, glass(false));
-		Draw.outline(g, x1, y1, x2, y1 + h, 11, Draw.withAlpha(t().text(), 0x22));
-		text(g, L.ui("title.shortcuts", "Quick join").toUpperCase(), MEDIUM, x1 + 10, y1 + 10, 5.2f, t().textMuted());
-		for (int i = 0; i < rows; i++) {
-			var s = list.get(i);
-			int ry = y1 + 18 + i * rowH, rx1 = x1 + 4, rx2 = x2 - 4;
-			if (hits.hovered(rx1, ry, rx2, ry + rowH - 2)) Draw.round(g, rx1, ry, rx2, ry + rowH - 2, 8, t().accent(0x30));
-			g.pose().pushMatrix();
-			g.pose().translate(rx1 + 5, ry + 5);
-			g.pose().scale(0.75f, 0.75f);
-			g.renderItem(s.iconStack(), 0, 0);
-			g.pose().popMatrix();
-			var status = module.status(s.ip);
-			String ping = status.online() >= 0 && status.ping() >= 0 ? status.ping() + " ms" : "";
-			float pingW = ping.isEmpty() ? 0 : Draw.crispWidth(ping, MEDIUM, 5.4f) + 6;
-			text(g, fit(s.name, MEDIUM, 6.6f, rx2 - rx1 - 28 - pingW), MEDIUM, rx1 + 22, ry + 7, 6.6f, t().text());
-			String online = status.online() >= 0 ? L.tr("aether.title.online", "%s online", String.valueOf(status.online())) : status.offline() ? L.ui("title.offline", "No connection") : "...";
-			text(g, fit(online, MEDIUM, 5.4f, rx2 - rx1 - 28), MEDIUM, rx1 + 22, ry + 16, 5.4f, status.offline() ? 0xFFFF7A7A : t().textDim());
-			if (!ping.isEmpty()) {
-				long ms = status.ping();
-				text(g, ping, MEDIUM, rx2 - 6 - (pingW - 6), ry + 7, 5.4f, ms < 80 ? 0xFF7CC9AE : ms < 160 ? 0xFFE3C77C : 0xFFDE8088);
-			}
-			hits.add(rx1, ry, rx2, ry + rowH - 2, (mx, my, b) -> {
-				module.prepare(s);
-				ServerData data = new ServerData(s.name, s.ip, ServerData.Type.OTHER);
-				s.applyTo(data);
-				ConnectScreen.startConnecting(this, minecraft, ServerAddress.parseString(s.ip), data, false, null);
-			});
-		}
-	}
-
 	@Override
 	public void tick() {
 		ModuleManager.SERVER_SHORTCUTS.tickStatus();
+		look().watchSpeed();
 	}
 
 	@Override
@@ -123,167 +109,434 @@ public class AetherTitleScreen extends Screen {
 		ModuleManager.SERVER_SHORTCUTS.stopStatus();
 	}
 
-	/** The main action filled, the others glass (see Draw). */
-	private void pill(GuiGraphics g, int x, int y, int w, int h, String icon, String label, boolean primary, Runnable onClick) {
-		float hover = Draw.eased("title:" + icon, hits.hovered(x, y, x + w, y + h));
-		if (primary) Draw.primaryButton(g, x, y, x + w, y + h, 7, hover);
-		else Draw.glassPlate(g, x, y, x + w, y + h, hover, glass(false));
-		int color = primary ? Draw.ON_PRIMARY : t().text();
-		String font = primary ? SEMIBOLD : MEDIUM;
-		String text = label;
-		while (text.length() > 4 && Draw.crispWidth(text, font, LABEL_EM) > w - 44) text = text.substring(0, text.length() - 2).stripTrailing() + "…";
-		float tw = Draw.crispWidth(text, font, LABEL_EM), total = tw + 15, tx = x + (w - total) / 2;
-		Draw.icon(g, icon, Math.round(tx), y + (h - 10) / 2, 10, color);
-		text(g, text, font, tx + 15, y + h / 2f, LABEL_EM, color);
-		hits.add(x, y, x + w, y + h, (mx, my, b) -> onClick.run());
+	@Override
+	protected void init() {
+		ways = ways();
+		hot = Math.min(hot, ways.size() - 1);
 	}
 
-	private static final String MEDIUM = "inter_medium.ttf", SEMIBOLD = "inter_semibold.ttf";
-
-	/** Gets the menu's fonts and icons ready off the render thread, see Tex.warmUp. */
-	public static void warmUp() {
-		Tex.warmUp(List.of(MEDIUM, SEMIBOLD, "space_grotesk_bold.ttf"),
-				List.of("arrow-up-right", "globe", "log-out", "logo", "logo-inner", "package", "sliders-horizontal", "user", "users"));
-	}
-	private static final float LABEL_EM = 7.6f;
-
-	/** Sharp text from the font file, vertically centred on {@code centerY}. */
-	private static float text(GuiGraphics g, String s, String font, float x, float centerY, float em, int color) {
-		return Draw.crisp(g, s, font, x, centerY - em * 0.62f, em, color);
-	}
-
-	private static void textCenter(GuiGraphics g, String s, String font, float cx, float centerY, float em, int color) {
-		text(g, s, font, cx - Draw.crispWidth(s, font, em) / 2, centerY, em, color);
+	private List<Way> ways() {
+		List<Way> all = new ArrayList<>();
+		String ip = ConfigManager.UI.lastServerIp;
+		if (!ip.isEmpty()) {
+			String name = ConfigManager.UI.lastServerName.isEmpty() ? ip : ConfigManager.UI.lastServerName;
+			all.add(new Way("arrow-up-right", L.ui("title.continue", "Continue"), name.equalsIgnoreCase(ip) ? ConfigManager.UI.address(name) : name, () -> join(new ServerData(name, ip, ServerData.Type.OTHER))));
+		}
+		all.add(new Way("user", L.tr("menu.singleplayer", "Singleplayer"), "", () -> minecraft.setScreen(new SelectWorldScreen(this))));
+		all.add(new Way("globe", L.tr("menu.multiplayer", "Multiplayer"), "", () -> minecraft.setScreen(new JoinMultiplayerScreen(this))));
+		all.add(new Way("logo", L.ui("title.client", "Client menu"), "", () -> minecraft.setScreen(new AetherScreen())));
+		if (installed("modmenu")) all.add(new Way("package", L.ui("title.mods", "Mods"), "", () -> open("com.terraformersmc.modmenu.gui.ModsScreen")));
+		all.add(new Way("sliders-horizontal", L.ui("title.options", "Options"), "", () -> minecraft.setScreen(new OptionsScreen(this, minecraft.options))));
+		all.add(new Way("log-out", L.tr("menu.quit", "Quit Game"), "", minecraft::stop));
+		return all;
 	}
 
-	/** Wide enough for the longest label, within reason. */
-	private static int pillWidth(String... labels) {
-		float max = 0;
-		for (String l : labels) max = Math.max(max, Draw.crispWidth(l, SEMIBOLD, LABEL_EM));
-		return Math.max(150, Math.min(240, Math.round(max) + 15 + 44));
+	private static boolean installed(String modId) {
+		return FabricLoader.getInstance().isModLoaded(modId);
 	}
 
-	/** A dark, mostly opaque glass that stands out over a bright backdrop. */
-	private int glass(boolean hover) {
-		int dark = Draw.mix(0xFF000000, t().bg() | 0xFF000000, 0.9f);
-		return Draw.withAlpha(hover ? Draw.mix(dark, t().accent(), 0.18f) : dark, hover ? 0xE0 : 0xC8);
+	/** Another mod's screen (Mod Menu, In-Game Account Switcher). */
+	private void open(String className) {
+		try {
+			minecraft.setScreen((Screen) Class.forName(className).getConstructor(Screen.class).newInstance(this));
+		} catch (ReflectiveOperationException | LinkageError e) {
+			AetherClient.LOG.warn("A mod's screen did not open: " + className, e);
+		}
 	}
 
-	private void join(String name, String ip) {
-		ServerData data = new ServerData(name, ip, ServerData.Type.OTHER);
-		ConnectScreen.startConnecting(this, minecraft, ServerAddress.parseString(ip), data, false, null);
+	private void join(ServerData server) {
+		ConnectScreen.startConnecting(this, minecraft, ServerAddress.parseString(server.ip), server, false, null);
+	}
+
+	private void join(ServerShortcuts.Shortcut shortcut) {
+		ModuleManager.SERVER_SHORTCUTS.prepare(shortcut);
+		ServerData server = new ServerData(shortcut.name, shortcut.ip, ServerData.Type.OTHER);
+		shortcut.applyTo(server);
+		join(server);
+	}
+
+	private int px(float units) {
+		return Math.round(units * unit);
 	}
 
 	@Override
 	public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
 		super.render(g, mouseX, mouseY, delta);
-		// the panel is much smaller than the client menu, so it sits a bit larger, still fitting the height
-		// sized on its own: the main menu is meant to fill the screen more than the client menu
-		float fit = Math.min(1f, Math.min(width / 700f, height / 450f)) * t().menuScale;
-		scale = Math.min(fit * 1.35f, height / 300f);
-		int vw = (int) (width / scale), vh = (int) (height / scale);
-		w.beginFrame();
-		hits.begin(mouseX / scale, mouseY / scale);
-		hits.scale = scale;
-		Draw.pixelScale = (float) minecraft.getWindow().getGuiScale() * scale;
-		float open = t().animations ? Math.min(1, (System.currentTimeMillis() - openedAt) / 420f) : 1;
-		float e = 1 - (1 - open) * (1 - open) * (1 - open);
-		Draw.fade = e;
+		int w = minecraft.getWindow().getWidth(), h = minecraft.getWindow().getHeight(), gui = minecraft.getWindow().getGuiScale();
+		unit = Math.min(h / HIGH, w / WIDE) * Mth.clamp(t().menuScale, 0.7f, 1.1f);
+		hits.begin(minecraft.mouseHandler.xpos() * w / Math.max(1, minecraft.getWindow().getScreenWidth()), minecraft.mouseHandler.ypos() * h / Math.max(1, minecraft.getWindow().getScreenHeight()));
+		Draw.pixelScale = 1;
+		float open = t().animations ? Math.min(1, (System.currentTimeMillis() - openedAt) / 420f) : 1, shown = 1 - (1 - open) * (1 - open) * (1 - open);
+		String buttons = look().buttons().get();
+
 		g.pose().pushMatrix();
-		g.pose().scale(scale, scale);
-		g.pose().translate(0, (1 - e) * 6);
-
-		String last = ConfigManager.UI.lastServerIp;
-		boolean mods = installed("modmenu"), accounts = installed("ias");
-		String continueName = null;
-		if (!last.isEmpty()) {
-			String name = ConfigManager.UI.lastServerName.isEmpty() ? last : ConfigManager.UI.lastServerName;
-			continueName = L.tr("aether.title.continue", "Continue: %s", name.equalsIgnoreCase(last) ? ConfigManager.UI.address(name) : name);
+		g.pose().scale(1f / gui, 1f / gui);
+		Draw.fade = shown;
+		if (!bare) veil(g, w, h, Draw.eased("title-cards", buttons.equals("Cards")));
+		figure(g, buttons, shown);
+		if (!bare) {
+			g.nextStratum();
+			g.pose().translate(0, (1 - shown) * px(6));
+			wordmark(g);
+			switch (buttons) {
+				case "Orbit" -> orbit(g, w, h);
+				case "Cards" -> cards(g, w, h);
+				default -> rows(g);
+			}
+			if (!buttons.equals("Cards")) shortcuts(g, h);
+			version(g, w, h);
+			account(g, w);
 		}
-		int bw = pillWidth(continueName == null ? "" : continueName, L.tr("menu.singleplayer", "Singleplayer"), L.tr("menu.multiplayer", "Multiplayer")), bh = 22, gap = 6;
-		int contentH = 44 + 16 + (last.isEmpty() ? 0 : bh + gap) + 2 * (bh + gap) + 10 + 24;
-		int cx = vw / 2, y = (vh - contentH) / 2 - 6;
-		if (ModuleManager.SERVER_SHORTCUTS.panelShown()) {
-			// no room for the shortcuts beside a centred column: the column moves right to make it
-			int left = cx - bw / 2 - 26 - 10 - SHORTCUTS_W;
-			if (left < 6) cx = Math.max(cx, Math.min(cx + 6 - left, vw - bw / 2 - 12));
-		}
-		int bx = cx - bw / 2;
-		drawShortcuts(g, bx - 26, y, contentH);
-
-		Draw.glow(g, cx, y + contentH / 2, bw, contentH * 3 / 4, 0x70000000);
-
-		// wordmark
-		// the name rasterized from the font at its real size, so it stays sharp
-		float em = 30;
-		int tw = Math.round(Draw.crispWidth("AETHER", "space_grotesk_bold.ttf", em)), mark = 26, lx = cx - (mark + 9 + tw) / 2;
-		// over the night sky in every theme, so always white
-		Draw.icon(g, "logo", lx, y + 2, mark, 0xFFFFFFFF);
-		Draw.icon(g, "logo-inner", lx, y + 2, mark, t().accent());
-		Draw.crisp(g, "AETHER", "space_grotesk_bold.ttf", lx + mark + 8, y - 3, em, 0xFFFFFFFF);
-		textCenter(g, L.ui("title.sub", "client  ·  ") + "v" + AetherClient.VERSION, MEDIUM, cx, y + 38, 6.4f, 0xB0FFFFFF);
-		y += 44 + 16;
-
-		if (!last.isEmpty()) {
-			String name = ConfigManager.UI.lastServerName.isEmpty() ? last : ConfigManager.UI.lastServerName;
-			pill(g, bx, y, bw, bh, "arrow-up-right", continueName, true, () -> join(name, last));
-			y += bh + gap;
-		}
-		pill(g, bx, y, bw, bh, "user", L.tr("menu.singleplayer", "Singleplayer"), last.isEmpty(), () -> minecraft.setScreen(new SelectWorldScreen(this)));
-		y += bh + gap;
-		pill(g, bx, y, bw, bh, "globe", L.tr("menu.multiplayer", "Multiplayer"), false, () -> minecraft.setScreen(new JoinMultiplayerScreen(this)));
-		y += bh + gap + 10;
-
-		// everything else as round icon buttons, named on hover
-		List<Object[]> icons = new java.util.ArrayList<>();
-		icons.add(new Object[]{"sliders-horizontal", L.tr("menu.options", "Options..."), (Runnable) () -> minecraft.setScreen(new OptionsScreen(this, minecraft.options))});
-		icons.add(new Object[]{"logo", L.ui("title.client", "Client menu"), (Runnable) () -> minecraft.setScreen(new AetherScreen())});
-		if (mods) icons.add(new Object[]{"package", L.tr("aether.title.mods", "Mods (%d)", net.fabricmc.loader.api.FabricLoader.getInstance().getAllMods().size()), (Runnable) () -> {
-			Screen s = external("com.terraformersmc.modmenu.gui.ModsScreen");
-			if (s != null) minecraft.setScreen(s);
-		}});
-		if (accounts) icons.add(new Object[]{"users", L.ui("title.accounts", "Accounts"), (Runnable) () -> {
-			Screen s = external("ru.vidtu.ias.screen.AccountScreen");
-			if (s != null) minecraft.setScreen(s);
-		}});
-		icons.add(new Object[]{"log-out", L.tr("menu.quit", "Quit Game"), (Runnable) minecraft::stop});
-		int d = 24, igap = 8, rowW = icons.size() * d + (icons.size() - 1) * igap, ix = cx - rowW / 2;
-		String tip = null;
-		for (Object[] ic : icons) {
-			boolean hover = hits.hovered(ix, y, ix + d, y + d);
-			Draw.glassPlate(g, ix, y, ix + d, y + d, Draw.eased("title:" + ic[0], hover), glass(false));
-			Draw.icon(g, (String) ic[0], ix + 7, y + 7, 10, t().text());
-			Runnable run = (Runnable) ic[2];
-			hits.add(ix, y, ix + d, y + d, (mx, my, b) -> run.run());
-			if (hover) tip = (String) ic[1];
-			ix += d + igap;
-		}
-		if (tip != null) {
-			int tw2 = Math.round(Draw.crispWidth(tip, MEDIUM, 6.2f)) + 14;
-			Draw.round(g, cx - tw2 / 2, y + d + 4, cx + tw2 / 2, y + d + 16, 6, glass(false));
-			textCenter(g, tip, MEDIUM, cx, y + d + 10, 6.2f, t().text());
-		}
-
-		// who you're playing as; with the account switcher installed, the chip opens it
-		String user = minecraft.getUser().getName();
-		int cw = Math.round(Draw.crispWidth(user, SEMIBOLD, 7.4f)) + 32, cx2 = vw - 10, cx1 = cx2 - cw, cy1 = 10, cy2 = 30;
-		boolean chipHover = accounts && hits.hovered(cx1, cy1, cx2, cy2);
-		Draw.round(g, cx1, cy1, cx2, cy2, 10, glass(chipHover));
-		net.minecraft.client.gui.components.PlayerFaceRenderer.draw(g, minecraft.getSkinManager().createLookup(minecraft.getGameProfile(), false).get(), cx1 + 5, cy1 + 4, 12);
-		text(g, user, SEMIBOLD, cx1 + 23, cy1 + 10, 7.4f, t().text());
-		if (accounts) hits.add(cx1, cy1, cx2, cy2, (mx, my, b) -> {
-			Screen s = external("ru.vidtu.ias.screen.AccountScreen");
-			if (s != null) minecraft.setScreen(s);
-		});
-		text(g, "Minecraft " + SharedConstants.getCurrentVersion().name(), MEDIUM, 8, vh - 11, 6.8f, t().textMuted());
 		g.pose().popMatrix();
 		Draw.fade = 1;
 		hits.end();
+		glance(h);
+	}
+
+	private void figure(GuiGraphics g, String buttons, float shown) {
+		Pose pose = switch (look().pose().get()) {
+			case "Fishes" -> Pose.FISHES;
+			case "Stands" -> Pose.STANDS;
+			case "Waves" -> Pose.WAVES;
+			case "Floats" -> Pose.FLOATS;
+			case "Nobody" -> null;
+			default -> Pose.SITS;
+		};
+		if (pose == null) return;
+		figureSeen = System.currentTimeMillis();
+		MenuFigure.Spot spot = switch (buttons) {
+			// the rod needs room inside the circle
+			case "Orbit" -> pose == Pose.FISHES ? new MenuFigure.Spot(0.46f, -0.1f, 1.15f) : new MenuFigure.Spot(0.36f, -0.12f, 1.35f);
+			case "Cards" -> new MenuFigure.Spot(0.02f, 0.24f, 1.15f);
+			default -> new MenuFigure.Spot(0.40f, -0.16f, 1.55f);
+		};
+		LiveBackdrop.Scene scene = look().customBackground() && !t().menuImage ? MenuBackground.scene() : null;
+		FIGURE.draw(g, pose, spot, scene, look().detailNow().equals("Low"), shown);
+	}
+
+	/** Looks at the way that was just chosen, once the mouse has stayed on it for a moment. */
+	private void glance(int h) {
+		if (glanced || System.currentTimeMillis() - hotSince < GLANCE_AFTER) return;
+		glanced = true;
+		FIGURE.glance((float) (hits.mouseY / h));
+	}
+
+	private void heat(int way) {
+		if (way == hot) return;
+		hot = way;
+		hotSince = System.currentTimeMillis();
+		glanced = false;
+	}
+
+	/** Darkens the side the buttons are on, with nothing to see where it ends. */
+	private void veil(GuiGraphics g, int w, int h, float below) {
+		boolean clouds = look().backdrop().is("Clouds");
+		float side = (1 - below) * (clouds ? 0.58f : 0.62f), reach = clouds ? 0.82f : 0.78f, bottom = below * 0.7f;
+		int color = clouds ? DUSK : NIGHT, steps = 16;
+		Draw.begin(g);
+		for (int i = 0; i < steps; i++) {
+			float a = i / (float) steps, b = (i + 1) / (float) steps;
+			if (side > 0) {
+				int near = Draw.withAlpha(color, dim(side, a)), far = Draw.withAlpha(color, dim(side, b));
+				Draw.solid(g, w * reach * a, 0, w * reach * b, h, near, near, far, far);
+			}
+			if (bottom > 0) {
+				int near = Draw.withAlpha(NIGHT, dim(bottom, a)), far = Draw.withAlpha(NIGHT, dim(bottom, b));
+				Draw.solid(g, 0, h * (1 - 0.6f * b), w, h * (1 - 0.6f * a), far, near, near, far);
+			}
+		}
+		Draw.end(g);
+	}
+
+	private static int dim(float most, float at) {
+		return Math.round(255 * most * (1 + Mth.cos(Mth.PI * at)) / 2);
+	}
+
+	private void wordmark(GuiGraphics g) {
+		int x = px(30), y = px(24), mark = px(19);
+		Draw.icon(g, "logo", x, y, mark, WHITE);
+		Draw.icon(g, "logo-inner", x, y, mark, t().accent());
+		text(g, "AETHER", NAME, x + mark + px(6), y + mark / 2f, 22, WHITE);
+	}
+
+	/** Sharp text from the font file, vertically centred on {@code centerY}; its size in units, places in pixels. */
+	private float text(GuiGraphics g, String s, String font, float x, float centerY, float em, int color) {
+		return Draw.crisp(g, s, font, x, centerY - px(em) * 0.62f, px(em), color);
+	}
+
+	private float textWidth(String s, String font, float em) {
+		return Draw.crispWidth(s, font, px(em));
+	}
+
+	private String fit(String s, String font, float em, float width) {
+		while (s.length() > 3 && textWidth(s, font, em) > width) s = s.substring(0, s.length() - 2).stripTrailing() + "\u2026";
+		return s;
+	}
+
+	/** A plate over the picture, dark enough for its text on any backdrop. */
+	private void plate(GuiGraphics g, int x1, int y1, int x2, int y2, int r, float lit) {
+		boolean light = t().light();
+		int under = Draw.withAlpha(t().bg(), light ? 0xE0 : 0xD8);
+		int fill = light ? Draw.over(under, Draw.withAlpha(WHITE, Math.round(0x50 + 0xA0 * lit))) : Draw.over(under, Draw.withAlpha(WHITE, Math.round(0x08 + 0x20 * lit)));
+		Draw.begin(g);
+		Draw.round(g, x1, y1, x2, y2, r, fill);
+		Draw.outline(g, x1, y1, x2, y2, r, Draw.withAlpha(light ? 0xFF000000 : WHITE, Math.round((light ? 0x18 : 0x14) + 0x18 * lit)));
+		Draw.end(g);
+	}
+
+	private String more(Way way) {
+		if (way.more.isEmpty()) return "";
+		String ip = ConfigManager.UI.lastServerIp;
+		for (ServerShortcuts.Shortcut shortcut : ModuleManager.SERVER_SHORTCUTS.shortcuts) {
+			if (!shortcut.ip.equalsIgnoreCase(ip)) continue;
+			int online = ModuleManager.SERVER_SHORTCUTS.status(ip).online();
+			return online < 0 ? way.more : way.more + " \u00b7 " + L.tr("aether.title.online", "%s online", String.valueOf(online));
+		}
+		return way.more;
+	}
+
+	// ---- a column of plates; the one under the mouse opens to the right
+
+	private void rows(GuiGraphics g) {
+		int x = px(30), y = px(66);
+		for (int i = 0; i < ways.size(); i++) {
+			Way way = ways.get(i);
+			float lit = Draw.eased("title-row" + i, i == hot);
+			int h = px(i == 0 ? 33 : 23), x2 = x + px(142 + 16 * lit), r = px(8);
+			if (hits.hovered(x, y, x2, y + h)) heat(i);
+			if (i == 0) Draw.primaryButton(g, x, y, x2, y + h, r, lit);
+			else plate(g, x, y, x2, y + h, r, lit);
+			int color = i == 0 ? Draw.ON_PRIMARY : t().text(), icon = px(11);
+			icon(g, way, x + px(10), y + (h - icon) / 2, icon, i == 0 ? color : Draw.mix(t().textDim(), color, lit));
+			String more = i == 0 ? more(way) : "";
+			float left = x + px(30), room = px(98), middle = y + h / 2f;
+			text(g, fit(way.label, SEMIBOLD, 8.8f, room), SEMIBOLD, left, more.isEmpty() ? middle : middle - px(4.4f), 8.8f, color);
+			if (!more.isEmpty()) text(g, fit(more, MEDIUM, 6, room), MEDIUM, left, middle + px(6.2f), 6, Draw.withAlpha(color, 0xC8));
+			int arrow = px(9);
+			Draw.icon(g, "chevron-right", x2 - px(8) - arrow - px(5 * (1 - lit)), y + (h - arrow) / 2, arrow, Draw.alpha(color, lit));
+			hits.add(x, y, x2, y + h, (mx, my, b) -> way.go.run());
+			y += h + px(4.5f);
+		}
+	}
+
+	private static void icon(GuiGraphics g, Way way, int x, int y, int size, int color) {
+		Draw.icon(g, way.icon, x, y, size, color);
+		if (way.icon.equals("logo")) Draw.icon(g, "logo-inner", x, y, size, color);
+	}
+
+	// ---- places on a circle around the player
+
+	private void orbit(GuiGraphics g, int w, int h) {
+		float cx = w * 0.68f, cy = h * 0.54f, radius = 125 * unit;
+		Draw.begin(g, 1000);
+		ring(g, cx, cy, radius, 0, 1, 0.35f * unit, 0x33FFFFFF);
+		ring(g, cx, cy, radius, System.currentTimeMillis() % 26000 / 26000f, 0.05f, 0.55f * unit, 0x99FFFFFF);
+		Draw.end(g);
+		for (int i = 0; i < ways.size(); i++) {
+			Way way = ways.get(i);
+			float angle = (180 - (i - (ways.size() - 1) / 2f) * -19.5f) * Mth.DEG_TO_RAD, lit = Draw.eased("title-orbit" + i, i == hot);
+			int x = Math.round(cx + Mth.cos(angle) * radius), y = Math.round(cy - Mth.sin(angle) * radius);
+			String more = i == 0 ? more(way) : "";
+			String label = fit(way.label, SEMIBOLD, 8.4f, px(110)), under = more.isEmpty() ? "" : fit(more, MEDIUM, 6, px(110));
+			float textW = Math.max(textWidth(label, SEMIBOLD, 8.4f), under.isEmpty() ? 0 : textWidth(under, MEDIUM, 6));
+			int half = px(15), left = Math.round(x - px(24) - textW);
+			if (hits.hovered(left, y - half, x + half, y + half)) heat(i);
+			grown(g, x, y, 1 + 0.24f * lit, () -> {
+				plate(g, x - half, y - half, x + half, y + half, half, 0);
+				Draw.round(g, x - half, y - half, x + half, y + half, half, Draw.alpha(t().primary(0), lit));
+				icon(g, way, x - px(5.5f), y - px(5.5f), px(11), Draw.mix(t().text(), Draw.ON_PRIMARY, lit));
+			});
+			float right = x - px(24) - px(5) * lit;
+			int color = Draw.mix(SOFT_WHITE, WHITE, lit);
+			grown(g, right, y, 1 + 0.18f * lit, () -> {
+				float line = under.isEmpty() ? y : y - px(4.2f);
+				text(g, label, SEMIBOLD, right - textWidth(label, SEMIBOLD, 8.4f), line, 8.4f, color);
+				if (!under.isEmpty()) text(g, under, MEDIUM, right - textWidth(under, MEDIUM, 6), y + px(5.8f), 6, 0xC0FFFFFF);
+			});
+			hits.add(left, y - half, x + half, y + half, (mx, my, b) -> way.go.run());
+		}
+	}
+
+	/** Grown by the pose and not by its sizes: icons and letters are pictures made for one size each. */
+	private static void grown(GuiGraphics g, float x, float y, float by, Runnable drawing) {
+		g.pose().pushMatrix();
+		g.pose().translate(x, y);
+		g.pose().scale(by, by);
+		g.pose().translate(-x, -y);
+		drawing.run();
+		g.pose().popMatrix();
+	}
+
+	/** A part of a circle as a line with soft sides; {@code from} and {@code part} of the way around. */
+	private static void ring(GuiGraphics g, float cx, float cy, float radius, float from, float part, float half, int color) {
+		color = Draw.fa(color);
+		int clear = color & 0xFFFFFF, steps = Math.max(8, Math.round(180 * part));
+		float[] at = {radius - half - 0.5f, radius - half + 0.5f, radius + half - 0.5f, radius + half + 0.5f};
+		Atlas.Spot white = Atlas.current().white;
+		for (int i = 0; i < steps; i++) {
+			float a = (from + part * i / steps) * Mth.TWO_PI, b = (from + part * (i + 1) / steps) * Mth.TWO_PI;
+			float ax = Mth.cos(a), ay = Mth.sin(a), bx = Mth.cos(b), by = Mth.sin(b);
+			for (int line = 0; line < 3; line++) {
+				float in = at[line], out = at[line + 1];
+				Draw.begin(g).addFree(white, cx + bx * out, cy + by * out, cx + ax * out, cy + ay * out, cx + ax * in, cy + ay * in, cx + bx * in, cy + by * in, line == 2 ? clear : color, line == 0 ? clear : color);
+				Draw.end(g);
+			}
+		}
+	}
+
+	// ---- cards along the lower edge; the one under the mouse opens
+
+	private void cards(GuiGraphics g, int w, int h) {
+		int n = ways.size(), gap = px(6), high = px(84), y1 = h - px(20) - high;
+		float[] lit = new float[n];
+		int all = gap * (n - 1);
+		for (int i = 0; i < n; i++) {
+			lit[i] = Draw.eased("title-card" + i, i == hot);
+			all += px(54 + 96 * lit[i]);
+		}
+		int x = (w - all) / 2;
+		for (int i = 0; i < n; i++) {
+			Way way = ways.get(i);
+			int x2 = x + px(54 + 96 * lit[i]);
+			if (hits.hovered(x, y1, x2, y1 + high)) heat(i);
+			plate(g, x, y1, x2, y1 + high, px(11), lit[i]);
+			icon(g, way, x + px(10), y1 + px(10), px(14), Draw.mix(t().textDim(), t().text(), lit[i]));
+			float words = Mth.clamp(lit[i] * 2 - 1, 0, 1);
+			if (words > 0) {
+				String more = i == 0 ? more(way) : "";
+				float bottom = y1 + high - px(more.isEmpty() ? 14 : 21);
+				text(g, fit(way.label, SEMIBOLD, 9.4f, px(130)), SEMIBOLD, x + px(10), bottom, 9.4f, Draw.alpha(t().text(), words));
+				if (!more.isEmpty()) text(g, fit(more, MEDIUM, 6, px(130)), MEDIUM, x + px(10), y1 + high - px(11), 6, Draw.alpha(t().textDim(), words));
+			}
+			hits.add(x, y1, x2, y1 + high, (mx, my, b) -> way.go.run());
+			x = x2 + gap;
+		}
+	}
+
+	// ---- around the buttons
+
+	/** The recorded ways to game modes: a light for the server, its players and ping under the mouse, one click in. */
+	private void shortcuts(GuiGraphics g, int h) {
+		ServerShortcuts module = ModuleManager.SERVER_SHORTCUTS;
+		if (!module.panelShown()) return;
+		float x = px(30), end = px(300);
+		int y = h - px(26), dot = Math.max(1, px(1.7f));
+		for (ServerShortcuts.Shortcut shortcut : module.shortcuts) {
+			String name = fit(shortcut.name, SEMIBOLD, 7.4f, px(90));
+			float wide = px(7.4f) + textWidth(name, SEMIBOLD, 7.4f);
+			if (x + wide > end) return;
+			ServerShortcuts.Status status = module.status(shortcut.ip);
+			boolean hover = hits.hovered(Math.round(x) - px(6), y - px(9), Math.round(x + wide) + px(6), y + px(9));
+			Draw.circle(g, Math.round(x) + dot, y, dot, status.online() >= 0 ? ONLINE : status.offline() ? OFFLINE : UNKNOWN);
+			text(g, name, SEMIBOLD, x + px(7.4f), y, 7.4f, Draw.mix(SOFT_WHITE, WHITE, Draw.eased(shortcut, hover)));
+			if (hover) text(g, state(status), MEDIUM, x + px(7.4f), y - px(11), 6, 0xC0FFFFFF);
+			hits.add(Math.round(x) - px(6), y - px(9), Math.round(x + wide) + px(6), y + px(9), (mx, my, b) -> join(shortcut));
+			x += wide + px(18);
+		}
+	}
+
+	private static String state(ServerShortcuts.Status status) {
+		if (status.online() < 0) return status.offline() ? L.ui("title.offline", "Offline") : "\u2026";
+		String online = L.tr("aether.title.online", "%s online", String.valueOf(status.online()));
+		return status.ping() < 0 ? online : online + " \u00b7 " + status.ping() + " ms";
+	}
+
+	private void version(GuiGraphics g, int w, int h) {
+		String line = "Aether " + AetherClient.VERSION + " \u00b7 Minecraft " + SharedConstants.getCurrentVersion().name();
+		text(g, line, MEDIUM, w - px(8) - textWidth(line, MEDIUM, 5), h - px(8), 5, 0x66FFFFFF);
+	}
+
+	/** Who one is playing as; with the account switcher installed the chip opens it. Beside it the brush. */
+	private void account(GuiGraphics g, int w) {
+		boolean switcher = installed("ias");
+		String nick = minecraft.getUser().getName();
+		int y1 = px(12), y2 = y1 + px(20), x2 = w - px(12), x1 = Math.round(x2 - textWidth(nick, SEMIBOLD, 7.4f)) - px(30), r = px(9);
+		plate(g, x1, y1, x2, y2, r, switcher ? Draw.eased("title-account", hits.hovered(x1, y1, x2, y2)) : 0);
+		PlayerFaceRenderer.draw(g, minecraft.getSkinManager().createLookup(minecraft.getGameProfile(), false).get(), x1 + px(7), y1 + px(4), px(12));
+		text(g, nick, SEMIBOLD, x1 + px(23), (y1 + y2) / 2f, 7.4f, t().text());
+		if (switcher) hits.add(x1, y1, x2, y2, (mx, my, b) -> open("ru.vidtu.ias.screen.AccountScreen"));
+
+		int brush2 = x1 - px(7), brush1 = brush2 - px(20);
+		plate(g, brush1, y1, brush2, y2, r, Draw.eased("title-brush", choosing || hits.hovered(brush1, y1, brush2, y2)));
+		Draw.icon(g, "brush", brush1 + px(5), y1 + px(5), px(10), t().text());
+		float open = Draw.eased("title-choices", choosing);
+		if (open > 0) choices(g, x2, y2 + px(4), open);
+		hits.add(brush1, y1, brush2, y2, (mx, my, b) -> choosing = !choosing);
+	}
+
+	private void choices(GuiGraphics g, int x2, int y1, float open) {
+		record Choice(String name, ModeSetting setting) {
+		}
+		TitleMenu look = look();
+		List<Choice> all = List.of(new Choice("backdrop", look.backdrop()), new Choice("pose", look.pose()), new Choice("buttons", look.buttons()), new Choice("detail", look.detail()));
+		float em = 5.8f;
+		int line = px(13), pad = px(9), names = 0, widest = 0;
+		for (Choice choice : all) {
+			names = Math.max(names, Math.round(textWidth(L.setting(look, choice.setting), MEDIUM, 6.2f)) + px(9));
+			int wide = 0;
+			for (String mode : choice.setting.modes) wide += Math.round(textWidth(L.mode(mode), MEDIUM, em)) + px(11.5f);
+			widest = Math.max(widest, wide);
+		}
+		int x1 = x2 - names - widest - 2 * pad, y2 = y1 + px(16) + line * all.size() + px(3) * (all.size() - 1);
+		float before = Draw.fade;
+		Draw.fade = before * open;
+		g.nextStratum();
+		g.pose().pushMatrix();
+		g.pose().translate(0, -px(5) * (1 - open));
+		boolean light = t().light();
+		Draw.begin(g);
+		Draw.round(g, x1, y1, x2, y2, px(11), light ? 0xF8FFFFFF : 0xF61C1F29);
+		Draw.outline(g, x1, y1, x2, y2, px(11), light ? 0x1F000000 : 0x14FFFFFF);
+		Draw.end(g);
+		// a click beside the panel closes it and does nothing else
+		if (choosing) {
+			hits.add(0, 0, Integer.MAX_VALUE, Integer.MAX_VALUE, (mx, my, b) -> choosing = false);
+			hits.add(x1, y1, x2, y2, (mx, my, b) -> {
+			});
+		}
+		int y = y1 + px(8);
+		for (Choice choice : all) {
+			text(g, L.setting(look, choice.setting), MEDIUM, x1 + pad, y + line / 2f, 6.2f, t().textMuted());
+			int x = x1 + pad + names;
+			for (String mode : choice.setting.modes) {
+				int wide = Math.round(textWidth(L.mode(mode), MEDIUM, em)) + px(10);
+				boolean on = mode.equals(choice.setting == look.detail() ? look.detailNow() : choice.setting.get()), hover = hits.hovered(x, y, x + wide, y + line);
+				if (on) Draw.round(g, x, y, x + wide, y + line, px(5), t().selected());
+				text(g, L.mode(mode), MEDIUM, x + px(5), y + line / 2f, em, on || hover ? t().text() : t().textDim());
+				if (choosing) hits.add(x, y, x + wide, y + line, (mx, my, b) -> choose(choice.setting, mode));
+				x += wide + px(1.5f);
+			}
+			y += line + px(3);
+		}
+		g.pose().popMatrix();
+		Draw.fade = before;
+	}
+
+	private static void choose(ModeSetting setting, String mode) {
+		if (setting == look().detail()) look().chooseDetail(mode);
+		else setting.set(mode);
+		ConfigManager.markDirty();
 	}
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-		hits.click(event.x() / scale, event.y() / scale, event.button());
+		var window = minecraft.getWindow();
+		if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) hits.click(event.x() * window.getGuiScale(), event.y() * window.getGuiScale(), event.button());
+		return true;
+	}
+
+	@Override
+	public boolean keyPressed(KeyEvent event) {
+		switch (event.key()) {
+			case GLFW.GLFW_KEY_ESCAPE -> choosing = false;
+			case GLFW.GLFW_KEY_F1 -> bare = !bare;
+			case GLFW.GLFW_KEY_DOWN, GLFW.GLFW_KEY_RIGHT, GLFW.GLFW_KEY_TAB -> heat((hot + 1) % ways.size());
+			case GLFW.GLFW_KEY_UP, GLFW.GLFW_KEY_LEFT -> heat((hot + ways.size() - 1) % ways.size());
+			case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> ways.get(hot).go.run();
+			default -> {
+				return super.keyPressed(event);
+			}
+		}
 		return true;
 	}
 }

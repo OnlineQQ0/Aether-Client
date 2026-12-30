@@ -2,6 +2,7 @@ package dev.aether.ui;
 
 import dev.aether.config.ConfigManager;
 import dev.aether.config.Theme;
+import dev.aether.module.ModuleManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.Identifier;
@@ -39,7 +40,13 @@ public final class MenuBackground {
 			if (t().menuImageEffects) air(g, w, h, time);
 			return;
 		}
-		String style = dev.aether.module.ModuleManager.TITLE_MENU.backdrop();
+		String style = ModuleManager.TITLE_MENU.backdrop().get();
+		LiveBackdrop.Scene scene = scene();
+		if (scene != null) {
+			living(g, w, h, scene);
+			vignette(g, w, h);
+			return;
+		}
 		int base = Draw.mix(0xFF09090C, t().bg() | 0xFF000000, 0.45f);
 		if (style.equals("Night")) {
 			night(g, w, h, time);
@@ -60,6 +67,27 @@ public final class MenuBackground {
 			vignette(g, w, h);
 		}
 		Draw.grain(g, 0, 0, w, h);
+	}
+
+	/** The living backdrop chosen, or null for one of the pictures. */
+	static LiveBackdrop.Scene scene() {
+		return switch (ModuleManager.TITLE_MENU.backdrop().get()) {
+			case "Lake" -> LiveBackdrop.Scene.LAKE;
+			case "Clouds" -> LiveBackdrop.Scene.CLOUDS;
+			case "Valley" -> LiveBackdrop.Scene.VALLEY;
+			default -> null;
+		};
+	}
+
+	/** Without the veil the other menus lay over it. */
+	static void living(GuiGraphics g, int w, int h, LiveBackdrop.Scene scene) {
+		LiveBackdrop.render(g, w, h, scene, switch (ModuleManager.TITLE_MENU.detailNow()) {
+			case "Low" -> LiveBackdrop.Detail.LOW;
+			case "Still" -> LiveBackdrop.Detail.STILL;
+			default -> LiveBackdrop.Detail.HIGH;
+		});
+		// above the clouds and in the green valley it would fall out of nothing
+		if (scene == LiveBackdrop.Scene.LAKE && Winter.on()) Winter.snow(g, w, h, 1, LiveBackdrop.lookX() / 2);
 	}
 
 	private static final Identifier SKY = LoadingArt.LAYERS[0], FAR = LoadingArt.LAYERS[1], MID = LoadingArt.LAYERS[2], NEAR = LoadingArt.LAYERS[3];
