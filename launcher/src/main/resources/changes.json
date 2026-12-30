@@ -1,5 +1,22 @@
 [
   {
+    "version": "2.19.0",
+    "ru": [
+      "Живое главное меню с твоим персонажем, скин по нику",
+      "Инвентарь, чат и экран смерти в стиле Aether",
+      "Рамка блока, цветокоррекция, вода, блеск, живое небо",
+      "Вспышки вместо дыма, следы снарядов и взмаха, живой плащ",
+      "Бот меняет режим и выводит с сервера, метки событий"
+    ],
+    "en": [
+      "A living main menu with your own player, a skin by nick",
+      "Inventory, chat and death screen in the client's look",
+      "Block outline, color grading, water, glint, a living sky",
+      "Flashes instead of smoke, trails, a cape like cloth",
+      "The bot changes modes and leaves; events get a mark"
+    ]
+  },
+  {
     "version": "2.18.0",
     "ru": [
       "Спокойный вид клиента и лаунчера, свой хотбар",
