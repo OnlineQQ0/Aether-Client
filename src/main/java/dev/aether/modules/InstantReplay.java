@@ -57,7 +57,18 @@ public class InstantReplay extends Module {
 	}
 
 	/** A death whose clip waits for the moment after it; told: it is in the journal too. */
-	private record Death(long at, ReplayRecorder recorder, boolean told) {
+	private record Death(long at, ReplayRecorder recorder, boolean told, Clip clip) {
+	}
+
+	/** The clip of the last death, for the death screen. */
+	public static final class Clip {
+		private long death;
+		private volatile Path file;
+
+		/** Null until it is saved. */
+		public Path file() {
+			return file;
+		}
 	}
 
 	private volatile ReplayRecorder.Encoder encoder;
@@ -72,6 +83,7 @@ public class InstantReplay extends Module {
 	private ReplayRecorder recorder;
 	private Take recording;
 	private Death death;
+	private Clip clip;
 	private final ArrayDeque<Long> clips = new ArrayDeque<>();
 	private int takes;
 
@@ -185,12 +197,22 @@ public class InstantReplay extends Module {
 		// a minimized game draws no frames: the recording is a still picture then
 		if (!isEnabled() || !deathClip.get() || recorder == null || mc.getWindow().isMinimized()) return;
 		// the moment after a death can be lost with everything else the game had to do when a connection ends
-		if (death != null && at - death.at < LOST) return;
+		if (death != null && at - death.at < LOST) {
+			clip.death = at;
+			return;
+		}
 		while (!clips.isEmpty() && at - clips.peek() > HOUR) clips.poll();
 		if (clips.size() >= DEATHS_AN_HOUR) return;
 		clips.add(at);
-		death = new Death(at, recorder, told);
+		clip = new Clip();
+		clip.death = at;
+		death = new Death(at, recorder, told, clip);
 		CompletableFuture.delayedExecutor(AFTER_DEATH, TimeUnit.MILLISECONDS, mc).execute(this::saveDeath);
+	}
+
+	/** The clip that this death is on or will be on; null if there won't be one. */
+	public Clip clip(long death) {
+		return clip != null && clip.death == death ? clip : null;
 	}
 
 	private void saveDeath() {
@@ -205,6 +227,7 @@ public class InstantReplay extends Module {
 			try {
 				Path out = from.save(FOLDER, name, seconds, end);
 				AetherClient.LOG.info("Replay: saved {}", out);
+				if (of != null) of.clip.file = out;
 				if (of != null && of.told) Journal.add("replay", "file", out, "death", of.at);
 				mc.execute(() -> dev.aether.util.Notify.show(dev.aether.util.Notify.Kind.CAPTURE, L.tr("aether.instant_replay.saved", "Replay saved: %s", out.getFileName())));
 			} catch (IOException e) {

@@ -100,7 +100,10 @@
 		"ClientTextTooltipAccessor",
 		"ItemCardMixin",
 		"ItemCardSlotMixin",
-		"RecipeBookPageMixin"
+		"RecipeBookPageMixin",
+		"GuiMessageLineMixin",
+		"ChatListenerMixin",
+		"DeathScreenMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

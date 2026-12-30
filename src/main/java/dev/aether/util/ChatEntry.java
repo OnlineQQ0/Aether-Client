@@ -1,6 +1,7 @@
 package dev.aether.util;
 
 import net.minecraft.client.GuiMessage;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.StringDecomposer;
@@ -14,6 +15,11 @@ public interface ChatEntry {
 	GuiMessage.Line[] aether$lines(int layout);
 
 	void aether$keepLines(GuiMessage.Line[] lines, int layout);
+
+	/** Whose head stands beside the message; null when nobody's does. */
+	PlayerInfo aether$writer();
+
+	void aether$writtenBy(PlayerInfo writer);
 
 	static ChatEntry of(GuiMessage message) {
 		return (ChatEntry) (Object) message;

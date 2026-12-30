@@ -46,7 +46,7 @@ final class MenuOrder {
 		group("entry", "Getting in", "auto_login", "auto_reconnect", "server_shortcuts", "menu_navigator");
 		group("session", "Session", "protection", "leave_confirm", "discord_status");
 
-		group("client", null, "title_menu", "sound_volume", "screenshots", "instant_replay");
+		group("client", null, "title_menu", "death_screen", "sound_volume", "screenshots", "instant_replay");
 	}
 
 	private MenuOrder() {

@@ -229,6 +229,19 @@ public final class Draw {
 		spot(g, spot, x2 - r, y2 - r, x2, y2, 0.5f, 0.5f, 1, 1, color);
 	}
 
+	/** A rounded plate at any place between the units, for one that grows or moves. */
+	public static void round(GuiGraphics g, float x1, float y1, float x2, float y2, int r, int color) {
+		color = fa(color);
+		float corner = Math.min(r, Math.min(x2 - x1, y2 - y1) / 2);
+		if (corner <= 0 || (color >>> 24) == 0) return;
+		begin(g);
+		corners(g, Tex.circleSpot(px(r) * 2), x1, y1, x2, y2, corner, color);
+		solid(g, x1 + corner, y1, x2 - corner, y1 + corner, color);
+		solid(g, x1, y1 + corner, x2, y2 - corner, color);
+		solid(g, x1 + corner, y2 - corner, x2 - corner, y2, color);
+		end(g);
+	}
+
 	/** Rounded only on the chosen corners; the pieces don't overlap, so translucent colors stay even. */
 	public static void roundCorners(GuiGraphics g, int x1, int y1, int x2, int y2, int r, int color, boolean tl, boolean tr, boolean bl, boolean br) {
 		color = fa(color);

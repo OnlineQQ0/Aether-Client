@@ -62,7 +62,7 @@ final class PrivateMessages {
 		return Journal.plain(message.getArgument(index).getString());
 	}
 
-	private static boolean isOnline(String name) {
+	static boolean isOnline(String name) {
 		var connection = Minecraft.getInstance().getConnection();
 		return connection != null && connection.getPlayerInfo(name) != null;
 	}

@@ -10,7 +10,9 @@ import dev.aether.setting.StringSetting;
 import dev.aether.ui.ChatSearch;
 import dev.aether.ui.L;
 import dev.aether.util.ChatHistory;
+import dev.aether.util.ChatWriter;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -37,6 +39,17 @@ public class ChatPlus extends Module {
 	private final BoolSetting keep = bool("keep", "Keep chat when changing servers", true);
 	private final NumberSetting history = number("history", "History", 1000, ChatHistory.VANILLA, 5000, 100, "");
 
+	private final BoolSetting appear = bool("appear", "Appearance", false);
+	private final BoolSetting heads = add(new BoolSetting("heads", "Heads", false) {
+		@Override
+		public void set(Boolean on) {
+			boolean changed = !on.equals(value);
+			super.set(on);
+			if (changed) rewrap();
+		}
+	});
+	private final BoolSetting glass = bool("glass", "Glass", false);
+
 	private final BoolSetting mentions = bool("mentions", "Highlight when someone mentions you", true);
 	private final BoolSetting mentionSound = bool("mention_sound", "Sound on a mention", true).visibleWhen(mentions::get);
 	private final ColorSetting mentionColor = color("mention_color", "Mention color", 0xFFE3C77C).visibleWhen(mentions::get);
@@ -52,6 +65,7 @@ public class ChatPlus extends Module {
 	private long lastMentionSound;
 	private String lastText;
 	private int repeats;
+	private PlayerInfo writer;
 
 	public ChatPlus() {
 		super("chat_plus", "Chat+", "Time stamps, no spam, copy on click", Category.CHAT, "message-square");
@@ -67,6 +81,35 @@ public class ChatPlus extends Module {
 	@Override
 	public void onDisable() {
 		if (mc.gui != null) ChatHistory.get().handBack();
+	}
+
+	/** The text beside a head has less room. The settings are first read before the game has a chat. */
+	private void rewrap() {
+		if (mc.gui == null) return;
+		ChatHistory.get().resized();
+		if (isEnabled()) ChatHistory.get().refresh();
+	}
+
+	public boolean appears() {
+		return appear.get();
+	}
+
+	public boolean heads() {
+		return heads.get();
+	}
+
+	public boolean glass() {
+		return glass.get();
+	}
+
+	/** Whether any of the three is on. */
+	public boolean ownLook() {
+		return appear.get() || heads.get() || glass.get();
+	}
+
+	/** Who wrote the line that was looked at last, while heads are on; it goes with the message as soon as there is one. */
+	public PlayerInfo writer() {
+		return writer;
 	}
 
 	/** How many messages the chat remembers. */
@@ -141,6 +184,7 @@ public class ChatPlus extends Module {
 
 	/** Looks at a new line: whether it is the same as the one before, and for how many times by now. */
 	public void count(Component message) {
+		writer = heads.get() ? ChatWriter.of(message) : null;
 		if (!stack.get()) return;
 		String text = message.getString();
 		// our own lines (screenshot buttons and so on) read the same but point at different things

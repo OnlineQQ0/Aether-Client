@@ -39,6 +39,8 @@ public final class FoundText {
 			GuiMessage.Line line = lines[i];
 			found.picked[i] = found.new Line(line.content());
 			marked[i] = new GuiMessage.Line(line.addedTime(), found.picked[i], line.tag(), line.endOfEntry());
+			ChatFace face = ChatFace.of(line);
+			ChatFace.of(marked[i]).aether$write(face.aether$writer(), face.aether$headed());
 		}
 		return marked;
 	}

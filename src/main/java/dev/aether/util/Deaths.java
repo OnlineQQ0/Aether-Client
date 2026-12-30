@@ -32,7 +32,15 @@ public final class Deaths {
 	private static final long MESSAGE_WITHIN = 1_000;
 	private static final long SAME_DEATH = 1_500;
 
-	private record Hit(long at, String name, String kind, String weapon, String cause) {
+	/** entity: the attacker's number in the world, -1 when only a message names them. */
+	private record Hit(long at, String name, String kind, String weapon, String cause, ItemStack held, int entity) {
+	}
+
+	/**
+	 * The last death, for the death screen, until the player is back. killer and weaponName may be null, message too;
+	 * health is what the killer had left, 0 if that isn't known; lived is in milliseconds.
+	 */
+	public record Death(long at, String killer, String kind, String weaponName, ItemStack weapon, float health, Component message, int x, int y, int z, String dimension, long lived) {
 	}
 
 	private record Place(long at, int x, int y, int z, String dimension, String server) {
@@ -43,6 +51,10 @@ public final class Deaths {
 	private static long toldAt;
 	/** Health is at zero and the message may still come. */
 	private static Place unexplained;
+	private static Death latest;
+	private static long bornAt = System.currentTimeMillis();
+	/** Counts the lives, so that what belongs to one of them can tell it from the next. */
+	private static int life;
 
 	private Deaths() {
 	}
@@ -53,7 +65,23 @@ public final class Deaths {
 			// joined on the death screen, that is an old death; health above zero says otherwise
 			dead = true;
 			last = byPlayer = null;
+			born();
 		});
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> latest = null));
+	}
+
+	public static Death latest() {
+		return latest;
+	}
+
+	public static int life() {
+		return life;
+	}
+
+	private static void born() {
+		bornAt = System.currentTimeMillis();
+		latest = null;
+		life++;
 	}
 
 	/** A hit on the player themselves. */
@@ -63,7 +91,7 @@ public final class Deaths {
 		String kind = attacker == null ? kindByType(source) : attacker == me ? "self" : attacker instanceof Player ? "player" : "mob";
 		ItemStack weapon = attacker != me && attacker instanceof LivingEntity living ? living.getMainHandItem() : ItemStack.EMPTY;
 		String cause = source.typeHolder().unwrapKey().map(type -> type.identifier().toShortString()).orElse(source.getMsgId());
-		last = new Hit(System.currentTimeMillis(), attacker == null ? null : nameOf(attacker), kind, weapon.isEmpty() ? null : Journal.plain(weapon.getHoverName().getString()), cause);
+		last = new Hit(System.currentTimeMillis(), attacker == null ? null : nameOf(attacker), kind, weapon.isEmpty() ? null : Journal.plain(weapon.getHoverName().getString()), cause, weapon.copy(), attacker == null ? -1 : attacker.getId());
 		if (!kind.equals("player")) return;
 		byPlayer = last;
 		Combat.blow();
@@ -86,7 +114,10 @@ public final class Deaths {
 
 	public static void onHealth(float health) {
 		if (health > 0) {
-			if (unexplained == null) dead = false;
+			if (unexplained == null && dead) {
+				dead = false;
+				born();
+			}
 			return;
 		}
 		// the last life's zero can still be on its way after an instant respawn
@@ -100,6 +131,8 @@ public final class Deaths {
 
 	public static void onRespawn() {
 		if (unexplained != null) tell(unexplained, null);
+		// another dimension is the same life
+		if (dead) born();
 		dead = false;
 	}
 
@@ -131,7 +164,20 @@ public final class Deaths {
 					"message", message == null ? null : Journal.plain(message.getString()),
 					"x", place.x, "y", place.y, "z", place.z, "dimension", place.dimension, "server", place.server);
 		}
+		latest = new Death(place.at, killer == null ? null : killer.name, killer == null ? "world" : killer.kind, killer == null ? null : killer.weapon, killer == null ? ItemStack.EMPTY : killer.held,
+				killer == null ? 0 : healthOf(killer), message, place.x, place.y, place.z, place.dimension, place.at - bornAt);
 		ModuleManager.INSTANT_REPLAY.onDeath(place.at, place.server != null);
+	}
+
+	/** What the killer has left, if they are in sight. */
+	private static float healthOf(Hit killer) {
+		var level = Minecraft.getInstance().level;
+		if (level == null || killer.kind.equals("self")) return 0;
+		Entity entity = level.getEntity(killer.entity);
+		if (entity == null && killer.kind.equals("player")) {
+			for (Player player : level.players()) if (player.getGameProfile().name().equals(killer.name)) entity = player;
+		}
+		return entity instanceof LivingEntity living ? living.getHealth() + living.getAbsorptionAmount() : 0;
 	}
 
 	/** The killer as the game's own message names them: its second argument, and the weapon as the third. */
@@ -149,10 +195,10 @@ public final class Deaths {
 			kind = "player";
 		}
 		if (name == null) return null;
-		if (name.equals(Minecraft.getInstance().getUser().getName())) return new Hit(0, name, "self", null, null);
+		if (name.equals(Minecraft.getInstance().getUser().getName())) return new Hit(0, name, "self", null, null, ItemStack.EMPTY, -1);
 		String weapon = death.getArgs().length > 2 ? Journal.plain(death.getArgument(2).getString()) : null;
 		if (weapon != null && weapon.length() > 2 && weapon.startsWith("[") && weapon.endsWith("]")) weapon = weapon.substring(1, weapon.length() - 1);
-		return new Hit(0, name, kind, weapon, null);
+		return new Hit(0, name, kind, weapon, null, ItemStack.EMPTY, -1);
 	}
 
 	/** Without a hit that explains it: what the message is about, "death.attack.drown.player" is "drown". */
