@@ -77,6 +77,8 @@ public final class ModuleManager {
 	public static AccountSkin SKIN;
 	public static ItemWindows ITEM_WINDOWS;
 	public static DeathScreen DEATH_SCREEN;
+	public static SwingTrail SWING_TRAIL;
+	public static LivingWorld LIVING_WORLD;
 
 	private ModuleManager() {
 	}
@@ -151,6 +153,8 @@ public final class ModuleManager {
 		SKIN = add(new AccountSkin());
 		ITEM_WINDOWS = add(new ItemWindows());
 		DEATH_SCREEN = add(new DeathScreen());
+		SWING_TRAIL = add(new SwingTrail());
+		LIVING_WORLD = add(new LivingWorld());
 	}
 
 	private static <M extends Module> M add(M module) {

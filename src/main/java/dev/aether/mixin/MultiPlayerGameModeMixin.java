@@ -40,6 +40,7 @@ public class MultiPlayerGameModeMixin {
 		ModuleManager.AUTO_GG.onHit(entity);
 		ModuleManager.DAMAGE_NUMBERS.onHit(entity);
 		ModuleManager.KILL_EFFECT.onHit(entity);
+		ModuleManager.SWING_TRAIL.onAttack(player, entity);
 	}
 
 	@Inject(method = "useItem", at = @At("HEAD"), cancellable = true)

@@ -43,11 +43,17 @@ public abstract class CapeLayerMixin {
 		// leggings stick out half a pixel past the body: without a chestplate the cloth is moved just that far, so it
 		// hangs over them; a chestplate already moves it further, and more would open a gap at the back
 		if (!chest && !s.legsEquipment.isEmpty()) pose.translate(0, 0, 0.6f / 16f);
-		pose.mulPose(Axis.ZP.rotationDegrees(s.capeLean2 / 2f));
-		pose.mulPose(Axis.YP.rotationDegrees(180f - s.capeLean2 / 2f));
-		pose.mulPose(Axis.YP.rotationDegrees(180f));
-		float[] angles = FlexCape.angles(s, ModuleManager.COSMETICS.wave());
-		collector.submitCustomGeometry(pose, RenderTypes.entitySolid(s.skin.cape().texturePath()), (p, vc) -> FlexCape.draw(p, vc, light, angles));
+		FlexCape.Shape living = ModuleManager.COSMETICS.living(s);
+		if (living == null) {
+			pose.mulPose(Axis.ZP.rotationDegrees(s.capeLean2 / 2f));
+			pose.mulPose(Axis.YP.rotationDegrees(180f - s.capeLean2 / 2f));
+			pose.mulPose(Axis.YP.rotationDegrees(180f));
+		} else {
+			// it knows where the back is and lies against it with its lining, a pixel in front of the middle line
+			pose.translate(0, 0, 1 / 16f);
+		}
+		FlexCape.Shape shape = living == null ? FlexCape.formula(s, ModuleManager.COSMETICS.wave()) : living;
+		collector.submitCustomGeometry(pose, RenderTypes.entitySolid(s.skin.cape().texturePath()), (p, vc) -> FlexCape.draw(p, vc, light, shape));
 		pose.popPose();
 	}
 }
