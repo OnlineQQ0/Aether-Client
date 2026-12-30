@@ -4,12 +4,12 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import org.joml.Vector3f;
+import net.minecraft.util.Mth;
 
 /**
- * A cape that bends like cloth: sixteen strips hung one under the other, each turned a little further than the one above,
- * so it curves away from the back when running, with a wave running down it. The texture layout is the game's own:
- * the picture faces away from the player, the lining faces the back.
+ * A cape that bends like cloth: sixteen strips hung one under the other along its middle line. The line comes either from
+ * a formula, each strip turned a little further than the one above with a wave running down, or from a {@link CapeChain}.
+ * The texture layout is the game's own: the picture faces away from the player, the lining faces the back.
  */
 public final class FlexCape {
 	private static final int STRIPS = 16;
@@ -18,8 +18,67 @@ public final class FlexCape {
 	private FlexCape() {
 	}
 
+	/** The middle line of the cloth joint by joint, and which way its width and its lining's back look there. */
+	public static final class Shape {
+		private final float[] x = new float[STRIPS + 1], y = new float[STRIPS + 1], z = new float[STRIPS + 1];
+		private final float[] wx = new float[STRIPS + 1], wy = new float[STRIPS + 1], wz = new float[STRIPS + 1];
+		private final float[] nx = new float[STRIPS + 1], ny = new float[STRIPS + 1], nz = new float[STRIPS + 1];
+	}
+
+	/** The shape by the formula: for everybody, and for the wearer when the cape isn't a living one. */
+	public static Shape formula(AvatarRenderState state, float wave) {
+		return bent(angles(state, wave));
+	}
+
+	/** A calm cape on somebody who stands still; it needs no world and no player. */
+	public static Shape hanging(float time, float wave) {
+		float[] angles = new float[STRIPS + 1];
+		angles[0] = 4;
+		for (int k = 1; k <= STRIPS; k++) {
+			float share = k / (float) STRIPS;
+			angles[k] = 4 + 2 * share + 2.2f * wave * share * Mth.sin(time * 0.07f - k * 0.16f);
+		}
+		return bent(angles);
+	}
+
+	/** The shape of a living cape between its last two ticks. */
+	public static Shape of(CapeChain chain, float partial) {
+		Shape s = new Shape();
+		int fine = STRIPS / CapeChain.LINKS;
+		for (int k = 0; k <= STRIPS; k++) {
+			int joint = Math.min(k / fine, CapeChain.LINKS - 1);
+			float t = k / (float) fine - joint;
+			int before = Math.max(0, joint - 1), next = joint + 1, after = Math.min(CapeChain.LINKS, joint + 2);
+			s.x[k] = Mth.catmullrom(t, chain.x(before, partial), chain.x(joint, partial), chain.x(next, partial), chain.x(after, partial));
+			s.y[k] = Mth.catmullrom(t, chain.y(before, partial), chain.y(joint, partial), chain.y(next, partial), chain.y(after, partial));
+			s.z[k] = Mth.catmullrom(t, chain.z(before, partial), chain.z(joint, partial), chain.z(next, partial), chain.z(after, partial));
+		}
+		for (int k = 0; k <= STRIPS; k++) {
+			int a = Math.max(0, k - 1), b = Math.min(STRIPS, k + 1);
+			float tx = s.x[b] - s.x[a], ty = s.y[b] - s.y[a], tz = s.z[b] - s.z[a];
+			float length = Mth.sqrt(tx * tx + ty * ty + tz * tz);
+			tx /= length;
+			ty /= length;
+			tz /= length;
+			// across the cloth, at a right angle to the way it hangs, and turned a little where it swings aside
+			float wx = 1 - tx * tx, wy = -tx * ty, wz = -tx * tz, across = Mth.sqrt(wx * wx + wy * wy + wz * wz);
+			wx /= across;
+			wy /= across;
+			wz /= across;
+			float nx = wy * tz - wz * ty, ny = wz * tx - wx * tz, nz = wx * ty - wy * tx;
+			float twist = CapeChain.twist(s.x[k], k / (float) STRIPS), sin = Mth.sin(twist), cos = Mth.cos(twist);
+			s.wx[k] = wx * cos + nx * sin;
+			s.wy[k] = wy * cos + ny * sin;
+			s.wz[k] = wz * cos + nz * sin;
+			s.nx[k] = nx * cos - wx * sin;
+			s.ny[k] = ny * cos - wy * sin;
+			s.nz[k] = nz * cos - wz * sin;
+		}
+		return s;
+	}
+
 	/** Angles in degrees for each strip, measured from straight down, accumulated from the top. */
-	public static float[] angles(AvatarRenderState s, float wave) {
+	private static float[] angles(AvatarRenderState s, float wave) {
 		float swing = 6 + s.capeLean / 2 + s.capeFlap;
 		// how much the player moves: nothing standing, about 1 when running
 		float motion = Math.min(1, Math.max(0, s.capeLean / 60f));
@@ -38,84 +97,72 @@ public final class FlexCape {
 		return a;
 	}
 
-	/** Draws the cape in the pose given: its top edge at the origin, hanging along +Y, thickness along -Z. */
-	public static void draw(PoseStack.Pose pose, VertexConsumer vc, int light, float[] angles) {
-		// points along the centre line and the cloth's facing at each joint
-		float[] y = new float[STRIPS + 1], z = new float[STRIPS + 1], ny = new float[STRIPS + 1], nz = new float[STRIPS + 1];
+	private static Shape bent(float[] angles) {
+		Shape s = new Shape();
 		float len = H / STRIPS;
 		for (int k = 0; k <= STRIPS; k++) {
 			double rad = Math.toRadians(angles[k]);
 			if (k > 0) {
 				double prev = Math.toRadians(angles[k - 1]);
 				double mid = (prev + rad) / 2;
-				y[k] = y[k - 1] + (float) (Math.cos(mid) * len);
-				z[k] = z[k - 1] + (float) (Math.sin(mid) * len);
+				s.y[k] = s.y[k - 1] + (float) (Math.cos(mid) * len);
+				s.z[k] = s.z[k - 1] + (float) (Math.sin(mid) * len);
 			}
-			ny[k] = (float) -Math.sin(rad);
-			nz[k] = (float) Math.cos(rad);
+			s.wx[k] = 1;
+			s.ny[k] = (float) -Math.sin(rad);
+			s.nz[k] = (float) Math.cos(rad);
 		}
+		return s;
+	}
+
+	/** Draws the cape in the pose given: its top edge at the origin, hanging along +Y, thickness along -Z. */
+	public static void draw(PoseStack.Pose pose, VertexConsumer vc, int light, Shape s) {
 		for (int k = 0; k < STRIPS; k++) {
 			float v0 = 1 + k * H / STRIPS, v1 = 1 + (k + 1) * H / STRIPS;
 			// the outer side (seen from behind) and the inner side, offset by the thickness along the facing
 			// the side away from the back carries the picture; the one against the back is the cape's lining
-			quad(pose, vc, light, k, y, z, ny, nz, -T, -1, v0, v1, 12, 22, true);
-			quad(pose, vc, light, k, y, z, ny, nz, 0, 1, v0, v1, 1, 11, false);
-			side(pose, vc, light, k, y, z, ny, nz, -W / 2, v0, v1, 0, 1);
-			side(pose, vc, light, k, y, z, ny, nz, W / 2, v0, v1, 11, 12);
+			quad(pose, vc, light, s, k, -T, -1, v0, v1, 12, 22, true);
+			quad(pose, vc, light, s, k, 0, 1, v0, v1, 1, 11, false);
+			side(pose, vc, light, s, k, -W / 2, v0, v1, 0, 1);
+			side(pose, vc, light, s, k, W / 2, v0, v1, 11, 12);
 		}
-		// the bottom edge
+		// the bottom edge looks the way the cloth hangs there
 		int k = STRIPS;
-		Vector3f n = new Vector3f(0, (float) Math.cos(Math.toRadians(angles[k])), (float) Math.sin(Math.toRadians(angles[k])));
-		vertex(pose, vc, light, -W / 2, y[k], z[k], 11, 0, n);
-		vertex(pose, vc, light, W / 2, y[k], z[k], 21, 0, n);
-		vertex(pose, vc, light, W / 2, y[k] - T * ny[k], z[k] - T * nz[k], 21, 1, n);
-		vertex(pose, vc, light, -W / 2, y[k] - T * ny[k], z[k] - T * nz[k], 11, 1, n);
+		float ex = s.ny[k] * s.wz[k] - s.nz[k] * s.wy[k], ey = s.nz[k] * s.wx[k] - s.nx[k] * s.wz[k], ez = s.nx[k] * s.wy[k] - s.ny[k] * s.wx[k];
+		vertex(pose, vc, light, s, k, -W / 2, 0, 11, 0, ex, ey, ez);
+		vertex(pose, vc, light, s, k, W / 2, 0, 21, 0, ex, ey, ez);
+		vertex(pose, vc, light, s, k, W / 2, -T, 21, 1, ex, ey, ez);
+		vertex(pose, vc, light, s, k, -W / 2, -T, 11, 1, ex, ey, ez);
 		// the top edge
-		n = new Vector3f(0, -1, 0);
-		vertex(pose, vc, light, -W / 2, y[0] - T * ny[0], z[0] - T * nz[0], 1, 1, n);
-		vertex(pose, vc, light, W / 2, y[0] - T * ny[0], z[0] - T * nz[0], 11, 1, n);
-		vertex(pose, vc, light, W / 2, y[0], z[0], 11, 0, n);
-		vertex(pose, vc, light, -W / 2, y[0], z[0], 1, 0, n);
+		vertex(pose, vc, light, s, 0, -W / 2, -T, 1, 1, 0, -1, 0);
+		vertex(pose, vc, light, s, 0, W / 2, -T, 11, 1, 0, -1, 0);
+		vertex(pose, vc, light, s, 0, W / 2, 0, 11, 0, 0, -1, 0);
+		vertex(pose, vc, light, s, 0, -W / 2, 0, 1, 0, 0, -1, 0);
 	}
 
-	private static void quad(PoseStack.Pose pose, VertexConsumer vc, int light, int k, float[] y, float[] z, float[] ny, float[] nz,
-			float offset, float facing, float v0, float v1, float u0, float u1, boolean outer) {
-		Vector3f n = new Vector3f(0, ny[k] * facing, nz[k] * facing);
-		float ya = y[k] + offset * ny[k], za = z[k] + offset * nz[k];
-		float yb = y[k + 1] + offset * ny[k + 1], zb = z[k + 1] + offset * nz[k + 1];
+	private static void quad(PoseStack.Pose pose, VertexConsumer vc, int light, Shape s, int k, float offset, float facing, float v0, float v1, float u0, float u1, boolean outer) {
+		float nx = s.nx[k] * facing, ny = s.ny[k] * facing, nz = s.nz[k] * facing;
 		// corners in the order that faces outward
-		if (outer) {
-			vertex(pose, vc, light, W / 2, ya, za, u0, v0, n);
-			vertex(pose, vc, light, -W / 2, ya, za, u1, v0, n);
-			vertex(pose, vc, light, -W / 2, yb, zb, u1, v1, n);
-			vertex(pose, vc, light, W / 2, yb, zb, u0, v1, n);
-		} else {
-			vertex(pose, vc, light, -W / 2, ya, za, u0, v0, n);
-			vertex(pose, vc, light, W / 2, ya, za, u1, v0, n);
-			vertex(pose, vc, light, W / 2, yb, zb, u1, v1, n);
-			vertex(pose, vc, light, -W / 2, yb, zb, u0, v1, n);
-		}
+		float first = outer ? W / 2 : -W / 2;
+		vertex(pose, vc, light, s, k, first, offset, u0, v0, nx, ny, nz);
+		vertex(pose, vc, light, s, k, -first, offset, u1, v0, nx, ny, nz);
+		vertex(pose, vc, light, s, k + 1, -first, offset, u1, v1, nx, ny, nz);
+		vertex(pose, vc, light, s, k + 1, first, offset, u0, v1, nx, ny, nz);
 	}
 
-	private static void side(PoseStack.Pose pose, VertexConsumer vc, int light, int k, float[] y, float[] z, float[] ny, float[] nz,
-			float x, float v0, float v1, float u0, float u1) {
-		Vector3f n = new Vector3f(Math.signum(x), 0, 0);
-		float y0o = y[k] - T * ny[k], z0o = z[k] - T * nz[k], y1o = y[k + 1] - T * ny[k + 1], z1o = z[k + 1] - T * nz[k + 1];
-		if (x > 0) {
-			vertex(pose, vc, light, x, y[k], z[k], u0, v0, n);
-			vertex(pose, vc, light, x, y0o, z0o, u1, v0, n);
-			vertex(pose, vc, light, x, y1o, z1o, u1, v1, n);
-			vertex(pose, vc, light, x, y[k + 1], z[k + 1], u0, v1, n);
-		} else {
-			vertex(pose, vc, light, x, y0o, z0o, u0, v0, n);
-			vertex(pose, vc, light, x, y[k], z[k], u1, v0, n);
-			vertex(pose, vc, light, x, y[k + 1], z[k + 1], u1, v1, n);
-			vertex(pose, vc, light, x, y1o, z1o, u0, v1, n);
-		}
+	private static void side(PoseStack.Pose pose, VertexConsumer vc, int light, Shape s, int k, float across, float v0, float v1, float u0, float u1) {
+		float to = Math.signum(across), nx = s.wx[k] * to, ny = s.wy[k] * to, nz = s.wz[k] * to;
+		float first = across > 0 ? 0 : -T, second = -T - first;
+		vertex(pose, vc, light, s, k, across, first, u0, v0, nx, ny, nz);
+		vertex(pose, vc, light, s, k, across, second, u1, v0, nx, ny, nz);
+		vertex(pose, vc, light, s, k + 1, across, second, u1, v1, nx, ny, nz);
+		vertex(pose, vc, light, s, k + 1, across, first, u0, v1, nx, ny, nz);
 	}
 
-	private static void vertex(PoseStack.Pose pose, VertexConsumer vc, int light, float x, float y, float z, float u, float v, Vector3f n) {
+	/** A corner of the cloth: so far across from the middle of a joint and so far off its outer face. */
+	private static void vertex(PoseStack.Pose pose, VertexConsumer vc, int light, Shape s, int k, float across, float off, float u, float v, float nx, float ny, float nz) {
+		float x = s.x[k] + across * s.wx[k] + off * s.nx[k], y = s.y[k] + across * s.wy[k] + off * s.ny[k], z = s.z[k] + across * s.wz[k] + off * s.nz[k];
 		vc.addVertex(pose, x / 16f, y / 16f, z / 16f).setColor(-1).setUv(u / 64f, v / 32f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
-				.setNormal(pose, n.x, n.y, n.z);
+				.setNormal(pose, nx, ny, nz);
 	}
 }
