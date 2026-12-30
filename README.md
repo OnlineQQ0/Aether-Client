@@ -49,11 +49,16 @@ It fixes the small desyncs that cost fights, keeps you on the server when you're
 - Instant replay: the last minutes of play saved to mp4 with one key, encoded on the GPU, with the game's own sound and nothing else from the computer. The launcher's gallery shows the clips and trims them without re-encoding.
 - Notifications at the edge of the screen instead of chat spam, with a choice per kind and four sets of quiet sounds.
 - A chat that remembers thousands of messages and searches them, and a volume slider for every single sound.
+- A main menu that is alive: a lake under northern lights, a flight above the clouds or a valley going through its day, with your own player sitting, waving or fishing in front of it. It goes easy on weak computers.
+- The skin of any licensed account by its nick, for you and on servers with `/skin`.
 - A hotbar, health and food that glide instead of jumping, in the client's own look.
+- The inventory, chests and workstations in the same look, with menus drawn by servers left alone, and item tooltips as cards with a large picture and armour shown on your own character.
+- A chat with the heads of the writers, one plate under it and messages that glide in, and a death screen that says who, with what and where.
 - The world in your colors: four color presets, from cinema to as bright as a trailer, and your own colors for water, foliage, end crystals and the enchantment glint.
 - A sky with falling stars, a rainbow after rain, and softer rain and snow.
 - Totems and explosions as a short flash instead of a cloud of particles, thin tails behind pearls and arrows, and a block outline that glides and fills up as you mine.
-- Motion blur, a custom sky with a living aurora, item physics, a flexible cape, an item editor, a packet log.
+- A soft arc behind your blade, fireflies, falling leaves and dust around you, and a cape that moves like cloth.
+- Motion blur, a custom sky with a living aurora, item physics, an item editor, a packet log.
 - Three themes: Aether, Dark and Light.
 
 **The launcher** installs the game, Fabric, the client and your mods, keeps several profiles side by side, browses Modrinth, measures what each running game costs and which mods eat the frame rate, and restarts a crashed one. It finds the mod that breaks the game by switching them off half by half, carries settings from one profile to the others, moves everything to another computer as one file, frees disk space, and crops, blurs and marks your screenshots. It ships a patched Java and FreeType so known exploits don't reach you.
