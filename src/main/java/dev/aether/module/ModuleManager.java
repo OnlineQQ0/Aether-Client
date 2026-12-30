@@ -74,6 +74,7 @@ public final class ModuleManager {
 	public static TotemFlash TOTEM_FLASH;
 	public static Explosions EXPLOSIONS;
 	public static Trails TRAILS;
+	public static SwingTrail SWING_TRAIL;
 	public static LivingWorld LIVING_WORLD;
 
 	private ModuleManager() {
@@ -146,6 +147,7 @@ public final class ModuleManager {
 		TOTEM_FLASH = add(new TotemFlash());
 		EXPLOSIONS = add(new Explosions());
 		TRAILS = add(new Trails());
+		SWING_TRAIL = add(new SwingTrail());
 		LIVING_WORLD = add(new LivingWorld());
 	}
 

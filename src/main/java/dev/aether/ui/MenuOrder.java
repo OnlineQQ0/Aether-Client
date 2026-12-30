@@ -37,7 +37,7 @@ final class MenuOrder {
 		group("things", "Things", "item_physics", "loot_highlight", "enchant_icons", "glint");
 		group("aim", "Aim", "trajectories", "block_outline");
 
-		group("blows", "Blows", "hit_effects", "juicy_hits", "damage_numbers", "kill_effect");
+		group("blows", "Blows", "hit_effects", "juicy_hits", "swing_trail", "damage_numbers", "kill_effect");
 		group("flashes", "Flashes", "totem_flash", "explosions", "trails");
 
 		group("hud", null, "item_hud", "bars", "notifications", "event_timers", "pearl_timer");
