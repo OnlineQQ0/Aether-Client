@@ -1,6 +1,7 @@
 package dev.aether.ui;
 
 import java.awt.*;
+import java.awt.Shape;
 import java.awt.geom.*;
 import java.util.ArrayList;
 import java.util.List;
