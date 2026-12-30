@@ -109,8 +109,8 @@ public class AetherDeathScreen extends DeathScreen {
 		int y = top + 32 + (middle == 0 ? 0 : middle + GAP);
 		if (death != null) {
 			String where = world(death.dimension());
-			copy.place(left, y, Math.min(WIDTH - Draw.width(lived) - 12, Draw.width(place + (where == null ? "" : "  " + where)) + 28), ROW);
 			copy.label = where == null ? place : place + "  " + where;
+			copy.place(left, y, Math.min(WIDTH - Draw.width(lived) - 12, Draw.width(copy.label) + 28), ROW);
 			addRenderableWidget(copy);
 			y += ROW + GAP;
 		}
