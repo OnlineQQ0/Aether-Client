@@ -23,6 +23,11 @@ out vec4 fragColor;
 
 float fine = 1.;
 
+// pow() of a negative number has no value on some video cards
+float sq(float x) {
+    return x * x;
+}
+
 float hs(vec2 p) {
     uvec2 q = uvec2(ivec2(floor(p)) + 32768) * uvec2(1597334673u, 3812015801u);
     return float((q.x ^ q.y) * 1597334673u) / 4294967295.;
@@ -135,7 +140,7 @@ vec4 bake(vec2 p) {
         a *= .48;
         q = mat2(1.6, 1.2, -1.2, 1.6) * q;
     }
-    float k = smoothstep(1., 26., beyond) * 18. * (1. - .55 * exp(-pow((p.x + 7.) / 15., 2.)));
+    float k = smoothstep(1., 26., beyond) * 18. * (1. - .55 * exp(-sq((p.x + 7.) / 15.)));
     return vec4(k * s + clamp(beyond * .07, -.3, .8), k * a, w, 1);
 }
 // eight bits are too few for a height, so it takes two of the four numbers, and the way between two pixels is done by hand
@@ -211,7 +216,7 @@ vec3 rock(vec3 p, vec3 rd, float t, bool close) {
     vec3 base = mix(vec3(.052, .056, .070), vec3(.52, .60, .74), snow);
     base = mix(base, vec3(.017, .034, .033) * (.55 + .9 * n2(p.xz * vec2(9., 5.))), wood);
     vec3 c = base * (vec3(.62, .70, .92) * max(dot(n, MOON), 0.) * 1.15 + vec3(.055, .082, .115) + vec3(.05, .20, .15) * (.35 + .65 * max(dot(n, normalize(vec3(.1, .8, -.5))), 0.)) * .55);
-    c = mix(c, HAZE, 1. - exp(-pow(t * .0105, 2.)));
+    c = mix(c, HAZE, 1. - exp(-sq(t * .0105)));
     return mix(c, HAZE * 1.75 + vec3(0, .012, .012), .80 * exp(-max(p.y - .6, 0.) * .62) * smoothstep(20., 38., t));
 }
 // ---- spruces along the shore and a house among them, on upright planes one behind the other
@@ -246,7 +251,7 @@ vec4 shore(vec3 ro, vec3 rd, float far, bool close, float before, float blur) {
         if (t > far + .6 || sum.a > .97) break;
         vec2 p = ro.xy + rd.xy * t;
         if (p.y > 3.4 || p.y < -.05) continue;
-        float px = max(.6 * (t + before) / (1.32 * Size.y), .004) + blur * t, air = 1. - exp(-pow(t * .0125, 2.));
+        float px = max(.6 * (t + before) / (1.32 * Size.y), .004) + blur * t, air = 1. - exp(-sq(t * .0125));
         if (z > HOME.y && z - gap <= HOME.y) {
             float y0 = max(large(HOME).x, .02);
             vec2 q = p - vec2(HOME.x, y0);
@@ -255,7 +260,7 @@ vec4 shore(vec3 ro, vec3 rd, float far, bool close, float before, float blur) {
             // warm air around the windows, smoke over the chimney
             sum.rgb += vec3(.60, .28, .09) * .22 * exp(-dot(q - vec2(0, .3), q - vec2(0, .3)) * 1.1) * (1. - sum.a);
             vec2 s = q - vec2(.36 + .22 * q.y * q.y * .35 + .10 * sin(q.y * 2.2 - Time * .5) * q.y * .5, 1.1);
-            float smoke = step(0., s.y) * exp(-pow(s.x / (.05 + .13 * s.y), 2.)) * exp(-s.y * 1.1) * (.4 + .6 * nt(vec2(q.x * 3., q.y * 2.4 - Time * .6))) * .42;
+            float smoke = step(0., s.y) * exp(-sq(s.x / (.05 + .13 * s.y))) * exp(-s.y * 1.1) * (.4 + .6 * nt(vec2(q.x * 3., q.y * 2.4 - Time * .6))) * .42;
             sum += vec4(vec3(.16, .19, .25) * smoke, smoke) * (1. - sum.a);
         }
         float cell = .62, id = floor(p.x / cell);
@@ -293,7 +298,7 @@ vec3 lake(vec2 uv, float dith) {
             float every = 7. + 4. * float(i), n = floor(Time / every), age = Time - n * every;
             vec2 d = p.xz - vec2(mix(-5., 2.5, hs(vec2(n, 21 + i))), mix(6., 15., hs(vec2(n, 31 + i))));
             float r = length(d) + 1e-4, front = age * .75;
-            wave += d / r * .055 * sin((r - front) * 15.) * exp(-pow((r - front) * 2.6, 2.)) * exp(-age * .75);
+            wave += d / r * .055 * sin((r - front) * 15.) * exp(-sq((r - front) * 2.6)) * exp(-age * .75);
         }
         vec3 n = normalize(vec3(wave.x, 1., wave.y)), r = reflect(rd, n);
         r.y = abs(r.y) + .002;
@@ -365,7 +370,7 @@ vec3 above(vec2 uv, float dith) {
                 float den = min(d, 1.), l = clamp((d - puff(p + SUN * .42 + vec3(0, .10, 0), 3)) / .75, 0., 1.);
                 vec3 shade = mix(vec3(.205, .215, .37), vec3(.43, .37, .50), clamp(p.y * .55 + .55, 0., 1.));
                 vec3 col = shade + vec3(1.02, .56, .34) * l * (.75 + .5 * pow(max(dot(rd, SUN), 0.), 6.)) + vec3(.16, .11, .12) * smoothstep(.2, 1.4, p.y);
-                col = mix(col, dusk(normalize(vec3(rd.x, .012, rd.z))) * .9, 1. - exp(-pow(t * .0135, 2.)));
+                col = mix(col, dusk(normalize(vec3(rd.x, .012, rd.z))) * .9, 1. - exp(-sq(t * .0135)));
                 float al = den * (Detail > 0 ? .52 : .8) * clamp(t * .4, 0., 1.);
                 c += col * al * (1. - a);
                 a += al * (1. - a);
@@ -411,7 +416,7 @@ int walk(vec3 ro, vec3 rd, int steps, out float t, out vec3 n, out ivec3 c) {
 }
 vec3 sunDir() { float a = Time * .028 - .42; return normalize(vec3(-cos(a) * .85, sin(a), .42)); }
 vec3 heaven(vec3 rd, vec3 sd, bool full) {
-    float up = sd.y, day = smoothstep(-.10, .28, up), gold = exp(-pow((up - .04) / .17, 2.)), y = max(rd.y, 0.), s = max(dot(rd, sd), 0.);
+    float up = sd.y, day = smoothstep(-.10, .28, up), gold = exp(-sq((up - .04) / .17)), y = max(rd.y, 0.), s = max(dot(rd, sd), 0.);
     vec3 c = mix(mix(vec3(.030, .044, .092), vec3(.62, .74, .86), day), mix(vec3(.007, .011, .032), vec3(.17, .34, .66), day), pow(clamp(y * 1.6, 0., 1.), .62));
     c = mix(c, vec3(.94, .52, .30), gold * (.65 * exp(-y * 6.) * (.35 + .65 * pow(s, 2.)) + .06));
     c += vec3(1., .72, .42) * (.22 * pow(s, 12.) + .5 * pow(s, 260.)) * smoothstep(-.12, .05, up);
@@ -465,7 +470,7 @@ vec3 shadeBlock(int b, vec3 p, vec3 n, ivec3 c, vec3 sd, vec3 lightDir, vec3 lig
 }
 vec3 valley(vec2 uv, float dith) {
     vec3 sd = sunDir();
-    float up = sd.y, day = smoothstep(-.10, .28, up), gold = exp(-pow((up - .04) / .17, 2.));
+    float up = sd.y, day = smoothstep(-.10, .28, up), gold = exp(-sq((up - .04) / .17));
     vec3 ld = up > -.03 ? sd : -sd;
     vec3 light = up > -.03 ? mix(vec3(1.9, .92, .42), vec3(2.0, 1.85, 1.6), smoothstep(.04, .45, up)) * smoothstep(-.03, .10, up) : vec3(.11, .15, .27) * smoothstep(-.03, -.12, up);
     vec3 amb = mix(vec3(.050, .070, .135), vec3(.44, .56, .74), day) + vec3(.12, .05, .02) * gold;

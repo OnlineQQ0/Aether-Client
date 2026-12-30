@@ -85,18 +85,18 @@ public final class WindowSkin {
 
 	/** From here to {@link #end} coordinates are real pixels; {@link #s} turns units into them. */
 	private static int s = 1;
+	private static Quads plate;
 
 	private static void begin(GuiGraphics g) {
 		s = scale();
 		Draw.pixelScale = 1;
 		g.pose().pushMatrix();
 		g.pose().scale(1f / s);
-		Draw.begin(g, 32);
+		plate = Draw.begin(g, 32);
 	}
 
+	/** The plate as it was begun: when the shared texture filled up in the middle of it, it can't be used again. */
 	private static Quads end(GuiGraphics g) {
-		Quads plate = Draw.begin(g);
-		Draw.end(g);
 		Draw.end(g);
 		g.pose().popMatrix();
 		Draw.pixelScale = s;
@@ -471,7 +471,7 @@ public final class WindowSkin {
 
 	/** The number of the recipe book's page, around the middle it has in the game. */
 	public static void page(GuiGraphics g, Font font, Component text, int x, int y) {
-		Component own = WindowTitle.onGround(text, hollow(), theme().textDim());
+		var own = WindowTitle.onGround(text, hollow(), theme().textDim());
 		g.drawString(font, own, x + (font.width(text) - font.width(own)) / 2, y, theme().textDim(), false);
 	}
 

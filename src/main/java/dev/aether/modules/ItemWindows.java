@@ -44,6 +44,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.ARGB;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Util;
 import net.minecraft.world.inventory.Slot;
 import org.joml.Matrix3x2f;
@@ -95,7 +96,7 @@ public class ItemWindows extends Module {
 	private AbstractContainerScreen<?> judged;
 	private final Map<Identifier, Optional<WindowSkin.Painter>> painters = new HashMap<>();
 	/** The texts of the window as they are drawn, by what the game wants written. */
-	private final Map<Component, Component> texts = new HashMap<>();
+	private final Map<Component, FormattedCharSequence> texts = new HashMap<>();
 
 	/** The window and the recipe book, put together once and sent out again until something in them changes. */
 	private Quads window, book;
@@ -231,7 +232,7 @@ public class ItemWindows extends Module {
 		var theme = ConfigManager.THEME;
 		int shown = y < TITLE_BELOW ? theme.text() : theme.textDim();
 		if (texts.size() > 16) texts.clear();
-		Component own = texts.computeIfAbsent(text, title -> WindowTitle.onGround(title, WindowSkin.ground(), shown));
+		FormattedCharSequence own = texts.computeIfAbsent(text, title -> WindowTitle.onGround(title, WindowSkin.ground(), shown));
 		// servers put a title into the middle with spaces, and merchants have theirs there: the middle stays where it was
 		String plain = text.getString();
 		boolean centered = plain.startsWith(" ") || open instanceof MerchantScreen && y < TITLE_BELOW;

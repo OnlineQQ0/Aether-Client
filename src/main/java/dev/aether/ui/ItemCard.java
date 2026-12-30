@@ -19,6 +19,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Util;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Pose;
@@ -55,7 +56,8 @@ public final class ItemCard {
 	private final Component hoverName;
 	private final FormattedCharSequence name;
 	private final int nameWidth, edge;
-	private final TrackingItemStackRenderState model = new TrackingItemStackRenderState();
+	private TrackingItemStackRenderState model;
+	private long lookedAt;
 	private final EquipmentSlot worn;
 	private AvatarRenderState body;
 
@@ -68,12 +70,18 @@ public final class ItemCard {
 		this.lines = lines;
 		count = stack.getCount();
 		hoverName = stack.getHoverName();
-		Component shown = WindowTitle.named(text, GROUND, TEXT);
-		name = shown.getVisualOrderText();
-		nameWidth = shown.getString().isBlank() ? 0 : mc.font.width(name);
+		name = WindowTitle.named(text, GROUND, TEXT);
+		boolean blank = name.accept((index, style, codePoint) -> Character.isWhitespace(codePoint));
+		nameWidth = blank ? 0 : mc.font.width(name);
 		edge = edge(text);
-		mc.getItemModelResolver().updateForTopItem(model, stack, ItemDisplayContext.GUI, mc.level, mc.player, 0);
+		look();
 		worn = wornOn(stack);
+	}
+
+	private void look() {
+		model = new TrackingItemStackRenderState();
+		mc.getItemModelResolver().updateForTopItem(model, stack, ItemDisplayContext.GUI, mc.level, mc.player, 0);
+		lookedAt = Util.getMillis();
 	}
 
 	/** Says which item the tooltip set next belongs to; null after it. */
@@ -87,6 +95,8 @@ public final class ItemCard {
 		about = null;
 		if (stack == null || ownStyle || tooltip.isEmpty() || !(tooltip.getFirst() instanceof ClientTextTooltip title)) return tooltip;
 		if (card == null || !card.fits(stack, tooltip.size())) card = new ItemCard(stack, tooltip.size(), ((ClientTextTooltipAccessor) title).aether$text());
+		// the face of a head comes from the network, often only after the card
+		if (stack.has(DataComponents.PROFILE) && Util.getMillis() - card.lookedAt > 250) card.look();
 		return card.lines(font, tooltip, onBody);
 	}
 

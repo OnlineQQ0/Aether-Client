@@ -147,6 +147,8 @@ public class AccountSkin extends Module {
 		if (owner.isEmpty()) {
 			missing = true;
 			found = null;
+			worn = null;
+			loading = null;
 			String text = L.ui("skin.missing", "No such account") + ": " + name;
 			if (mc.screen instanceof AetherScreen menu) menu.toast(text);
 			else if (mc.level != null) Notify.show(Notify.Kind.CLIENT, text);

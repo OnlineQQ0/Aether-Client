@@ -5,11 +5,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.FormattedCharSequence;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /** What the title of a container window tells: whether a server drew its own menu with it, and how it reads on another ground. */
 public final class WindowTitle {
@@ -39,35 +41,36 @@ public final class WindowTitle {
 	 * The title in the client's font. A colour a server chose for the game's grey window stays, but is moved toward the
 	 * usual text colour until it can be read on this ground.
 	 */
-	public static Component onGround(Component title, int ground, int text) {
+	public static FormattedCharSequence onGround(Component title, int ground, int text) {
 		return restyled(title.getVisualOrderText(), Draw.UI, ground, text);
 	}
 
 	/** An item's name in the client's bold font. Pieces in a font of a server's own keep it, as do pictures, which every font of the client takes from the game's. */
-	public static Component named(FormattedCharSequence name, int ground, int text) {
+	public static FormattedCharSequence named(FormattedCharSequence name, int ground, int text) {
 		return restyled(name, Draw.BOLD, ground, text);
 	}
 
-	private static Component restyled(FormattedCharSequence line, Style font, int ground, int text) {
-		MutableComponent whole = Component.empty().withStyle(font);
+	/** The letters stay in the order they are drawn in: made into a component again, a language written from the right would be turned around twice. */
+	private static FormattedCharSequence restyled(FormattedCharSequence line, Style font, int ground, int text) {
+		List<FormattedCharSequence> whole = new ArrayList<>();
 		StringBuilder run = new StringBuilder();
 		Style[] last = {null};
 		line.accept((index, style, codePoint) -> {
 			if (!style.equals(last[0])) {
-				if (!run.isEmpty()) whole.append(part(run, last[0], font, ground, text));
+				if (!run.isEmpty()) whole.add(part(run, last[0], font, ground, text));
 				last[0] = style;
 			}
 			run.appendCodePoint(codePoint);
 			return true;
 		});
-		if (!run.isEmpty()) whole.append(part(run, last[0], font, ground, text));
-		return whole;
+		if (!run.isEmpty()) whole.add(part(run, last[0], font, ground, text));
+		return FormattedCharSequence.composite(whole);
 	}
 
-	private static Component part(StringBuilder run, Style style, Style font, int ground, int text) {
+	private static FormattedCharSequence part(StringBuilder run, Style style, Style font, int ground, int text) {
 		// the client has a bold font; the game's way, drawing every letter twice, would blur it
 		Style own = style.getFont().equals(FontDescription.DEFAULT) ? style.withFont((style.isBold() ? Draw.BOLD : font).getFont()).withBold(false) : style;
-		Component part = Component.literal(run.toString()).withStyle(own.withColor(readable(style.getColor(), ground, text)));
+		FormattedCharSequence part = FormattedCharSequence.forward(run.toString(), own.withColor(readable(style.getColor(), ground, text)));
 		run.setLength(0);
 		return part;
 	}
