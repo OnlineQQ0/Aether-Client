@@ -2,7 +2,6 @@ package dev.aether.ui;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.util.ARGB;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.PlayerModelPart;
 import org.joml.Vector3f;
 
@@ -43,6 +42,9 @@ final class SkinShape {
 		}
 	}
 
+	/** Where an arm or a leg is divided, from its top: at the joint, and finely around it, where the shader bends it. */
+	private static final int[] CUTS = {0, 3, 4, 5, 6, 7, 8, 9, 12};
+	private static final int JOINT = 6;
 	private static final int[][] TOWARD = {{0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
 
 	private final NativeImage skin;
@@ -69,38 +71,21 @@ final class SkinShape {
 		return made.shape;
 	}
 
-	/**
-	 * A long item as the game holds it, out of its picture, but slimmer than the picture has it. It lies along the front (z) with the lower
-	 * left corner of the picture at the origin and the upper right one ahead, {@code length} from there.
-	 */
-	static Shape item(NativeImage picture, int bone, float length) {
-		int n = picture.getWidth();
-		float s = length / (n * Mth.SQRT_OF_TWO), r = Mth.SQRT_OF_TWO / 2 * s, slim = 0.5f;
-		Shape shape = new Shape(n * 24);
-		for (int y = 0; y < n; y++) {
-			for (int x = 0; x < n; x++) {
-				if (!solid(picture, x, y)) continue;
-				Vector3f[][] sides = Shape.sides(x, n - 1 - y, 0, 1, 1, 1);
-				boolean[] hidden = {false, false, solid(picture, x + 1, y), solid(picture, x - 1, y), solid(picture, x, y - 1), solid(picture, x, y + 1)};
-				for (int side = 0; side < 6; side++) {
-					if (hidden[side]) continue;
-					for (Vector3f corner : sides[side]) corner.set((0.5f - corner.z) * s * n / 16 * slim, (corner.y - corner.x) * r * slim, (corner.x + corner.y) * r);
-					shape.add(bone, sides[side][0], sides[side][1], sides[side][2], (x + 0.5f) / n, (y + 0.5f) / n, 0, 0);
-				}
-			}
-		}
-		return shape;
-	}
-
-	private static boolean solid(NativeImage picture, int x, int y) {
-		return x >= 0 && y >= 0 && x < picture.getWidth() && y < picture.getHeight() && ARGB.alpha(picture.getPixel(x, y)) > 127;
-	}
-
 	private void body(Part part, int x) {
 		Vector3f[][] sides = Shape.sides(x, part.y, part.z, w, h, d);
 		int u = part.u, v = part.v;
 		int[][] at = {{u + d, v + d, w, h}, {u + 2 * d + w, v + d, w, h}, {u + d + w, v + d, d, h}, {u, v + d, d, h}, {u + d, v, w, d}, {u + d + w, v + d, w, -d}};
-		for (int i = 0; i < 6; i++) shape.add(part.ordinal(), sides[i][0], sides[i][1], sides[i][2], at[i][0] / 64f, at[i][1] / 64f, at[i][2] / 64f, at[i][3] / 64f);
+		boolean limb = part.ordinal() > 1;
+		for (int i = limb ? 4 : 0; i < 6; i++) {
+			shape.add(limb && i == 5 ? Shape.below(part.ordinal()) : part.ordinal(), sides[i][0], sides[i][1], sides[i][2], at[i][0] / 64f, at[i][1] / 64f, at[i][2] / 64f, at[i][3] / 64f);
+		}
+		if (!limb) return;
+		for (int cut = 1; cut < CUTS.length; cut++) {
+			int from = CUTS[cut - 1], tall = CUTS[cut] - from;
+			sides = Shape.sides(x, part.y + h - CUTS[cut], part.z, w, tall, d);
+			int bone = from < JOINT ? part.ordinal() : Shape.below(part.ordinal());
+			for (int i = 0; i < 4; i++) shape.add(bone, sides[i][0], sides[i][1], sides[i][2], at[i][0] / 64f, (at[i][1] + from) / 64f, at[i][2] / 64f, tall / 64f);
+		}
 	}
 
 	private void outerLayer(Part part, int x) {
@@ -119,7 +104,7 @@ final class SkinShape {
 						low[a] = from[a] + (c[a] < 0 ? -part.off : c[a]);
 						long_[a] = edge ? part.off : 1;
 					}
-					block(part.ordinal(), c, any, Shape.sides(low[0], low[1], low[2], long_[0], long_[1], long_[2]));
+					block(part.ordinal() > 1 && c[1] < JOINT ? Shape.below(part.ordinal()) : part.ordinal(), c, any, Shape.sides(low[0], low[1], low[2], long_[0], long_[1], long_[2]));
 				}
 			}
 		}

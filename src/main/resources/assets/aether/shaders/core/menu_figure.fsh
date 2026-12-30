@@ -13,6 +13,7 @@ layout(std140) uniform MenuFigure {
     vec4 Around;
     vec4 Front;
     vec4 Place;
+    vec4 Bends;
     mat4 Bones[8];
 };
 

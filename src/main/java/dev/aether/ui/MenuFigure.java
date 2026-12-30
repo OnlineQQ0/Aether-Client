@@ -65,7 +65,7 @@ final class MenuFigure {
 
 	/** The number after the bones of the body, for what stands still. */
 	private static final int STILL = 6, ROD = 7, BONES = 8;
-	private static final int VALUES_SIZE = 64 + 5 * 16 + BONES * 64;
+	private static final int VALUES_SIZE = 64 + 6 * 16 + BONES * 64;
 	private static final float RAD = Mth.DEG_TO_RAD;
 	private static final float DISTANCE = 210, NEAR = 40, FAR = 420, ZOOM = 1 / (float) Math.tan(13 * RAD);
 	/** The part of the screen it is drawn in, by its height. */
@@ -76,9 +76,11 @@ final class MenuFigure {
 	private static final int[][] TUFTS = {{-3, -36}, {14, -37}, {33, -20}, {-17, -20}, {18, -3}};
 	private static final int BLADE_PARTS = 6, CAPE_PARTS = 12;
 	private static final float TILE = 1 / 8f, INSET = 0.02f / 128;
-	private static final Identifier ROD_PICTURE = Identifier.withDefaultNamespace("textures/item/fishing_rod_cast.png");
-	private static final float FLOAT_X = -16, FLOAT_Z = 26, WATER = -14, ROD_LENGTH = 38, FLOAT = 1.8f, SURFACE = WATER - FLOAT * 0.6f;
+	private static final float FLOAT_X = -16, FLOAT_Z = 26, WATER = -14, FLOAT = 1.8f, SURFACE = WATER - FLOAT * 0.6f;
 	private static final int LINE_PARTS = 14, RING_PARTS = 36;
+	/** The fishing rod from the butt to the tip: how many units long each piece of one thickness is, and how thick. The hand is around the middle of the first. */
+	private static final float[][] ROD_PIECES = {{8, 1.5f}, {3, 1}, {7, 0.8f}, {7, 0.6f}, {8, 0.42f}};
+	private static final float ROD_BEHIND = 4.5f, ROD_LENGTH = 33, ROD_STEP = 3, ROD_YAW = -28, ROD_RISE = 38;
 	private static final float[][] PIVOTS = {{0, 24, 0}, {0, 24, 0}, {-5, 22, 0}, {5, 22, 0}, {-2, 12, 0}, {2, 12, 0}};
 	/** Where it looks by itself: across and up, in parts of the furthest turn. */
 	private static final float[][] SIGHTS = {{0.05f, 0}, {0.55f, 0.10f}, {0.30f, 0.22f}, {-0.30f, 0.02f}, {0.12f, -0.30f}, {-0.05f, 0.05f}};
@@ -96,9 +98,9 @@ final class MenuFigure {
 	private final Vector3f a = new Vector3f(), b = new Vector3f(), c = new Vector3f(), tip = new Vector3f(), bob = new Vector3f();
 
 	private RenderTarget picture;
-	private DynamicTexture tiles;
-	private GpuBuffer values, island, body, rod, changing;
-	private int islandCorners, bodyCorners, rodCorners;
+	private DynamicTexture tiles, wood;
+	private GpuBuffer values, island, body, changing;
+	private int islandCorners, bodyCorners;
 
 	private GameProfile whose;
 	private CompletableFuture<Optional<PlayerSkin>> loading;
@@ -284,6 +286,14 @@ final class MenuFigure {
 		return shape;
 	}
 
+	private static DynamicTexture own(String name) {
+		try (InputStream file = MenuFigure.class.getResourceAsStream("/assets/aether/textures/menu/" + name + ".png")) {
+			return new DynamicTexture(() -> "Aether menu " + name, NativeImage.read(file));
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
 	private static void tile(Shape shape, Vector3f[] side, int tile) {
 		shape.add(STILL, side[0], side[1], side[2], tile * TILE + INSET, 0.001f, TILE - 2 * INSET, 0.998f);
 	}
@@ -291,15 +301,12 @@ final class MenuFigure {
 	private void paint(LiveBackdrop.Scene scene, float placeX, float slender) {
 		if (values == null) {
 			values = RenderSystem.getDevice().createBuffer(() -> "Aether menu figure", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, VALUES_SIZE);
-			changing = RenderSystem.getDevice().createBuffer(() -> "Aether menu cape and grass", GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, 1 << 16);
+			changing = RenderSystem.getDevice().createBuffer(() -> "Aether menu cape and grass", GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, 1 << 17);
 			Shape blocks = island();
 			island = upload("island", blocks);
 			islandCorners = blocks.vertices();
-			try (InputStream file = MenuFigure.class.getResourceAsStream("/assets/aether/textures/menu/island.png")) {
-				tiles = new DynamicTexture(() -> "Aether menu island", NativeImage.read(file));
-			} catch (IOException e) {
-				throw new UncheckedIOException(e);
-			}
+			tiles = own("island");
+			wood = own("rod");
 		}
 		float sway = 1.1f * Mth.sin(time * 0.5f);
 		Matrix3f camera = new Matrix3f().rotationX((11 - LiveBackdrop.lookY() * 0.6f) * RAD)
@@ -310,10 +317,12 @@ final class MenuFigure {
 		view.mul(new Matrix4f().translation(-middle.x, -middle.y, -middle.z - DISTANCE).mul(new Matrix4f().set(camera)));
 		skeleton();
 
-		boolean fishing = stance.rod > 0.01f && rod();
+		boolean fishing = stance.rod > 0.01f;
 		boolean cape = shown.cape() != null && (parts & PlayerModelPart.CAPE.getMask()) != 0;
 		moving.clear();
 		if (cape) cape();
+		int rodFrom = moving.vertices();
+		if (fishing) rod();
 		int floatFrom = moving.vertices();
 		if (fishing) floating();
 		int shadeFrom = moving.vertices();
@@ -326,7 +335,7 @@ final class MenuFigure {
 
 		// a picture that isn't there yet is loaded here: nothing may be sent once the pass has begun
 		var textures = mc.getTextureManager();
-		AbstractTexture skin = textures.getTexture(shown.body().texturePath()), cloth = cape ? textures.getTexture(shown.cape().texturePath()) : null, wood = fishing ? textures.getTexture(ROD_PICTURE) : null;
+		AbstractTexture skin = textures.getTexture(shown.body().texturePath()), cloth = cape ? textures.getTexture(shown.cape().texturePath()) : null;
 		var encoder = RenderSystem.getDevice().createCommandEncoder();
 		encoder.writeToBuffer(changing.slice(0, (long) end * Shape.FORMAT.getVertexSize()), moving.written());
 		send(view, camera.transpose(), scene, placeX);
@@ -335,8 +344,8 @@ final class MenuFigure {
 			if (fishing) layer(pass, BLOCKS, tiles, changing, floatFrom, shadeFrom - floatFrom);
 			layer(pass, SHADE, tiles, changing, shadeFrom, grassFrom - shadeFrom);
 			if (body != null) layer(pass, SKIN, skin, body, 0, bodyCorners);
-			if (cape) layer(pass, SKIN, cloth, changing, 0, floatFrom);
-			if (fishing) layer(pass, SKIN, wood, rod, 0, rodCorners);
+			if (cape) layer(pass, SKIN, cloth, changing, 0, rodFrom);
+			if (fishing) layer(pass, SKIN, wood, changing, rodFrom, floatFrom - rodFrom);
 			layer(pass, GRASS, tiles, changing, grassFrom, end - grassFrom);
 		}
 	}
@@ -356,7 +365,8 @@ final class MenuFigure {
 			Std140Builder block = Std140Builder.onStack(stack, VALUES_SIZE).putMat4f(view)
 					.putVec4(sun.x, sun.y, sun.z, 0)
 					.putVec4(light[3], light[4], light[5], 0).putVec4(light[6], light[7], light[8], 0).putVec4(light[9], light[10], light[11], 0)
-					.putVec4(placeX, y, 0, 0);
+					.putVec4(placeX, y, 0, 0)
+					.putVec4(stance.bend(2) * RAD, stance.bend(3) * RAD, stance.bend(4) * RAD, stance.bend(5) * RAD);
 			for (Matrix4f bone : bones) block.putMat4f(bone);
 			RenderSystem.getDevice().createCommandEncoder().writeToBuffer(values.slice(), block.get());
 		}
@@ -383,31 +393,65 @@ final class MenuFigure {
 				turnX -= lookY * 26;
 				turnY += lookX * 42 - stance.yaw * 0.5f;
 			}
-			root(bones[bone]).translate(pivot[0], pivot[1], pivot[2]);
-			if (bone == 3) bones[bone].translate(0, stance.leftArmDown(), stance.leftArmOut());
-			bones[bone].rotateYXZ(turnY * RAD, turnX * RAD, stance.turn(bone, 2) * RAD).translate(-pivot[0], -pivot[1], -pivot[2]);
+			root(bones[bone]);
+			// everything above the hips leans with the body
+			if (bone < 4) bones[bone].translate(0, 12, 0).rotateX(stance.lean() * RAD).translate(0, -12, 0);
+			bones[bone].translate(pivot[0], pivot[1], pivot[2])
+					.rotateYXZ(turnY * RAD, turnX * RAD, stance.turn(bone, 2) * RAD).rotateY(stance.twist(bone) * RAD).translate(-pivot[0], -pivot[1], -pivot[2]);
 		}
 	}
 
-	/** Makes the rod out of the picture in the game or in the resource pack; false when there is none. */
-	private boolean rod() {
-		if (rod == null) {
-			try (InputStream file = mc.getResourceManager().open(ROD_PICTURE); NativeImage picture = NativeImage.read(file)) {
-				Shape shape = SkinShape.item(picture, ROD, ROD_LENGTH);
-				rod = upload("fishing rod", shape);
-				rodCorners = shape.vertices();
-			} catch (IOException e) {
-				AetherClient.LOG.warn("The fishing rod in the main menu couldn't be read", e);
-				return false;
+	/** In the right hand, but at its own angle, so that it points at the water however the arm is held; it grows out of the hand when the pose begins. */
+	private void rod() {
+		float pull = Pose.pull(time), sunk = Pose.sunk(time);
+		bones[2].translate(shown.model() == PlayerModelType.SLIM ? -5.5f : -6, 18, 0, bones[ROD]).rotateX(stance.bend(2) * RAD).translate(0, -4.5f, 0.2f).getTranslation(a);
+		bones[ROD].translation(a).rotateY((ROD_YAW + stance.yaw + slow * 5) * RAD).rotateX((-ROD_RISE - 24 * pull + 0.6f * Mth.sin(time * 1.5f)) * RAD).scale(stance.rod);
+
+		// it hangs a little by itself and more with something on the hook, most of it towards the tip
+		float weight = 9 + 7 * sunk + 26 * pull, y = 0, z = -ROD_BEHIND, at = 0;
+		for (int piece = 0; piece < ROD_PIECES.length; piece++) {
+			float left = ROD_PIECES[piece][0], half = ROD_PIECES[piece][1] / 2;
+			while (left > 0.01f) {
+				float step = Math.min(left, ROD_STEP), along = Math.max(0, at + step / 2 - ROD_BEHIND * 2) / (ROD_LENGTH - ROD_BEHIND * 2);
+				float down = weight * along * along * RAD, dy = -Mth.sin(down), dz = Mth.cos(down);
+				stick(y, z, dy, dz, step, half, at);
+				y += dy * step;
+				z += dz * step;
+				at += step;
+				left -= step;
 			}
 		}
-		// in the right hand, growing out of it when the pose begins
-		bones[2].translate(-5.5f, 13, 1, bones[ROD]).rotateY(-38 * RAD).rotateX(10 * RAD).scale(stance.rod).translate(0, 0, -5);
-		tip.set(0, 0.6f, ROD_LENGTH * 0.9f);
+		tip.set(0, y, z);
 		bones[ROD].transformPosition(tip);
-		bob.set(FLOAT_X + 0.8f * Mth.sin(time * 0.43f), WATER + 0.45f * Mth.sin(time * 1.7f) - 1.8f * Pose.sunk(time) + 15 * Pose.pull(time), FLOAT_Z + 0.6f * Mth.sin(time * 0.31f));
+		reel();
+
+		bob.set(FLOAT_X + 0.8f * Mth.sin(time * 0.43f), WATER + 0.45f * Mth.sin(time * 1.7f) - 1.8f * sunk + 15 * pull, FLOAT_Z + 0.6f * Mth.sin(time * 0.31f));
 		bob.lerp(tip, 1 - stance.rod);
-		return true;
+	}
+
+	/** A piece of the rod from a point in its plane along a direction; its picture has one pixel for a unit of the length, {@code at} from the butt. */
+	private void stick(float y, float z, float dy, float dz, float length, float half, float at) {
+		float ey = y + dy * length, ez = z + dz * length, u = at / ROD_LENGTH, w = length / ROD_LENGTH, up = dz * half, back = -dy * half;
+		moving.add(ROD, a.set(-half, y + up, z + back), b.set(-half, ey + up, ez + back), c.set(-half, y - up, z - back), u, 0, w, 0.5f);
+		moving.add(ROD, a.set(half, ey + up, ez + back), b.set(half, y + up, z + back), c.set(half, ey - up, ez - back), u + w, 0, -w, 0.5f);
+		moving.add(ROD, a.set(half, y + up, z + back), b.set(half, ey + up, ez + back), c.set(-half, y + up, z + back), u, 0, w, 0.5f);
+		moving.add(ROD, a.set(-half, y - up, z - back), b.set(-half, ey - up, ez - back), c.set(half, y - up, z - back), u, 0, w, 0.5f);
+		moving.add(ROD, a.set(-half, ey + up, ez + back), b.set(half, ey + up, ez + back), c.set(-half, ey - up, ez - back), u + w * 0.9f, 0.1f, 0, 0);
+		if (at == 0) moving.add(ROD, a.set(half, y + up, z + back), b.set(-half, y + up, z + back), c.set(half, y - up, z - back), 0.01f, 0.1f, 0, 0);
+	}
+
+	/** Under the rod right before the hand: the foot, the spool with the line on it, and the crank, which turns while something is pulled up. */
+	private void reel() {
+		reel(-0.3f, -1.3f, 4.2f, 0.6f, 0.9f, 0.9f, 0);
+		reel(-0.6f, -2.5f, 3.9f, 1.2f, 1.3f, 1.5f, 1);
+		reel(-0.95f, -2.8f, 3.6f, 0.35f, 1.8f, 2.1f, 0);
+		reel(0.6f, -2.8f, 3.6f, 0.35f, 1.8f, 2.1f, 0);
+		float turned = -7 * Pose.pull(time);
+		reel(-1.8f, -2.1f + 0.7f * Mth.cos(turned), 4.4f + 0.7f * Mth.sin(turned), 0.9f, 0.5f, 0.5f, 2);
+	}
+
+	private void reel(float x, float y, float z, float w, float h, float d, int color) {
+		for (Vector3f[] side : Shape.sides(x, y, z, w, h, d)) moving.add(ROD, side[0], side[1], side[2], (color + 0.5f) / ROD_LENGTH, 0.75f, 0, 0);
 	}
 
 	private void floating() {
@@ -515,10 +559,11 @@ final class MenuFigure {
 	void close() {
 		if (picture != null) picture.destroyBuffers();
 		if (tiles != null) tiles.close();
-		for (GpuBuffer buffer : new GpuBuffer[]{values, island, body, rod, changing}) if (buffer != null) buffer.close();
+		if (wood != null) wood.close();
+		for (GpuBuffer buffer : new GpuBuffer[]{values, island, body, changing}) if (buffer != null) buffer.close();
 		picture = null;
-		tiles = null;
-		values = island = body = rod = changing = null;
+		tiles = wood = null;
+		values = island = body = changing = null;
 		shown = null;
 	}
 }

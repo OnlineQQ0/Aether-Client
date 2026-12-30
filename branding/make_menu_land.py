@@ -129,7 +129,34 @@ def island():
     return picture
 
 
+def rod():
+    """The fishing rod from the butt to the tip, a pixel for a unit of its length; under it the colours of the reel."""
+    picture = Image.new("RGBA", (33, 4))
+
+    def put(x, y, color, k):
+        picture.putpixel((x, y), (*(min(255, round(c * k)) for c in color), 255))
+
+    for x in range(33):
+        for y in range(2):
+            if x == 0 or x == 8:
+                color = (58, 60, 70)
+            elif x < 8:
+                color = (201, 163, 116)
+            elif x in (12, 18, 25):
+                color = (176, 182, 196)
+            elif x == 32:
+                color = (226, 228, 236)
+            else:
+                color = (134, 86, 54)
+            put(x, y, color, .86 + .24 * rnd())
+    for x, color in enumerate(((52, 54, 64), (176, 180, 192), (201, 163, 116))):
+        for y in (2, 3):
+            put(x, y, color, 1)
+    return picture
+
+
 if __name__ == "__main__":
     # a transparent column keeps its numbers: no optimisation may drop the colour under alpha 0
     valley().save(OUT / "land.png")
     island().save(OUT / "island.png")
+    rod().save(OUT / "rod.png")

@@ -206,7 +206,7 @@ public class AetherTitleScreen extends Screen {
 		figureSeen = System.currentTimeMillis();
 		MenuFigure.Spot spot = switch (buttons) {
 			// the rod needs room inside the circle
-			case "Orbit" -> pose == Pose.FISHES ? new MenuFigure.Spot(0.46f, -0.1f, 1.15f) : new MenuFigure.Spot(0.36f, -0.12f, 1.35f);
+			case "Orbit" -> pose == Pose.FISHES ? new MenuFigure.Spot(0.53f, -0.1f, 1.15f) : new MenuFigure.Spot(0.36f, -0.12f, 1.35f);
 			case "Cards" -> new MenuFigure.Spot(0.02f, 0.24f, 1.15f);
 			default -> new MenuFigure.Spot(0.40f, -0.16f, 1.55f);
 		};

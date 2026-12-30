@@ -43,6 +43,11 @@ final class Shape {
 		return bone | Math.round(255 * faint) << 8;
 	}
 
+	/** For {@code bone}: the half of an arm or a leg below its joint. */
+	static int below(int bone) {
+		return bone | 1 << 16;
+	}
+
 	/** A quad by its top left, top right and bottom left corners and its place in the texture from 0 to 1, seen from the front. */
 	void add(int bone, Vector3f a, Vector3f b, Vector3f c, float u, float v, float w, float h) {
 		if (bytes.remaining() < QUAD) {
@@ -61,7 +66,7 @@ final class Shape {
 
 	private void corner(int bone, float x, float y, float z, float u, float v) {
 		bytes.putFloat(x).putFloat(y).putFloat(z).putFloat(u).putFloat(v);
-		bytes.put((byte) bone).put((byte) (bone >> 8)).put((byte) 0).put((byte) 0);
+		bytes.put((byte) bone).put((byte) (bone >> 8)).put((byte) (bone >> 16)).put((byte) 0);
 		bytes.put((byte) (normal.x * 127)).put((byte) (normal.y * 127)).put((byte) (normal.z * 127)).put((byte) 0);
 	}
 
