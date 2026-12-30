@@ -13,14 +13,14 @@
   {
     "version": "2.19.0",
     "ru": [
-      "Живое главное меню с твоим персонажем, скин по нику",
+      "Живое главное меню с персонажем игрока, скин по нику",
       "Инвентарь, чат и экран смерти в стиле Aether",
       "Рамка блока, цветокоррекция, вода, блеск, живое небо",
       "Вспышки вместо дыма, следы снарядов и взмаха, живой плащ",
       "Бот меняет режим и выводит с сервера, метки событий"
     ],
     "en": [
-      "A living main menu with your own player, a skin by nick",
+      "A living main menu with the player in it, a skin by nick",
       "Inventory, chat and death screen in the client's look",
       "Block outline, color grading, water, glint, a living sky",
       "Flashes instead of smoke, trails, a cape like cloth",
@@ -39,7 +39,7 @@
     "en": [
       "A calmer look, and a hotbar and bars of our own",
       "Chest memory, and usual prices on auctions",
-      "A report of the night, and a Telegram bot of your own",
+      "A report of the night, and a personal Telegram bot",
       "What eats FPS, and the search for a broken mod",
       "Everything in one file for another PC, screenshot editing"
     ]
@@ -71,7 +71,7 @@
       "Убранный профиль можно вернуть"
     ],
     "en": [
-      "Settings save as you change them",
+      "Settings save by themselves",
       "Mods can be removed and added from a file",
       "Files can be dropped on the window",
       "Undo update brings the old mods back",

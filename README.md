@@ -21,27 +21,27 @@
   <img src="docs/screenshots/launcher.jpg" alt="Launcher" width="49%">
 </p>
 
-It fixes the small desyncs that cost fights, keeps you on the server when you're away from the keyboard, and looks like one consistent thing from the launcher to the loading screens.
+It fixes the small desyncs that cost fights, keeps the player on the server when nobody is at the keyboard, and looks like one consistent thing from the launcher to the loading screens.
 
 ## What's inside
 
 **For fights**
-- Hit, arrow, totem and hotbar slot fixes that remove client-side timing problems (they change what you see and when, never what the server accepts).
-- Trajectories for arrows, pearls, potions and wind charges, effect timers, item counters and a ping graph in a HUD you arrange by dragging.
-- Kits: save what you wear and carry, see at a glance what's missing, and have things put back in their slots.
+- Hit, arrow, totem and hotbar slot fixes that remove client-side timing problems (they change what is seen and when, never what the server accepts).
+- Trajectories for arrows, pearls, potions and wind charges, effect timers, item counters and a ping graph in a HUD arranged by dragging.
+- Kits: save what is worn and carried, show at a glance what's missing, and put things back in their slots.
 - A clip of every death, saved by itself.
 
 **For long sessions**
-- Server shortcuts: walk through a lobby menu once, and the client can do it again for you.
-- Auto reconnect that keeps trying after kicks, restarts and crashes, gets you back into your game mode, and stops for a ban.
-- Auto login for servers with `/login`, with the password encrypted for your computer and kept out of the chat history.
+- Server shortcuts: walk through a lobby menu once, and the client can do it again by itself.
+- Auto reconnect that keeps trying after kicks, restarts and crashes, gets back into the game mode, and stops for a ban.
+- Auto login for servers with `/login`, with the password encrypted for this computer only and kept out of the chat history.
 - Eco mode from the launcher: a game left running draws almost nothing and barely touches the GPU.
-- A report of the night: time on the server, kicks, deaths and who dealt them, private messages, crashes. The same in Telegram through a bot of your own, with status, a picture, eco mode and Stop from the phone.
-- The bot also tells when somebody comes near, takes you off the server for a while and back again (never out of a fight), and moves you to another game mode.
+- A report of the night: time on the server, kicks, deaths and who dealt them, private messages, crashes. The same in Telegram through a personal bot, with status, a picture, eco mode and Stop from the phone.
+- The bot also tells when somebody comes near, takes the player off the server for a while and back again (never out of a fight), and moves them to another game mode.
 - Server events: countdowns to airdrops, and a mark over the place while the event lasts, recalculated for the Nether.
 
 **For chests and trade**
-- Chest memory: find any item in the chests you've opened, and have the nearest ones lit through walls.
+- Chest memory: finds any item in the chests opened before, and lights the nearest ones through walls.
 - Prices on auctions and in shops: the price per item, the cheapest lot, and what the thing usually goes for.
 - What's inside a shulker box as a grid in its tooltip.
 
@@ -49,23 +49,23 @@ It fixes the small desyncs that cost fights, keeps you on the server when you're
 - Instant replay: the last minutes of play saved to mp4 with one key, encoded on the GPU, with the game's own sound and nothing else from the computer. The launcher's gallery shows the clips and trims them without re-encoding.
 - Notifications at the edge of the screen instead of chat spam, with a choice per kind and four sets of quiet sounds.
 - A chat that remembers thousands of messages and searches them, and a volume slider for every single sound.
-- A main menu that is alive: a lake under northern lights, a flight above the clouds or a valley going through its day, with your own player sitting, waving or fishing in front of it. It goes easy on weak computers.
-- The skin of any licensed account by its nick, for you and on servers with `/skin`.
+- A main menu that is alive: a lake under northern lights, a flight above the clouds or a valley going through its day, with the player sitting, waving or fishing in front of it. It goes easy on weak computers.
+- The skin of any licensed account by its nick, for the player alone and on servers with `/skin`.
 - A hotbar, health and food that glide instead of jumping, in the client's own look.
-- The inventory, chests and workstations in the same look, with menus drawn by servers left alone, and item tooltips as cards with a large picture and armour shown on your own character.
+- The inventory, chests and workstations in the same look, with menus drawn by servers left alone, and item tooltips as cards with a large picture and armour shown on the player's character.
 - A chat with the heads of the writers, one plate under it and messages that glide in, and a death screen that says who, with what and where.
-- The world in your colors: four color presets, from cinema to as bright as a trailer, and your own colors for water, foliage, end crystals and the enchantment glint.
+- The world in other colors: four color presets, from cinema to as bright as a trailer, and custom colors for water, foliage, end crystals and the enchantment glint.
 - A sky with falling stars, a rainbow after rain, and softer rain and snow.
-- Totems and explosions as a short flash instead of a cloud of particles, thin tails behind pearls and arrows, and a block outline that glides and fills up as you mine.
-- A soft arc behind your blade, fireflies, falling leaves and dust around you, and a cape that moves like cloth.
+- Totems and explosions as a short flash instead of a cloud of particles, thin tails behind pearls and arrows, and a block outline that glides and fills up while mining.
+- A soft arc behind the blade, fireflies, falling leaves and dust around the player, and a cape that moves like cloth.
 - Motion blur, a custom sky with a living aurora, item physics, an item editor, a packet log.
 - Three themes: Aether, Dark and Light.
 
-**The launcher** installs the game, Fabric, the client and your mods, keeps several profiles side by side, browses Modrinth, measures what each running game costs and which mods eat the frame rate, and restarts a crashed one. It finds the mod that breaks the game by switching them off half by half, carries settings from one profile to the others, moves everything to another computer as one file, frees disk space, and crops, blurs and marks your screenshots. It ships a patched Java and FreeType so known exploits don't reach you.
+**The launcher** installs the game, Fabric, the client and other mods, keeps several profiles side by side, browses Modrinth, measures what each running game costs and which mods eat the frame rate, and restarts a crashed one. It finds the mod that breaks the game by switching them off half by half, carries settings from one profile to the others, moves everything to another computer as one file, frees disk space, and crops, blurs and marks screenshots. It ships a patched Java and FreeType so known exploits don't reach the player.
 
 ## Getting it
 
-Download `AetherLauncherSetup` from the [latest release](https://github.com/OnlineQQ0/Aether-Client/releases/latest) and run it. It installs for your user only, needs no administrator rights, and doesn't touch an existing `.minecraft`. The launcher updates itself and the client from new releases; every update is signed and checked before it's installed. Windows SmartScreen may warn because the installer isn't signed yet.
+Download `AetherLauncherSetup` from the [latest release](https://github.com/OnlineQQ0/Aether-Client/releases/latest) and run it. It installs for the current user only, needs no administrator rights, and doesn't touch an existing `.minecraft`. The launcher updates itself and the client from new releases; every update is signed and checked before it's installed. Windows SmartScreen may warn because the installer isn't signed yet.
 
 ## Building from source
 
