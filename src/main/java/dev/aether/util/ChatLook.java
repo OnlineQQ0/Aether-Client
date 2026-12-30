@@ -239,8 +239,8 @@ public final class ChatLook implements ChatComponent.ChatGraphicsAccess {
 	public void handleTag(int x1, int y1, int x2, int y2, float alpha, GuiMessageTag tag) {
 		int back = indented ? HEAD : 0;
 		alpha *= shown((bottom - y2) / step + scroll);
-		// a bar at the very edge of the plate would stick out of its corners
-		if (glass) real.handleTag(x1 + 1 - back, y1 + 1, x2 - back, y2 - 1, alpha, tag);
+		// one thin line down the plate, just inside its corners
+		if (glass) real.handleTag(x1 + 1 - back, y1, x2 - back, y2, alpha, tag);
 		else real.handleTag(x1 - back, y1, x2 - back, y2, alpha, tag);
 	}
 
