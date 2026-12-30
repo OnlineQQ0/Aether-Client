@@ -1,5 +1,16 @@
 [
   {
+    "version": "2.19.1",
+    "ru": [
+      "У персонажа в меню есть локти и колени, новые позы",
+      "Удочка сделана заново: тонкая, с катушкой, гнётся"
+    ],
+    "en": [
+      "The player in the menu has elbows and knees, new poses",
+      "The fishing rod is made anew: thin, with a reel, it bends"
+    ]
+  },
+  {
     "version": "2.19.0",
     "ru": [
       "Живое главное меню с твоим персонажем, скин по нику",
